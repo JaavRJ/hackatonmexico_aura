@@ -1,0 +1,179 @@
+package com.aura.mvp.system.accessibility
+
+import android.graphics.Rect
+import android.view.accessibility.AccessibilityNodeInfo
+import timber.log.Timber
+import java.security.MessageDigest
+
+/**
+ * Converts the Android accessibility tree into a compact [ScreenState] structure
+ * that can be sent to the LLM for decision-making.
+ *
+ * This is the most critical component of the spike (Etapa 0). If this serializer
+ * doesn't produce useful data, the entire agent architecture needs rethinking.
+ *
+ * Filtering strategy:
+ * - Only include nodes that are visible on screen
+ * - Only include nodes that are interactive (clickable, editable, scrollable)
+ *   OR that carry text/contentDescription (for context)
+ * - Prune purely structural containers that add no information
+ * - Cap total node count to avoid exceeding LLM context limits
+ *
+ * @see ScreenNode
+ * @see ScreenState
+ */
+class ScreenTreeSerializer {
+
+    companion object {
+        /** Maximum number of nodes to include in a single screen state */
+        private const val MAX_NODES = 80
+
+        /** Minimum number of interactive nodes to consider the tree "usable" */
+        const val MIN_INTERACTIVE_THRESHOLD = 3
+    }
+
+    private var nodeCounter = 0
+
+    /**
+     * Serializes the accessibility tree from the given root into a [ScreenState].
+     *
+     * @param root The root [AccessibilityNodeInfo] from [AuraAccessibilityService.getScreenRoot]
+     * @return A [ScreenState] with filtered, serialized nodes, or a state with empty nodes
+     *         if the tree is unusable (signaling that the vision fallback should be used)
+     */
+    fun serialize(root: AccessibilityNodeInfo?): ScreenState {
+        if (root == null) {
+            Timber.w("serialize: root is null — tree unavailable")
+            return ScreenState(fromAccessibilityTree = false)
+        }
+
+        nodeCounter = 0
+        val allNodes = mutableListOf<ScreenNode>()
+        val totalTraversed = traverseAndCollect(root, allNodes)
+        val filteredCount = totalTraversed - allNodes.size
+
+        // Build the state hash for loop detection
+        val hash = computeStateHash(allNodes)
+
+        // Extract package/activity info
+        val activePackage = root.packageName?.toString()
+
+        val state = ScreenState(
+            activePackage = activePackage,
+            nodes = allNodes,
+            filteredCount = filteredCount,
+            fromAccessibilityTree = true,
+            stateHash = hash
+        )
+
+        Timber.d(
+            "serialize: ${allNodes.size} nodes kept, $filteredCount filtered out, " +
+            "package=$activePackage, hash=${hash.take(8)}"
+        )
+
+        return state
+    }
+
+    /**
+     * Checks whether the serialized tree has enough interactive elements
+     * to be useful for the LLM. If not, the vision fallback should be used.
+     */
+    fun isTreeUsable(state: ScreenState): Boolean {
+        val interactiveCount = state.nodes.count {
+            it.isClickable || it.isEditable || it.isScrollable
+        }
+        val usable = interactiveCount >= MIN_INTERACTIVE_THRESHOLD
+        if (!usable) {
+            Timber.w(
+                "isTreeUsable: only $interactiveCount interactive nodes " +
+                "(threshold: $MIN_INTERACTIVE_THRESHOLD) — tree is NOT usable"
+            )
+        }
+        return usable
+    }
+
+    // ── Private helpers ─────────────────────────────────────────────
+
+    /**
+     * Recursively traverses the accessibility tree, collecting relevant nodes
+     * into a flat list with stable IDs.
+     *
+     * @return Total number of nodes traversed (including filtered ones)
+     */
+    private fun traverseAndCollect(
+        node: AccessibilityNodeInfo,
+        result: MutableList<ScreenNode>,
+        depth: Int = 0
+    ): Int {
+        var traversedCount = 1
+
+        // Don't exceed the cap
+        if (result.size >= MAX_NODES) return traversedCount
+
+        // Check if this node is relevant
+        if (isRelevantNode(node)) {
+            val bounds = Rect()
+            node.getBoundsInScreen(bounds)
+
+            val screenNode = ScreenNode(
+                nodeId = "n${nodeCounter++}",
+                text = node.text?.toString()?.take(200), // Cap text length
+                contentDescription = node.contentDescription?.toString()?.take(200),
+                className = node.className?.toString()?.substringAfterLast('.'),
+                viewIdResourceName = node.viewIdResourceName,
+                isClickable = node.isClickable,
+                isEditable = node.isEditable,
+                isScrollable = node.isScrollable,
+                isChecked = node.isChecked,
+                isEnabled = node.isEnabled,
+                isFocused = node.isFocused,
+                bounds = listOf(bounds.left, bounds.top, bounds.right, bounds.bottom)
+            )
+            result.add(screenNode)
+        }
+
+        // Recurse into children
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            traversedCount += traverseAndCollect(child, result, depth + 1)
+            child.recycle()
+        }
+
+        return traversedCount
+    }
+
+    /**
+     * Determines whether a node should be included in the serialized output.
+     *
+     * A node is relevant if:
+     * - It is visible on screen, AND
+     * - It is interactive (clickable/editable/scrollable), OR
+     * - It carries text or a content description (provides context to the LLM)
+     */
+    private fun isRelevantNode(node: AccessibilityNodeInfo): Boolean {
+        // Must be visible
+        if (!node.isVisibleToUser) return false
+
+        // Interactive nodes are always relevant
+        if (node.isClickable || node.isEditable || node.isScrollable) return true
+
+        // Nodes with text/description provide context
+        if (!node.text.isNullOrBlank() || !node.contentDescription.isNullOrBlank()) return true
+
+        return false
+    }
+
+    /**
+     * Computes a hash of the screen state for loop detection.
+     * Uses the text/description/class of all nodes to create a fingerprint.
+     */
+    private fun computeStateHash(nodes: List<ScreenNode>): String {
+        val content = nodes.joinToString("|") { node ->
+            "${node.text ?: ""}:${node.contentDescription ?: ""}:${node.className ?: ""}:" +
+            "${node.isClickable}:${node.bounds.joinToString(",")}"
+        }
+        val digest = MessageDigest.getInstance("SHA-256")
+        return digest.digest(content.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+    }
+}
