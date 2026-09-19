@@ -55,6 +55,7 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
     implementation(libs.timber)
+    implementation(libs.google.genai)
 
     testImplementation(libs.junit5.api)
     testRuntimeOnly(libs.junit5.engine)
