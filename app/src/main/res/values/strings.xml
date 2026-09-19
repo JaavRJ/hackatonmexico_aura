@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">AURA</string>
+    <color name="ic_launcher_background">#0D1B2A</color>
     <string name="accessibility_service_description">AURA Accessibility Service for intelligent orchestration.</string>
 </resources>
