@@ -143,7 +143,7 @@ fun EtapaZeroTestScreen() {
                         val service = AuraAccessibilityService.instance
                         val root = service?.getScreenRoot()
                         if (root != null) {
-                            val state = ScreenTreeSerializer.serialize(root)
+                            val state = ScreenTreeSerializer().serialize(root)
                             lastScreenState = state
                             logMessage = "Arbol capturado: ${state.nodes.size} elementos (pkg: ${state.activePackage})"
                         } else {
