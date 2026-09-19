@@ -185,7 +185,7 @@ class LLMGateway(
         Timber.d("LLMGateway: sending request — goal='$goal', nodes=${screenState.nodes.size}, steps=${stepHistory.size}")
 
         try {
-            val response = callGemini(userMessage)
+            val response = callGeminiWithFallback(userMessage)
             val action = parseFunctionCall(response)
 
             Timber.i("LLMGateway: decided → ${action?.let { it::class.simpleName }}")
