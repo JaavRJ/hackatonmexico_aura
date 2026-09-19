@@ -158,15 +158,15 @@ fun EtapaZeroTestScreen() {
                     modifier = Modifier.weight(1f),
                     enabled = isServiceActive && lastScreenState != null && !isLoading,
                     onClick = {
-                        val apiKey = BuildConfig.GEMINI_API_KEY
+                        val apiKey = BuildConfig.GROQ_API_KEY
                         if (apiKey.isBlank()) {
-                            logMessage = "Error: GEMINI_API_KEY no configurada en local.properties!"
+                            logMessage = "Error: GROQ_API_KEY no configurada en local.properties!"
                             return@Button
                         }
 
                         scope.launch {
                             isLoading = true
-                            logMessage = "Consultando Gemini 3.8 Flash..."
+                            logMessage = "Consultando Groq API..."
                             try {
                                 val gateway = LLMGateway(apiKey)
                                 val action = gateway.decideNextStep(
@@ -174,7 +174,11 @@ fun EtapaZeroTestScreen() {
                                     screenState = lastScreenState!!
                                 )
                                 lastActionDecision = action
-                                logMessage = "Respuesta Gemini: ${action?.let { it::class.simpleName } ?: "sin respuesta"}"
+                                logMessage = if (action != null) {
+                                    "Respuesta Groq: ${action::class.simpleName}"
+                                } else {
+                                    "Error: Groq no devolvió una acción válida"
+                                }
                             } catch (e: Exception) {
                                 logMessage = "Error LLM: ${e.message}"
                                 Timber.e(e)
@@ -187,7 +191,7 @@ fun EtapaZeroTestScreen() {
                     if (isLoading) {
                         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                     } else {
-                        Text("2. Gemini 3.8", fontSize = 13.sp)
+                        Text("2. Groq (Llama 3)", fontSize = 13.sp)
                     }
                 }
             }

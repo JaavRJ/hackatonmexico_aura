@@ -16,28 +16,16 @@ import timber.log.Timber
 import java.util.concurrent.TimeUnit
 
 /**
- * Gateway to the Gemini 3.8 Flash LLM for AURA's decision-making.
+ * Gateway to Groq (Llama 3.3) for AURA's decision-making.
+ * Uses the standard OpenAI REST API format compatible with Groq, Ollama, vLLM, etc.
  *
- * Responsibilities:
- * - Build the system prompt with safety context
- * - Format screen state + goal + history into LLM-ready input
- * - Parse the LLM's function-calling response into an [AgentAction]
- * - Handle two routes:
- *   1. **Fast-path**: system intents resolved in a single call (launch app, toggle setting)
- *   2. **Navigation**: step-by-step decisions within the Perception-Action loop
- *
- * Uses the Gemini REST API directly via OkHttp for the spike phase.
- * In production, this should migrate to the official Google Gen AI SDK
- * with proper API key security (Firebase AI Logic + App Check).
- *
- * @param apiKey The Gemini API key (for spike/development only — NOT for production)
+ * @param apiKey The Groq API key
  */
 class LLMGateway(
     private val apiKey: String
 ) {
     companion object {
-        private const val MODEL = "gemini-3.8-flash"
-        private const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
+        private const val BASE_URL = "https://api.groq.com/openai/v1/chat/completions"
         private const val MAX_OUTPUT_TOKENS = 256
         private const val TEMPERATURE = 0.1f // Low temperature for deterministic actions
     }
@@ -185,13 +173,13 @@ class LLMGateway(
         Timber.d("LLMGateway: sending request — goal='$goal', nodes=${screenState.nodes.size}, steps=${stepHistory.size}")
 
         try {
-            val response = callGeminiWithFallback(userMessage)
+            val response = callGroqWithFallback(userMessage)
             val action = parseFunctionCall(response)
 
             Timber.i("LLMGateway: decided → ${action?.let { it::class.simpleName }}")
             action
         } catch (e: Exception) {
-            Timber.e(e, "LLMGateway: error calling Gemini")
+            Timber.e(e, "LLMGateway: error calling LLM API")
             null
         }
     }
@@ -264,11 +252,15 @@ class LLMGateway(
         return sb.toString()
     }
 
-    private suspend fun callGeminiWithFallback(userMessage: String): JSONObject {
+    private suspend fun callGroqWithFallback(userMessage: String): JSONObject {
         val modelsToTry = listOf(
-            "gemini-2.5-flash",
-            "gemini-2.0-flash",
-            "gemini-1.5-flash"
+            "openai/gpt-oss-120b",
+            "openai/gpt-oss-20b",
+            "llama-3.3-70b-versatile",
+            "llama-3.1-8b-instant",
+            "llama3-70b-8192",
+            "llama3-8b-8192",
+            "mixtral-8x7b-32768"
         )
 
         var lastException: Exception? = null
@@ -276,124 +268,154 @@ class LLMGateway(
         for (model in modelsToTry) {
             for (attempt in 1..2) {
                 try {
-                    val result = callGeminiForModel(model, userMessage)
+                    val result = callGroqForModel(model, userMessage)
                     Timber.i("LLMGateway: success using model '$model' (attempt $attempt)")
                     return result
                 } catch (e: Exception) {
                     lastException = e
                     Timber.w("LLMGateway: attempt $attempt with '$model' failed: ${e.message}")
                     if (attempt < 2) {
-                        kotlinx.coroutines.delay(600L * attempt)
+                        kotlinx.coroutines.delay(500L * attempt)
                     }
                 }
             }
             Timber.w("LLMGateway: falling back from model '$model' to next available model...")
         }
 
-        throw lastException ?: RuntimeException("All Gemini fallback models failed")
+        throw lastException ?: RuntimeException("All fallback models failed: ${lastException?.message}")
     }
 
-    private fun callGeminiForModel(model: String, userMessage: String): JSONObject {
+    private fun callGroqForModel(model: String, userMessage: String): JSONObject {
         val requestBody = JSONObject().apply {
-            put("system_instruction", JSONObject().put(
-                "parts", JSONArray().put(JSONObject().put("text", systemPrompt))
-            ))
-            put("contents", JSONArray().put(
-                JSONObject().apply {
+            put("model", model)
+            put("messages", JSONArray().apply {
+                put(JSONObject().apply {
+                    put("role", "system")
+                    put("content", systemPrompt)
+                })
+                put(JSONObject().apply {
                     put("role", "user")
-                    put("parts", JSONArray().put(JSONObject().put("text", userMessage)))
-                }
-            ))
-            put("tools", JSONArray().put(
-                JSONObject().put("function_declarations", buildToolDefinitions())
-            ))
-            put("tool_config", JSONObject().put(
-                "function_calling_config", JSONObject().put("mode", "ANY")
-            ))
-            put("generation_config", JSONObject().apply {
-                put("max_output_tokens", MAX_OUTPUT_TOKENS)
-                put("temperature", TEMPERATURE)
+                    put("content", userMessage)
+                })
             })
+            put("tools", buildToolDefinitions())
+            put("tool_choice", "auto")
+            put("temperature", TEMPERATURE)
+            put("max_tokens", MAX_OUTPUT_TOKENS)
+            put("max_completion_tokens", MAX_OUTPUT_TOKENS)
         }
 
         val request = Request.Builder()
-            .url("$BASE_URL/$model:generateContent?key=$apiKey")
+            .url(BASE_URL)
+            .header("Authorization", "Bearer $apiKey")
             .post(requestBody.toString().toRequestBody("application/json".toMediaType()))
             .build()
 
         val response = httpClient.newCall(request).execute()
-        val body = response.body?.string() ?: throw RuntimeException("Empty response from Gemini")
+        val body = response.body?.string() ?: throw RuntimeException("Empty response from API")
 
         if (!response.isSuccessful) {
-            Timber.e("Gemini API error ${response.code} ($model): $body")
-            throw RuntimeException("Gemini API error ${response.code} ($model): $body")
+            Timber.e("LLM API error ${response.code} ($model): $body")
+            throw RuntimeException("LLM API error ${response.code} ($model): $body")
         }
 
         return JSONObject(body)
     }
 
     /**
-     * Parses the Gemini response to extract the function call and map it to an [AgentAction].
+     * Parses the OpenAI-compatible response to extract the function call and map it to an [AgentAction].
      */
     private fun parseFunctionCall(response: JSONObject): AgentAction? {
-        val candidates = response.optJSONArray("candidates") ?: return null
-        val firstCandidate = candidates.optJSONObject(0) ?: return null
-        val content = firstCandidate.optJSONObject("content") ?: return null
-        val parts = content.optJSONArray("parts") ?: return null
+        val choices = response.optJSONArray("choices") ?: return null
+        val firstChoice = choices.optJSONObject(0) ?: return null
+        val message = firstChoice.optJSONObject("message") ?: return null
 
-        for (i in 0 until parts.length()) {
-            val part = parts.getJSONObject(i)
-            val functionCall = part.optJSONObject("functionCall") ?: continue
-            val name = functionCall.getString("name")
-            val args = functionCall.optJSONObject("args") ?: JSONObject()
-
-            Timber.d("LLMGateway: parsed function call → $name($args)")
-
-            return when (name) {
-                "tap_element" -> AgentAction.TapElement(
-                    elementId = args.optString("element_id", null)
-                )
-                "type_text" -> AgentAction.TypeText(
-                    elementId = args.getString("element_id"),
-                    text = args.getString("text")
-                )
-                "scroll" -> AgentAction.Scroll(
-                    direction = when (args.getString("direction")) {
-                        "up" -> ScrollDirection.UP
-                        "down" -> ScrollDirection.DOWN
-                        "left" -> ScrollDirection.LEFT
-                        "right" -> ScrollDirection.RIGHT
-                        else -> ScrollDirection.DOWN
-                    }
-                )
-                "go_back" -> AgentAction.GoBack
-                "goal_reached" -> AgentAction.GoalReached(
-                    summary = args.getString("summary")
-                )
-                "diagnose_and_launch_app" -> AgentAction.DiagnoseAndLaunchApp(
-                    appName = args.getString("app_name")
-                )
-                "toggle_system_setting" -> AgentAction.ToggleSystemSetting(
-                    setting = when (args.getString("setting")) {
-                        "wifi" -> SystemSetting.WIFI
-                        "bluetooth" -> SystemSetting.BLUETOOTH
-                        "flashlight" -> SystemSetting.FLASHLIGHT
-                        else -> SystemSetting.WIFI
-                    },
-                    state = args.getBoolean("state")
-                )
-                "request_clarification" -> AgentAction.RequestClarification(
-                    message = args.getString("message")
-                )
-                else -> {
-                    Timber.w("LLMGateway: unknown function call '$name'")
-                    null
-                }
+        // 1. Standard OpenAI tool_calls
+        val toolCalls = message.optJSONArray("tool_calls")
+        if (toolCalls != null && toolCalls.length() > 0) {
+            val toolCall = toolCalls.getJSONObject(0)
+            val functionCall = toolCall.optJSONObject("function")
+            if (functionCall != null) {
+                val name = functionCall.getString("name")
+                val argsString = functionCall.optString("arguments", "{}")
+                val args = try { JSONObject(argsString) } catch (e: Exception) { JSONObject() }
+                return mapToAgentAction(name, args)
             }
+        }
+
+        // 2. Fallback: try parsing JSON from content if model responded in raw text JSON
+        val content = message.optString("content", "").trim()
+        if (content.isNotBlank()) {
+            val action = tryParseContentToAction(content)
+            if (action != null) return action
         }
 
         Timber.w("LLMGateway: no function call found in response")
         return null
+    }
+
+    private fun mapToAgentAction(name: String, args: JSONObject): AgentAction? {
+        Timber.d("LLMGateway: mapping function call → $name($args)")
+        return when (name) {
+            "tap_element" -> AgentAction.TapElement(
+                elementId = args.optString("element_id", null)
+            )
+            "type_text" -> AgentAction.TypeText(
+                elementId = args.optString("element_id", ""),
+                text = args.optString("text", "")
+            )
+            "scroll" -> AgentAction.Scroll(
+                direction = when (args.optString("direction", "down")) {
+                    "up" -> ScrollDirection.UP
+                    "down" -> ScrollDirection.DOWN
+                    "left" -> ScrollDirection.LEFT
+                    "right" -> ScrollDirection.RIGHT
+                    else -> ScrollDirection.DOWN
+                }
+            )
+            "go_back" -> AgentAction.GoBack
+            "goal_reached" -> AgentAction.GoalReached(
+                summary = args.optString("summary", "Objetivo completado")
+            )
+            "diagnose_and_launch_app" -> AgentAction.DiagnoseAndLaunchApp(
+                appName = args.optString("app_name", "")
+            )
+            "toggle_system_setting" -> AgentAction.ToggleSystemSetting(
+                setting = when (args.optString("setting", "wifi")) {
+                    "wifi" -> SystemSetting.WIFI
+                    "bluetooth" -> SystemSetting.BLUETOOTH
+                    "flashlight" -> SystemSetting.FLASHLIGHT
+                    else -> SystemSetting.WIFI
+                },
+                state = args.optBoolean("state", true)
+            )
+            "request_clarification" -> AgentAction.RequestClarification(
+                message = args.optString("message", "¿Puedes darme más detalles?")
+            )
+            else -> {
+                Timber.w("LLMGateway: unknown function call '$name'")
+                null
+            }
+        }
+    }
+
+    private fun tryParseContentToAction(content: String): AgentAction? {
+        return try {
+            val startIndex = content.indexOf('{')
+            val endIndex = content.lastIndexOf('}')
+            if (startIndex >= 0 && endIndex > startIndex) {
+                val jsonStr = content.substring(startIndex, endIndex + 1)
+                val json = JSONObject(jsonStr)
+                val name = json.optString("name", json.optString("action", ""))
+                val args = json.optJSONObject("arguments") ?: json.optJSONObject("parameters") ?: json
+                if (name.isNotBlank()) {
+                    mapToAgentAction(name, args)
+                } else null
+            } else null
+        } catch (e: Exception) {
+            Timber.w(e, "LLMGateway: failed to parse content fallback")
+            null
+        }
     }
 
     private fun buildFunctionDeclaration(
@@ -414,7 +436,7 @@ class LLMGateway(
             properties.put(paramName, prop)
         }
 
-        return JSONObject().apply {
+        val functionObj = JSONObject().apply {
             put("name", name)
             put("description", description)
             if (parameters.isNotEmpty()) {
@@ -424,6 +446,11 @@ class LLMGateway(
                     put("required", JSONArray(required))
                 })
             }
+        }
+
+        return JSONObject().apply {
+            put("type", "function")
+            put("function", functionObj)
         }
     }
 }
