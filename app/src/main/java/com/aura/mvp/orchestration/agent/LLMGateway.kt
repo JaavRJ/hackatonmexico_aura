@@ -264,7 +264,36 @@ class LLMGateway(
         return sb.toString()
     }
 
-    private suspend fun callGemini(userMessage: String): JSONObject {
+    private suspend fun callGeminiWithFallback(userMessage: String): JSONObject {
+        val modelsToTry = listOf(
+            "gemini-2.5-flash",
+            "gemini-2.0-flash",
+            "gemini-1.5-flash"
+        )
+
+        var lastException: Exception? = null
+
+        for (model in modelsToTry) {
+            for (attempt in 1..2) {
+                try {
+                    val result = callGeminiForModel(model, userMessage)
+                    Timber.i("LLMGateway: success using model '$model' (attempt $attempt)")
+                    return result
+                } catch (e: Exception) {
+                    lastException = e
+                    Timber.w("LLMGateway: attempt $attempt with '$model' failed: ${e.message}")
+                    if (attempt < 2) {
+                        kotlinx.coroutines.delay(600L * attempt)
+                    }
+                }
+            }
+            Timber.w("LLMGateway: falling back from model '$model' to next available model...")
+        }
+
+        throw lastException ?: RuntimeException("All Gemini fallback models failed")
+    }
+
+    private fun callGeminiForModel(model: String, userMessage: String): JSONObject {
         val requestBody = JSONObject().apply {
             put("system_instruction", JSONObject().put(
                 "parts", JSONArray().put(JSONObject().put("text", systemPrompt))
@@ -288,7 +317,7 @@ class LLMGateway(
         }
 
         val request = Request.Builder()
-            .url("$BASE_URL/$MODEL:generateContent?key=$apiKey")
+            .url("$BASE_URL/$model:generateContent?key=$apiKey")
             .post(requestBody.toString().toRequestBody("application/json".toMediaType()))
             .build()
 
@@ -296,8 +325,8 @@ class LLMGateway(
         val body = response.body?.string() ?: throw RuntimeException("Empty response from Gemini")
 
         if (!response.isSuccessful) {
-            Timber.e("Gemini API error ${response.code}: $body")
-            throw RuntimeException("Gemini API error ${response.code}: $body")
+            Timber.e("Gemini API error ${response.code} ($model): $body")
+            throw RuntimeException("Gemini API error ${response.code} ($model): $body")
         }
 
         return JSONObject(body)
