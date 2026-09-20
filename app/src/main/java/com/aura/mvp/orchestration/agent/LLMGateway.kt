@@ -438,13 +438,22 @@ class LLMGateway(
                 appName = args.optString("app_name", "")
             )
             "toggle_system_setting" -> AgentAction.ToggleSystemSetting(
-                setting = when (args.optString("setting", "wifi")) {
-                    "wifi" -> SystemSetting.WIFI
-                    "bluetooth" -> SystemSetting.BLUETOOTH
-                    "flashlight" -> SystemSetting.FLASHLIGHT
+                setting = when (args.optString("setting", "wifi").lowercase()) {
+                    "wifi", "wi-fi", "internet" -> SystemSetting.WIFI
+                    "bluetooth", "bluetoth" -> SystemSetting.BLUETOOTH
+                    "flashlight", "linterna", "flash", "luz" -> SystemSetting.FLASHLIGHT
                     else -> SystemSetting.WIFI
                 },
-                state = args.optBoolean("state", true)
+                state = when {
+                    args.has("state") -> args.optBoolean("state", true)
+                    args.has("enabled") -> args.optBoolean("enabled", true)
+                    args.has("on") -> args.optBoolean("on", true)
+                    else -> true
+                }
+            )
+            "toggle_flashlight", "turn_on_flashlight", "turn_off_flashlight" -> AgentAction.ToggleSystemSetting(
+                setting = SystemSetting.FLASHLIGHT,
+                state = if (name == "turn_off_flashlight") false else args.optBoolean("state", args.optBoolean("enabled", true))
             )
             "request_clarification" -> AgentAction.RequestClarification(
                 message = args.optString("message", "¿Puedes darme más detalles?")

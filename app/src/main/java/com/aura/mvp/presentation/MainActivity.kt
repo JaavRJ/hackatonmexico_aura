@@ -268,6 +268,16 @@ fun EtapaZeroTestScreen() {
                             is AgentAction.RequestClarification -> {
                                 logMessage = "El LLM pide aclaración: ${action.message}"
                             }
+                            is AgentAction.ToggleSystemSetting -> {
+                                val settingsManager = com.aura.mvp.system.settings.SystemSettingsManager(context)
+                                val success = settingsManager.toggleSetting(action.setting, action.state)
+                                val stateStr = if (action.state) "encendida" else "apagada"
+                                logMessage = if (success) {
+                                    "Ajuste aplicado con éxito: ${action.setting.name} $stateStr"
+                                } else {
+                                    "Fallo al alternar ajuste: ${action.setting.name}"
+                                }
+                            }
                             else -> {
                                 if (service == null) {
                                     logMessage = "Error: El Servicio de Accesibilidad está INACTIVO. Toca 'Activar' arriba."

@@ -80,6 +80,16 @@ class AppLauncher(private val context: Context) {
         if (containsAnyWord(normalizedInput, listOf("camara", "camera", "foto", "tomar foto"))) {
             return launchSystemIntent(Intent(MediaStore.ACTION_IMAGE_CAPTURE), "Cámara")
         }
+        if (containsAnyWord(normalizedInput, listOf("linterna", "flashlight", "luz", "antorcha"))) {
+            val isOff = containsAnyWord(normalizedInput, listOf("apaga", "apagar", "desactiva", "desactivar", "off"))
+            val manager = com.aura.mvp.system.settings.SystemSettingsManager(context)
+            val success = manager.toggleFlashlight(!isOff)
+            return if (success) {
+                AppLaunchResult.Launched("Linterna", if (isOff) "Linterna apagada" else "Linterna encendida")
+            } else {
+                AppLaunchResult.Failed("No se pudo encender la linterna del dispositivo")
+            }
+        }
         if (containsAnyWord(normalizedInput, listOf("telefono", "llamada", "llamadas", "marcador", "llamar"))) {
             return launchSystemIntent(Intent(Intent.ACTION_DIAL), "Teléfono")
         }

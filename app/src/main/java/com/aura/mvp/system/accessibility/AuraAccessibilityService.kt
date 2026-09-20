@@ -379,6 +379,11 @@ class AuraAccessibilityService : AccessibilityService() {
                 goHome()
             }
 
+            is com.aura.mvp.orchestration.agent.AgentAction.ToggleSystemSetting -> {
+                val settingsManager = com.aura.mvp.system.settings.SystemSettingsManager(this)
+                settingsManager.toggleSetting(action.setting, action.state)
+            }
+
             else -> {
                 Timber.d("executeAction: action '${action::class.simpleName}' is handled outside accessibility service")
                 true
