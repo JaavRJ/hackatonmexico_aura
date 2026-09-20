@@ -228,6 +228,11 @@ class LLMGateway(
                 sb.append("[${node.className ?: "?"}] ")
                 node.text?.let { sb.append("texto=\"$it\" ") }
                 node.contentDescription?.let { sb.append("desc=\"$it\" ") }
+                if (node.bounds.size == 4) {
+                    val cx = (node.bounds[0] + node.bounds[2]) / 2
+                    val cy = (node.bounds[1] + node.bounds[3]) / 2
+                    sb.append("pos=($cx,$cy) ")
+                }
                 if (node.isClickable) sb.append("[tocable] ")
                 if (node.isEditable) sb.append("[editable] ")
                 if (node.isScrollable) sb.append("[scrollable] ")

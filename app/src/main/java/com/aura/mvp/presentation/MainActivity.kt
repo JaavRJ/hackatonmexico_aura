@@ -248,20 +248,38 @@ fun EtapaZeroTestScreen() {
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
                     onClick = {
                         val service = AuraAccessibilityService.instance
-                        val action = lastActionDecision
-                        if (action == null) {
+                        val action = lastActionDecision ?: run {
                             logMessage = "No hay acción para ejecutar. Toca primero el paso 2."
                             return@Button
                         }
-                        if (service == null) {
-                            logMessage = "Error: El Servicio de Accesibilidad está INACTIVO. Toca 'Activar' arriba."
-                            return@Button
-                        }
-                        val success = service.executeAction(action)
-                        logMessage = if (success) {
-                            "Acción ejecutada: $action"
-                        } else {
-                            "Fallo al ejecutar acción: $action"
+                        when (action) {
+                            is AgentAction.DiagnoseAndLaunchApp -> {
+                                val launcher = AppLauncher(context)
+                                val result = launcher.launchApp(action.appName)
+                                logMessage = when (result) {
+                                    is AppLaunchResult.Launched -> "Lanzada app por decisión del LLM: ${result.appLabel}"
+                                    is AppLaunchResult.RedirectedToStore -> "App '${action.appName}' no instalada. Abriendo Play Store..."
+                                    is AppLaunchResult.Failed -> "Error de launcher: ${result.reason}"
+                                }
+                            }
+                            is AgentAction.GoalReached -> {
+                                logMessage = "Objetivo cumplido según el LLM: ${action.summary}"
+                            }
+                            is AgentAction.RequestClarification -> {
+                                logMessage = "El LLM pide aclaración: ${action.message}"
+                            }
+                            else -> {
+                                if (service == null) {
+                                    logMessage = "Error: El Servicio de Accesibilidad está INACTIVO. Toca 'Activar' arriba."
+                                    return@Button
+                                }
+                                val success = service.executeAction(action)
+                                logMessage = if (success) {
+                                    "Acción ejecutada en pantalla: $action"
+                                } else {
+                                    "Fallo al ejecutar acción: $action"
+                                }
+                            }
                         }
                     }
                 ) {

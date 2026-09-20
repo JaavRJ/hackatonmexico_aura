@@ -115,9 +115,13 @@ class ScreenTreeSerializer {
             val bounds = Rect()
             node.getBoundsInScreen(bounds)
 
+            // Resolve text: if interactive node has no direct text, extract from children
+            val resolvedText = node.text?.toString()?.take(200) 
+                ?: (if (node.isClickable || node.isEditable) collectTextRecursive(node) else null)
+
             val screenNode = ScreenNode(
                 nodeId = "n${nodeCounter++}",
-                text = node.text?.toString()?.take(200), // Cap text length
+                text = resolvedText,
                 contentDescription = node.contentDescription?.toString()?.take(200),
                 className = node.className?.toString()?.substringAfterLast('.'),
                 viewIdResourceName = node.viewIdResourceName,
@@ -130,6 +134,12 @@ class ScreenTreeSerializer {
                 bounds = listOf(bounds.left, bounds.top, bounds.right, bounds.bottom)
             )
             result.add(screenNode)
+
+            // If this node is clickable and has no interactive children,
+            // we have already consumed its text. We can skip duplicate child nodes.
+            if ((node.isClickable || node.isEditable) && !hasInteractiveDescendants(node)) {
+                return traversedCount
+            }
         }
 
         // Recurse into children
@@ -140,6 +150,35 @@ class ScreenTreeSerializer {
         }
 
         return traversedCount
+    }
+
+    private fun collectTextRecursive(node: AccessibilityNodeInfo): String? {
+        val parts = mutableListOf<String>()
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            val text = child.text?.toString()?.trim()
+            val desc = child.contentDescription?.toString()?.trim()
+            if (!text.isNullOrBlank()) parts.add(text)
+            if (!desc.isNullOrBlank() && desc != text) parts.add(desc)
+
+            if (text.isNullOrBlank() && desc.isNullOrBlank()) {
+                val nested = collectTextRecursive(child)
+                if (!nested.isNullOrBlank()) parts.add(nested)
+            }
+            child.recycle()
+        }
+        return if (parts.isNotEmpty()) parts.joinToString(" ").take(200) else null
+    }
+
+    private fun hasInteractiveDescendants(node: AccessibilityNodeInfo): Boolean {
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            val isInteractive = child.isClickable || child.isEditable || child.isScrollable
+            val hasMore = if (!isInteractive) hasInteractiveDescendants(child) else true
+            child.recycle()
+            if (isInteractive || hasMore) return true
+        }
+        return false
     }
 
     /**
