@@ -31,9 +31,17 @@ class AppLauncher(private val context: Context) {
          */
         private val KNOWN_APP_PACKAGES = mapOf(
             "whatsapp" to "com.whatsapp",
+            "whats" to "com.whatsapp",
+            "wasap" to "com.whatsapp",
+            "guasap" to "com.whatsapp",
             "facebook" to "com.facebook.katana",
+            "feis" to "com.facebook.katana",
+            "face" to "com.facebook.katana",
             "instagram" to "com.instagram.android",
+            "insta" to "com.instagram.android",
             "youtube" to "com.google.android.youtube",
+            "yutu" to "com.google.android.youtube",
+            "yutub" to "com.google.android.youtube",
             "tiktok" to "com.zhiliaoapp.musically",
             "spotify" to "com.spotify.music",
             "netflix" to "com.netflix.mediaclient",
@@ -50,6 +58,8 @@ class AppLauncher(private val context: Context) {
             "google fotos" to "com.google.android.apps.photos",
             "galeria" to "com.google.android.apps.photos",
             "chrome" to "com.android.chrome",
+            "gugul" to "com.android.chrome",
+            "google" to "com.android.chrome",
             "navegador" to "com.android.chrome",
             "internet" to "com.android.chrome",
             "calculadora" to "com.google.android.calculator"

@@ -63,6 +63,22 @@ class LLMGateway(
         8. Para ajustes de sistema simples (wifi, bluetooth, linterna), usa toggle_system_setting.
         9. Para abrir el panel de notificaciones o ajustes rapidos superiores, usa open_notifications o open_quick_settings.
         10. Para ir a la pantalla principal / escritorio del telefono, usa go_home.
+        
+        Comprension del lenguaje de adultos mayores y rescate:
+        - Los adultos mayores suelen hablar con expresiones coloquiales, modismos mexicanos, confusiones o nombres foneticos.
+        - Apodos y nombres foneticos de apps:
+          * "yutu", "yutub", "los videos" -> YouTube ("youtube")
+          * "whats", "wasap", "guasap", "el mensaje verde", "los mensajes" -> WhatsApp ("whatsapp")
+          * "feis", "el face", "feisbu" -> Facebook ("facebook")
+          * "gugul", "el buscador", "internet", "navegador" -> Google Chrome ("chrome")
+          * "insta", "fotos de amigos" -> Instagram ("instagram")
+          * "musica", "canciones", "el radio" -> Spotify ("spotify")
+          * "las fotos", "mis fotos", "galeria" -> Galeria / Google Fotos ("galeria")
+          * "ajustes", "configuracion", "la tuerquita", "el engranaje" -> Ajustes ("ajustes")
+        - Frases de extravio, confusion o rescate:
+          * Frases como "no se que hice y perdi el yutu", "se me fue el feis", "donde quedo mi whats", "no encuentro mis fotos", "me sali sin querer de...", "se me cerro..." significan que el usuario perdio la aplicacion que estaba usando y quiere recuperarla o volver a ella.
+          * En todos estos casos, tu accion INMEDIATA debe ser llamar a diagnose_and_launch_app con el nombre de la app identificada (ej: app_name="youtube").
+        - Si el usuario dice algo completamente ininteligible o que no menciona ninguna app ni accion, responde con request_clarification preguntando de forma amable y sencilla que aplicacion o tarea desea hacer.
     """.trimIndent()
 
     // ── Tool Definitions (Function Calling Schema) ──────────────────
@@ -220,8 +236,8 @@ class LLMGateway(
         val lowerTranscript = transcript.lowercase()
 
         return@withContext when {
-            // Fast-path: open/launch app
-            lowerTranscript.matches(Regex(".*(abr[ei]|abreme|abre me|lanza|inicia|open).*")) ->
+            // Fast-path: open/launch app or rescue lost app
+            lowerTranscript.matches(Regex(".*(abr[ei]|abreme|abre me|lanza|inicia|open|perdi|no se donde|no encuentro|donde quedo|se me fue|se me cerro).*")) ->
                 IntentType.FAST_PATH
 
             // Fast-path: system toggle
@@ -375,11 +391,16 @@ class LLMGateway(
             }
         }
 
-        // 2. Fallback: try parsing JSON from content if model responded in raw text JSON
+        // 2. Fallback: try parsing JSON or function signature from content
         val content = message.optString("content", "").trim()
         if (content.isNotBlank()) {
             val action = tryParseContentToAction(content)
             if (action != null) return action
+
+            // 3. Fallback: If model responded in plain text conversationally,
+            // wrap as RequestClarification so it doesn't crash as "acción inválida"
+            Timber.i("LLMGateway: model responded with plain text, mapping to RequestClarification: $content")
+            return AgentAction.RequestClarification(message = content)
         }
 
         Timber.w("LLMGateway: no function call found in response")
@@ -436,7 +457,8 @@ class LLMGateway(
     }
 
     private fun tryParseContentToAction(content: String): AgentAction? {
-        return try {
+        // Try JSON format { ... }
+        try {
             val startIndex = content.indexOf('{')
             val endIndex = content.lastIndexOf('}')
             if (startIndex >= 0 && endIndex > startIndex) {
@@ -445,13 +467,39 @@ class LLMGateway(
                 val name = json.optString("name", json.optString("action", ""))
                 val args = json.optJSONObject("arguments") ?: json.optJSONObject("parameters") ?: json
                 if (name.isNotBlank()) {
-                    mapToAgentAction(name, args)
-                } else null
-            } else null
+                    return mapToAgentAction(name, args)
+                }
+            }
         } catch (e: Exception) {
-            Timber.w(e, "LLMGateway: failed to parse content fallback")
-            null
+            Timber.w(e, "LLMGateway: failed to parse JSON from content fallback")
         }
+
+        // Try raw function call syntax: e.g. diagnose_and_launch_app(app_name="YouTube") or tap_element(element_id="n0")
+        try {
+            val funcRegex = Regex("""([a-z_]+)\s*\((.*)\)""", RegexOption.DOT_MATCHES_ALL)
+            val match = funcRegex.find(content)
+            if (match != null) {
+                val funcName = match.groupValues[1]
+                val rawArgs = match.groupValues[2]
+                val argsJson = JSONObject()
+                val paramRegex = Regex("""([a-zA-Z_]+)\s*=\s*["']?([^"',\)]+)["']?""")
+                for (paramMatch in paramRegex.findAll(rawArgs)) {
+                    val pName = paramMatch.groupValues[1]
+                    val pVal = paramMatch.groupValues[2].trim()
+                    if (pVal.equals("true", ignoreCase = true) || pVal.equals("false", ignoreCase = true)) {
+                        argsJson.put(pName, pVal.toBoolean())
+                    } else {
+                        argsJson.put(pName, pVal)
+                    }
+                }
+                val action = mapToAgentAction(funcName, argsJson)
+                if (action != null) return action
+            }
+        } catch (e: Exception) {
+            Timber.w(e, "LLMGateway: failed to parse raw function call syntax fallback")
+        }
+
+        return null
     }
 
     private fun buildFunctionDeclaration(
