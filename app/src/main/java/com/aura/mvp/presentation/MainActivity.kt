@@ -273,7 +273,7 @@ fun EtapaZeroTestScreen() {
                                     logMessage = "Error: El Servicio de Accesibilidad está INACTIVO. Toca 'Activar' arriba."
                                     return@Button
                                 }
-                                val success = service.executeAction(action)
+                                val success = service.executeAction(action, lastScreenState)
                                 logMessage = if (success) {
                                     "Acción ejecutada en pantalla: $action"
                                 } else {

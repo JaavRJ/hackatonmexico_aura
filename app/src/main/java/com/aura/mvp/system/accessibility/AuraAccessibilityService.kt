@@ -243,9 +243,12 @@ class AuraAccessibilityService : AccessibilityService() {
 
     /**
      * Executes a navigation [AgentAction] directly against the active screen.
-     * Automatically attempts semantic node action first, with coordinate gesture fallback.
+     * Uses [screenState] when available to resolve precise spatial coordinates.
      */
-    fun executeAction(action: com.aura.mvp.orchestration.agent.AgentAction): Boolean {
+    fun executeAction(
+        action: com.aura.mvp.orchestration.agent.AgentAction,
+        screenState: com.aura.mvp.system.accessibility.ScreenState? = null
+    ): Boolean {
         val root = getScreenRoot()
 
         return when (action) {
@@ -256,13 +259,23 @@ class AuraAccessibilityService : AccessibilityService() {
                     return dispatchTap(action.x, action.y)
                 }
 
+                // If elementId provided, resolve coordinates from screenState first
+                if (action.elementId != null && screenState != null) {
+                    val targetNode = screenState.nodes.find { it.nodeId == action.elementId }
+                    if (targetNode != null && targetNode.bounds.size == 4) {
+                        val cx = (targetNode.bounds[0] + targetNode.bounds[2]) / 2f
+                        val cy = (targetNode.bounds[1] + targetNode.bounds[3]) / 2f
+                        Timber.d("executeAction: resolved element '${action.elementId}' to ($cx, $cy)")
+                        return dispatchTap(cx, cy)
+                    }
+                }
+
                 if (action.elementId != null && root != null) {
                     val node = findNodeById(root, action.elementId)
                     if (node != null) {
                         val tapped = tapNode(node)
                         if (tapped) return true
 
-                        // Fallback: tap center coordinates of node bounds if performAction failed
                         val bounds = android.graphics.Rect()
                         node.getBoundsInScreen(bounds)
                         val cx = bounds.centerX().toFloat()
@@ -293,17 +306,36 @@ class AuraAccessibilityService : AccessibilityService() {
                 var deltaY = 300f
                 var deltaX = 250f
 
-                // Targeted scroll inside a specific container bounds if elementId is provided
-                if (action.elementId != null && root != null) {
-                    val node = findNodeById(root, action.elementId)
-                    if (node != null) {
-                        val bounds = Rect()
-                        node.getBoundsInScreen(bounds)
+                // 1. First priority: find container from screenState
+                val containerFromState = if (action.elementId != null) {
+                    screenState?.nodes?.find { it.nodeId == action.elementId }
+                } else {
+                    screenState?.nodes?.find { it.isScrollable }
+                }
+
+                if (containerFromState != null && containerFromState.bounds.size == 4) {
+                    val b = containerFromState.bounds
+                    midX = (b[0] + b[2]) / 2f
+                    midY = (b[1] + b[3]) / 2f
+                    deltaY = ((b[3] - b[1]) * 0.35f).coerceIn(150f, 500f)
+                    deltaX = ((b[2] - b[0]) * 0.35f).coerceIn(100f, 400f)
+                    Timber.d("executeAction: scrolling inside container '${containerFromState.nodeId}' at ($midX, $midY), deltaY=$deltaY")
+                } else if (root != null) {
+                    // 2. Second priority: find scrollable node in live tree
+                    val scrollableNode = if (action.elementId != null) {
+                        findNodeById(root, action.elementId)
+                    } else {
+                        findFirstScrollableNode(root)
+                    }
+
+                    if (scrollableNode != null) {
+                        val bounds = android.graphics.Rect()
+                        scrollableNode.getBoundsInScreen(bounds)
                         midX = bounds.centerX().toFloat()
                         midY = bounds.centerY().toFloat()
-                        deltaY = (bounds.height() * 0.35f).coerceAtLeast(100f)
-                        deltaX = (bounds.width() * 0.35f).coerceAtLeast(100f)
-                        Timber.d("executeAction: targeted scroll in '${action.elementId}' bounds=$bounds")
+                        deltaY = (bounds.height() * 0.35f).coerceIn(150f, 500f)
+                        deltaX = (bounds.width() * 0.35f).coerceIn(100f, 400f)
+                        Timber.d("executeAction: scrolling live node bounds=$bounds at ($midX, $midY)")
                     } else {
                         val displayMetrics = resources.displayMetrics
                         midX = displayMetrics.widthPixels / 2f
@@ -352,5 +384,16 @@ class AuraAccessibilityService : AccessibilityService() {
                 true
             }
         }
+    }
+
+    private fun findFirstScrollableNode(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        if (node.isScrollable) return node
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            val found = findFirstScrollableNode(child)
+            if (found != null) return found
+            child.recycle()
+        }
+        return null
     }
 }
