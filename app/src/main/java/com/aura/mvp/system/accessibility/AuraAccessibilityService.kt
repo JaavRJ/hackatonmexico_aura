@@ -158,6 +158,33 @@ class AuraAccessibilityService : AccessibilityService() {
         return result
     }
 
+    /**
+     * Pulls down the system notifications panel.
+     */
+    fun openNotifications(): Boolean {
+        val result = performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+        Timber.d("openNotifications → $result")
+        return result
+    }
+
+    /**
+     * Pulls down the quick settings panel.
+     */
+    fun openQuickSettings(): Boolean {
+        val result = performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
+        Timber.d("openQuickSettings → $result")
+        return result
+    }
+
+    /**
+     * Navigates to the Home screen.
+     */
+    fun goHome(): Boolean {
+        val result = performGlobalAction(GLOBAL_ACTION_HOME)
+        Timber.d("goHome → $result")
+        return result
+    }
+
     // ── Gestures via dispatchGesture (Coordinates / Vision fallback) ──
 
     /**
@@ -261,32 +288,63 @@ class AuraAccessibilityService : AccessibilityService() {
             }
 
             is com.aura.mvp.orchestration.agent.AgentAction.Scroll -> {
-                val displayMetrics = resources.displayMetrics
-                val width = displayMetrics.widthPixels.toFloat()
-                val height = displayMetrics.heightPixels.toFloat()
-                val midX = width / 2f
-                val midY = height / 2f
+                var midX: Float
+                var midY: Float
+                var deltaY = 300f
+                var deltaX = 250f
+
+                // Targeted scroll inside a specific container bounds if elementId is provided
+                if (action.elementId != null && root != null) {
+                    val node = findNodeById(root, action.elementId)
+                    if (node != null) {
+                        val bounds = Rect()
+                        node.getBoundsInScreen(bounds)
+                        midX = bounds.centerX().toFloat()
+                        midY = bounds.centerY().toFloat()
+                        deltaY = (bounds.height() * 0.35f).coerceAtLeast(100f)
+                        deltaX = (bounds.width() * 0.35f).coerceAtLeast(100f)
+                        Timber.d("executeAction: targeted scroll in '${action.elementId}' bounds=$bounds")
+                    } else {
+                        val displayMetrics = resources.displayMetrics
+                        midX = displayMetrics.widthPixels / 2f
+                        midY = displayMetrics.heightPixels / 2f
+                    }
+                } else {
+                    val displayMetrics = resources.displayMetrics
+                    midX = displayMetrics.widthPixels / 2f
+                    midY = displayMetrics.heightPixels / 2f
+                }
 
                 when (action.direction) {
                     com.aura.mvp.orchestration.agent.ScrollDirection.UP -> {
-                        // Swipe down to scroll up
-                        dispatchSwipe(midX, midY - 300f, midX, midY + 300f)
+                        dispatchSwipe(midX, midY - deltaY, midX, midY + deltaY)
                     }
                     com.aura.mvp.orchestration.agent.ScrollDirection.DOWN -> {
-                        // Swipe up to scroll down
-                        dispatchSwipe(midX, midY + 300f, midX, midY - 300f)
+                        dispatchSwipe(midX, midY + deltaY, midX, midY - deltaY)
                     }
                     com.aura.mvp.orchestration.agent.ScrollDirection.LEFT -> {
-                        dispatchSwipe(midX - 250f, midY, midX + 250f, midY)
+                        dispatchSwipe(midX - deltaX, midY, midX + deltaX, midY)
                     }
                     com.aura.mvp.orchestration.agent.ScrollDirection.RIGHT -> {
-                        dispatchSwipe(midX + 250f, midY, midX - 250f, midY)
+                        dispatchSwipe(midX + deltaX, midY, midX - deltaX, midY)
                     }
                 }
             }
 
             is com.aura.mvp.orchestration.agent.AgentAction.GoBack -> {
                 goBack()
+            }
+
+            is com.aura.mvp.orchestration.agent.AgentAction.OpenNotifications -> {
+                openNotifications()
+            }
+
+            is com.aura.mvp.orchestration.agent.AgentAction.OpenQuickSettings -> {
+                openQuickSettings()
+            }
+
+            is com.aura.mvp.orchestration.agent.AgentAction.GoHome -> {
+                goHome()
             }
 
             else -> {

@@ -39,11 +39,13 @@ sealed class AgentAction {
     ) : AgentAction()
 
     /**
-     * Scroll the screen in a direction.
+     * Scroll the screen or a specific container (carousel, list) in a direction.
+     * If [elementId] is provided, the scroll is performed inside that element's bounds.
      */
     @Serializable
     data class Scroll(
-        val direction: ScrollDirection
+        val direction: ScrollDirection,
+        val elementId: String? = null
     ) : AgentAction()
 
     /**
@@ -51,6 +53,24 @@ sealed class AgentAction {
      */
     @Serializable
     data object GoBack : AgentAction()
+
+    /**
+     * Pull down the system notifications panel.
+     */
+    @Serializable
+    data object OpenNotifications : AgentAction()
+
+    /**
+     * Pull down the quick settings panel (Wi-Fi, Bluetooth, Flashlight toggles).
+     */
+    @Serializable
+    data object OpenQuickSettings : AgentAction()
+
+    /**
+     * Go to the Android home screen.
+     */
+    @Serializable
+    data object GoHome : AgentAction()
 
     /**
      * The LLM determined that the user's goal has been achieved.

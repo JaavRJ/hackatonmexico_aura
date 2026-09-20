@@ -61,6 +61,8 @@ class LLMGateway(
         6. Prefiere tap_element con element_id cuando el arbol de accesibilidad esta disponible.
         7. Si necesitas abrir una app y no esta en pantalla, usa diagnose_and_launch_app.
         8. Para ajustes de sistema simples (wifi, bluetooth, linterna), usa toggle_system_setting.
+        9. Para abrir el panel de notificaciones o ajustes rapidos superiores, usa open_notifications o open_quick_settings.
+        10. Para ir a la pantalla principal / escritorio del telefono, usa go_home.
     """.trimIndent()
 
     // ── Tool Definitions (Function Calling Schema) ──────────────────
@@ -90,12 +92,16 @@ class LLMGateway(
 
         tools.put(buildFunctionDeclaration(
             name = "scroll",
-            description = "Desplaza la pantalla actual en una direccion.",
+            description = "Desplaza la pantalla o un contenedor especifico (lista, carrusel) en una direccion.",
             parameters = mapOf(
                 "direction" to mapOf(
                     "type" to "string",
                     "description" to "Direccion del desplazamiento",
                     "enum" to listOf("up", "down", "left", "right")
+                ),
+                "element_id" to mapOf(
+                    "type" to "string",
+                    "description" to "ID del contenedor con scroll si se conoce (opcional, ej: n3)"
                 )
             ),
             required = listOf("direction")
@@ -104,6 +110,27 @@ class LLMGateway(
         tools.put(buildFunctionDeclaration(
             name = "go_back",
             description = "Navega hacia atras (boton de retroceso del sistema).",
+            parameters = emptyMap(),
+            required = emptyList()
+        ))
+
+        tools.put(buildFunctionDeclaration(
+            name = "open_notifications",
+            description = "Despliega hacia abajo el panel superior de notificaciones del sistema Android.",
+            parameters = emptyMap(),
+            required = emptyList()
+        ))
+
+        tools.put(buildFunctionDeclaration(
+            name = "open_quick_settings",
+            description = "Despliega el panel superior de ajustes rapidos de Android (wifi, linterna, bluetooth).",
+            parameters = emptyMap(),
+            required = emptyList()
+        ))
+
+        tools.put(buildFunctionDeclaration(
+            name = "go_home",
+            description = "Va a la pantalla principal (Home) del telefono.",
             parameters = emptyMap(),
             required = emptyList()
         ))
@@ -376,9 +403,13 @@ class LLMGateway(
                     "left" -> ScrollDirection.LEFT
                     "right" -> ScrollDirection.RIGHT
                     else -> ScrollDirection.DOWN
-                }
+                },
+                elementId = args.optString("element_id").takeIf { it.isNotBlank() }
             )
             "go_back" -> AgentAction.GoBack
+            "open_notifications" -> AgentAction.OpenNotifications
+            "open_quick_settings" -> AgentAction.OpenQuickSettings
+            "go_home" -> AgentAction.GoHome
             "goal_reached" -> AgentAction.GoalReached(
                 summary = args.optString("summary", "Objetivo completado")
             )
