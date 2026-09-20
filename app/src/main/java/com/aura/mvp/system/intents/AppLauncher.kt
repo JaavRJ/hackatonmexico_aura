@@ -57,48 +57,114 @@ class AppLauncher(private val context: Context) {
     }
 
     /**
-     * Resolves the given [appName] and launches it.
+     * Resolves the given [appName] or full user command and launches it.
      */
-    fun launchApp(appName: String): AppLaunchResult {
-        val cleanName = normalizeString(appName)
-        Timber.d("AppLauncher: resolving app '$appName' (normalized: '$cleanName')")
+    fun launchApp(rawInput: String): AppLaunchResult {
+        val normalizedInput = normalizeString(rawInput)
+        Timber.d("AppLauncher: resolving input '$rawInput' (normalized: '$normalizedInput')")
 
-        // 1. Check system settings and direct system actions
-        if (cleanName in listOf("ajustes", "configuracion", "settings")) {
+        // 1. Check for keyword matches in the sentence for essential apps/settings
+        if (containsAnyWord(normalizedInput, listOf("ajuste", "ajustes", "configuracion", "settings"))) {
             return launchSystemIntent(Intent(Settings.ACTION_SETTINGS), "Ajustes")
         }
-        if (cleanName in listOf("camara", "camera", "tomar foto")) {
+        if (containsAnyWord(normalizedInput, listOf("camara", "camera", "foto", "tomar foto"))) {
             return launchSystemIntent(Intent(MediaStore.ACTION_IMAGE_CAPTURE), "Cámara")
         }
-        if (cleanName in listOf("telefono", "llamadas", "marcador", "llamar")) {
+        if (containsAnyWord(normalizedInput, listOf("telefono", "llamada", "llamadas", "marcador", "llamar"))) {
             return launchSystemIntent(Intent(Intent.ACTION_DIAL), "Teléfono")
         }
-        if (cleanName in listOf("mensajes", "sms", "mensajeria")) {
+        if (containsAnyWord(normalizedInput, listOf("mensaje", "mensajes", "sms", "mensajeria"))) {
             val smsIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MESSAGING)
             return launchSystemIntent(smsIntent, "Mensajes")
         }
-        if (cleanName in listOf("contactos", "agenda")) {
+        if (containsAnyWord(normalizedInput, listOf("contacto", "contactos", "agenda"))) {
             return launchSystemIntent(Intent(Intent.ACTION_VIEW, Uri.parse("content://contacts/people")), "Contactos")
         }
-        if (cleanName in listOf("reloj", "alarma", "alarmas")) {
+        if (containsAnyWord(normalizedInput, listOf("reloj", "alarma", "alarmas", "despertador"))) {
             return launchSystemIntent(Intent(AlarmClock.ACTION_SHOW_ALARMS), "Reloj")
         }
 
-        // 2. Check curated dictionary
-        val knownPackage = KNOWN_APP_PACKAGES[cleanName]
-        if (knownPackage != null && isPackageInstalled(knownPackage)) {
-            return launchPackage(knownPackage)
+        // 2. Extract potential app name candidates from the sentence
+        val candidates = extractCandidateNames(normalizedInput)
+
+        // 3. Check known dictionary against all candidates
+        for (candidate in candidates) {
+            val knownPackage = KNOWN_APP_PACKAGES[candidate]
+            if (knownPackage != null && isPackageInstalled(knownPackage)) {
+                return launchPackage(knownPackage)
+            }
         }
 
-        // 3. Search among installed apps by app label or package match
-        val matchedPackage = findInstalledPackageByLabel(cleanName)
-        if (matchedPackage != null) {
-            return launchPackage(matchedPackage)
+        // 4. Search installed launcher activities by candidate labels
+        for (candidate in candidates) {
+            val matchedPackage = findInstalledPackageByLabel(candidate)
+            if (matchedPackage != null) {
+                return launchPackage(matchedPackage)
+            }
         }
 
-        // 4. App not installed: Redirect to Google Play Store
-        val targetPackage = knownPackage ?: cleanName
-        return redirectToPlayStore(appName, targetPackage)
+        // 5. Fallback: Search among installed apps for any keyword
+        val pm = context.packageManager
+        val mainIntent = Intent(Intent.ACTION_MAIN, null).apply {
+            addCategory(Intent.CATEGORY_LAUNCHER)
+        }
+        val resolveInfos = pm.queryIntentActivities(mainIntent, 0)
+        for (candidate in candidates) {
+            if (candidate.length >= 3) {
+                for (info in resolveInfos) {
+                    val label = normalizeString(info.loadLabel(pm).toString())
+                    if (label.contains(candidate) || candidate.contains(label)) {
+                        return launchPackage(info.activityInfo.packageName)
+                    }
+                }
+            }
+        }
+
+        // 6. App not installed: Redirect to Google Play Store using the best candidate
+        val bestCandidate = candidates.firstOrNull() ?: normalizedInput
+        val targetPackage = KNOWN_APP_PACKAGES[bestCandidate] ?: bestCandidate
+        return redirectToPlayStore(bestCandidate, targetPackage)
+    }
+
+    private fun containsAnyWord(text: String, words: List<String>): Boolean {
+        val tokenList = text.split(" ", ",", ".", ";")
+        return words.any { word -> tokenList.contains(word) || text.contains(word) }
+    }
+
+    private fun extractCandidateNames(input: String): List<String> {
+        val candidates = mutableListOf<String>()
+
+        // Check if any known app name is contained directly in the input
+        for (known in KNOWN_APP_PACKAGES.keys) {
+            if (input.contains(known)) {
+                candidates.add(known)
+            }
+        }
+
+        // Strip trigger verbs and noise words
+        val cleaned = input
+            .replace(Regex("^(abre|abrir|inicia|iniciar|lanza|lanzar|pon|poner|open|launch)\\s+"), "")
+            .replace(Regex("^(el|la|los|las|un|una|mi)\\s+"), "")
+            .replace(Regex("^(app|aplicacion|programa)\\s+(de\\s+)?"), "")
+            .trim()
+
+        if (cleaned.isNotBlank() && !candidates.contains(cleaned)) {
+            candidates.add(cleaned)
+        }
+
+        // Also take the first word or two words of cleaned text
+        val parts = cleaned.split(" ")
+        if (parts.isNotEmpty() && !candidates.contains(parts[0])) {
+            candidates.add(parts[0])
+        }
+        if (parts.size >= 2) {
+            val twoWords = "${parts[0]} ${parts[1]}"
+            if (!candidates.contains(twoWords)) {
+                candidates.add(twoWords)
+            }
+        }
+
+        return candidates
     }
 
     /**

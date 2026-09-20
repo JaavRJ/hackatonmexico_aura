@@ -60,7 +60,8 @@ fun EtapaZeroTestScreen() {
     var lastScreenState by remember { mutableStateOf<ScreenState?>(null) }
     var lastActionDecision by remember { mutableStateOf<AgentAction?>(null) }
     var isLoading by remember { mutableStateOf(false) }
-    var logMessage by remember { mutableStateOf("Listo para probar Etapa 0.") }
+    var logMessage by remember { mutableStateOf("Listo para probar Etapa 0 y 1.") }
+    var showOverlayPermissionDialog by remember { mutableStateOf(false) }
 
     // Periodically check service status
     LaunchedEffect(Unit) {
@@ -68,6 +69,30 @@ fun EtapaZeroTestScreen() {
             isServiceActive = AuraAccessibilityService.instance != null
             kotlinx.coroutines.delay(1000)
         }
+    }
+
+    if (showOverlayPermissionDialog) {
+        AlertDialog(
+            onDismissRequest = { showOverlayPermissionDialog = false },
+            title = { Text("Permiso de Bloqueo de Pantalla", fontWeight = FontWeight.Bold) },
+            text = {
+                Text("Para proteger tu teléfono con el aura azul mientras AURA navega, Android requiere activar el permiso 'Aparecer sobre otras apps'.\n\nAl tocar 'Abrir Configuración', se abrirá la opción directa de AURA. Solo activa el interruptor y regresa a la app.")
+            },
+            confirmButton = {
+                Button(onClick = {
+                    showOverlayPermissionDialog = false
+                    val lockManager = TouchLockManager(context)
+                    context.startActivity(lockManager.getOverlaySettingsIntent())
+                }) {
+                    Text("Abrir Configuración")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showOverlayPermissionDialog = false }) {
+                    Text("Cancelar")
+                }
+            }
+        )
     }
 
     Scaffold(
@@ -177,9 +202,20 @@ fun EtapaZeroTestScreen() {
                                     goal = userGoal,
                                     screenState = lastScreenState!!
                                 )
-                                lastActionDecision = action
-                                logMessage = if (action != null) {
-                                    "Respuesta Groq: ${action::class.simpleName}"
+
+                                // Auto-resolve coordinates from the element's bounding box
+                                val resolvedAction = if (action is AgentAction.TapElement && action.elementId != null) {
+                                    val targetNode = lastScreenState?.nodes?.find { it.nodeId == action.elementId }
+                                    if (targetNode != null && targetNode.bounds.size == 4) {
+                                        val cx = (targetNode.bounds[0] + targetNode.bounds[2]) / 2f
+                                        val cy = (targetNode.bounds[1] + targetNode.bounds[3]) / 2f
+                                        action.copy(x = cx, y = cy)
+                                    } else action
+                                } else action
+
+                                lastActionDecision = resolvedAction
+                                logMessage = if (resolvedAction != null) {
+                                    "Respuesta Groq: ${resolvedAction::class.simpleName}"
                                 } else {
                                     "Error: Groq no devolvió una acción válida"
                                 }
@@ -208,22 +244,28 @@ fun EtapaZeroTestScreen() {
                 // 3. Execute Decision Button
                 Button(
                     modifier = Modifier.weight(1f),
-                    enabled = isServiceActive && lastActionDecision != null && !isLoading,
+                    enabled = lastActionDecision != null && !isLoading,
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
                     onClick = {
                         val service = AuraAccessibilityService.instance
                         val action = lastActionDecision
-                        if (service != null && action != null) {
-                            val success = service.executeAction(action)
-                            logMessage = if (success) {
-                                "Accion ejecutada en pantalla: ${action::class.simpleName}"
-                            } else {
-                                "Fallo al ejecutar accion: ${action::class.simpleName}"
-                            }
+                        if (action == null) {
+                            logMessage = "No hay acción para ejecutar. Toca primero el paso 2."
+                            return@Button
+                        }
+                        if (service == null) {
+                            logMessage = "Error: El Servicio de Accesibilidad está INACTIVO. Toca 'Activar' arriba."
+                            return@Button
+                        }
+                        val success = service.executeAction(action)
+                        logMessage = if (success) {
+                            "Acción ejecutada: $action"
+                        } else {
+                            "Fallo al ejecutar acción: $action"
                         }
                     }
                 ) {
-                    Text("3. Ejecutar Accion", fontSize = 12.sp)
+                    Text("3. Ejecutar Acción", fontSize = 12.sp)
                 }
 
                 // 4. AppLauncher Button
@@ -255,11 +297,10 @@ fun EtapaZeroTestScreen() {
                     onClick = {
                         val lockManager = TouchLockManager(context)
                         if (!lockManager.hasOverlayPermission()) {
-                            context.startActivity(lockManager.getOverlaySettingsIntent())
-                            logMessage = "Por favor otorga el permiso de 'Aparecer sobre otras apps' para TouchLock"
+                            showOverlayPermissionDialog = true
                         } else {
-                            lockManager.lockTouches("AURA: Prueba de bloqueo tactil (4 seg)...")
-                            logMessage = "Pantalla BLOQUEADA por 4 seg con borde Aura. Toca para verificar que se bloquea."
+                            lockManager.lockTouches("AURA: Prueba de bloqueo táctil (4 seg)...")
+                            logMessage = "Pantalla BLOQUEADA por 4 seg con borde Aura. Intenta tocar la pantalla."
                             scope.launch {
                                 kotlinx.coroutines.delay(4000)
                                 lockManager.unlockTouches()
@@ -268,7 +309,7 @@ fun EtapaZeroTestScreen() {
                         }
                     }
                 ) {
-                    Text("Bloqueo Tactil (4s)", fontSize = 11.sp)
+                    Text("Bloqueo Táctil (4s)", fontSize = 11.sp)
                 }
 
                 // 6. ScreenCapture Test Button

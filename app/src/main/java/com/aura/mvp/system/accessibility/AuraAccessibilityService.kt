@@ -223,6 +223,12 @@ class AuraAccessibilityService : AccessibilityService() {
 
         return when (action) {
             is com.aura.mvp.orchestration.agent.AgentAction.TapElement -> {
+                // If coordinates explicitly provided, dispatch physical tap directly
+                if (action.x != null && action.y != null) {
+                    Timber.d("executeAction: dispatching tap at coordinates (${action.x}, ${action.y})")
+                    return dispatchTap(action.x, action.y)
+                }
+
                 if (action.elementId != null && root != null) {
                     val node = findNodeById(root, action.elementId)
                     if (node != null) {
@@ -237,11 +243,6 @@ class AuraAccessibilityService : AccessibilityService() {
                         Timber.d("tapNode returned false, falling back to dispatchTap at ($cx, $cy)")
                         return dispatchTap(cx, cy)
                     }
-                }
-
-                // If coordinates explicitly provided (e.g. from vision fallback)
-                if (action.x != null && action.y != null) {
-                    return dispatchTap(action.x, action.y)
                 }
 
                 Timber.w("executeAction: TapElement could not resolve elementId or coordinates")
