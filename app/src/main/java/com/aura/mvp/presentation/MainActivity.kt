@@ -26,6 +26,10 @@ import com.aura.mvp.presentation.theme.AuraTheme
 import com.aura.mvp.system.accessibility.AuraAccessibilityService
 import com.aura.mvp.system.accessibility.ScreenState
 import com.aura.mvp.system.accessibility.ScreenTreeSerializer
+import com.aura.mvp.system.intents.AppLauncher
+import com.aura.mvp.system.intents.AppLaunchResult
+import com.aura.mvp.system.vision.ScreenCapture
+import com.aura.mvp.system.window.TouchLockManager
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
@@ -193,6 +197,97 @@ fun EtapaZeroTestScreen() {
                     } else {
                         Text("2. Groq (Llama 3)", fontSize = 13.sp)
                     }
+                }
+            }
+
+            // Etapa 1 System Controls
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // 3. Execute Decision Button
+                Button(
+                    modifier = Modifier.weight(1f),
+                    enabled = isServiceActive && lastActionDecision != null && !isLoading,
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
+                    onClick = {
+                        val service = AuraAccessibilityService.instance
+                        val action = lastActionDecision
+                        if (service != null && action != null) {
+                            val success = service.executeAction(action)
+                            logMessage = if (success) {
+                                "Accion ejecutada en pantalla: ${action::class.simpleName}"
+                            } else {
+                                "Fallo al ejecutar accion: ${action::class.simpleName}"
+                            }
+                        }
+                    }
+                ) {
+                    Text("3. Ejecutar Accion", fontSize = 12.sp)
+                }
+
+                // 4. AppLauncher Button
+                Button(
+                    modifier = Modifier.weight(1f),
+                    enabled = !isLoading,
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
+                    onClick = {
+                        val launcher = AppLauncher(context)
+                        val result = launcher.launchApp(userGoal)
+                        logMessage = when (result) {
+                            is AppLaunchResult.Launched -> "Lanzada app: ${result.appLabel} (${result.packageName})"
+                            is AppLaunchResult.RedirectedToStore -> "App no instalada. Abriendo Play Store..."
+                            is AppLaunchResult.Failed -> "Error de launcher: ${result.reason}"
+                        }
+                    }
+                ) {
+                    Text("Lanzar App", fontSize = 12.sp)
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // 5. TouchLock Test Button (locks screen for 4 seconds)
+                OutlinedButton(
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        val lockManager = TouchLockManager(context)
+                        if (!lockManager.hasOverlayPermission()) {
+                            context.startActivity(lockManager.getOverlaySettingsIntent())
+                            logMessage = "Por favor otorga el permiso de 'Aparecer sobre otras apps' para TouchLock"
+                        } else {
+                            lockManager.lockTouches("AURA: Prueba de bloqueo tactil (4 seg)...")
+                            logMessage = "Pantalla BLOQUEADA por 4 seg con borde Aura. Toca para verificar que se bloquea."
+                            scope.launch {
+                                kotlinx.coroutines.delay(4000)
+                                lockManager.unlockTouches()
+                                logMessage = "Pantalla DESBLOQUEADA. Control devuelto al usuario."
+                            }
+                        }
+                    }
+                ) {
+                    Text("Bloqueo Tactil (4s)", fontSize = 11.sp)
+                }
+
+                // 6. ScreenCapture Test Button
+                OutlinedButton(
+                    modifier = Modifier.weight(1f),
+                    enabled = isServiceActive,
+                    onClick = {
+                        scope.launch {
+                            logMessage = "Tomando captura de pantalla via Accessibility..."
+                            val capture = ScreenCapture().captureScreen()
+                            logMessage = if (capture != null) {
+                                "Captura OK: ${capture.width}x${capture.height} px (base64: ${capture.base64.length / 1024} KB)"
+                            } else {
+                                "Captura no soportada o error (requiere Android 11+)"
+                            }
+                        }
+                    }
+                ) {
+                    Text("Captura Vision", fontSize = 11.sp)
                 }
             }
 

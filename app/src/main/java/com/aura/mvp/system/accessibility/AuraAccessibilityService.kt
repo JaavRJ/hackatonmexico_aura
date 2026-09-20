@@ -1,8 +1,13 @@
 package com.aura.mvp.system.accessibility
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.graphics.Path
+import android.graphics.Rect
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import com.aura.mvp.orchestration.agent.AgentAction
+import com.aura.mvp.orchestration.agent.ScrollDirection
 import timber.log.Timber
 
 /**
@@ -55,6 +60,43 @@ class AuraAccessibilityService : AccessibilityService() {
      */
     fun getScreenRoot(): AccessibilityNodeInfo? {
         return rootInActiveWindow
+    }
+
+    /**
+     * Finds a node in the tree matching the given [targetNodeId] assigned by [ScreenTreeSerializer].
+     * Traverses in the same deterministic order as [ScreenTreeSerializer].
+     */
+    fun findNodeById(root: AccessibilityNodeInfo, targetNodeId: String): AccessibilityNodeInfo? {
+        val targetIndex = targetNodeId.removePrefix("n").toIntOrNull() ?: return null
+        var currentIndex = 0
+        return searchNodeByIndex(root, targetIndex, IntArray(1) { 0 })
+    }
+
+    private fun searchNodeByIndex(
+        node: AccessibilityNodeInfo,
+        targetIndex: Int,
+        counter: IntArray
+    ): AccessibilityNodeInfo? {
+        if (!node.isVisibleToUser) return null
+
+        val isInteractive = node.isClickable || node.isEditable || node.isScrollable
+        val hasText = !node.text.isNullOrBlank() || !node.contentDescription.isNullOrBlank()
+
+        if (isInteractive || hasText) {
+            if (counter[0] == targetIndex) {
+                return node
+            }
+            counter[0]++
+        }
+
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            val found = searchNodeByIndex(child, targetIndex, counter)
+            if (found != null) return found
+            child.recycle()
+        }
+
+        return null
     }
 
     // ── Action primitives ───────────────────────────────────────────
@@ -114,5 +156,142 @@ class AuraAccessibilityService : AccessibilityService() {
         val result = performGlobalAction(GLOBAL_ACTION_BACK)
         Timber.d("goBack → $result")
         return result
+    }
+
+    // ── Gestures via dispatchGesture (Coordinates / Vision fallback) ──
+
+    /**
+     * Injects a physical tap gesture at the specified screen coordinates.
+     * Essential for vision-based fallback or when accessibility nodes don't respond to ACTION_CLICK.
+     */
+    fun dispatchTap(x: Float, y: Float, durationMs: Long = 80L): Boolean {
+        val path = android.graphics.Path().apply {
+            moveTo(x, y)
+        }
+        val stroke = android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, durationMs)
+        val gesture = android.accessibilityservice.GestureDescription.Builder()
+            .addStroke(stroke)
+            .build()
+
+        Timber.d("dispatchTap at ($x, $y)")
+        return dispatchGesture(gesture, object : GestureResultCallback() {
+            override fun onCompleted(gestureDescription: android.accessibilityservice.GestureDescription?) {
+                Timber.d("dispatchTap: gesture completed at ($x, $y)")
+            }
+            override fun onCancelled(gestureDescription: android.accessibilityservice.GestureDescription?) {
+                Timber.w("dispatchTap: gesture cancelled at ($x, $y)")
+            }
+        }, null)
+    }
+
+    /**
+     * Injects a swipe gesture on screen from (startX, startY) to (endX, endY).
+     */
+    fun dispatchSwipe(
+        startX: Float,
+        startY: Float,
+        endX: Float,
+        endY: Float,
+        durationMs: Long = 300L
+    ): Boolean {
+        val path = android.graphics.Path().apply {
+            moveTo(startX, startY)
+            lineTo(endX, endY)
+        }
+        val stroke = android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, durationMs)
+        val gesture = android.accessibilityservice.GestureDescription.Builder()
+            .addStroke(stroke)
+            .build()
+
+        Timber.d("dispatchSwipe from ($startX, $startY) to ($endX, $endY)")
+        return dispatchGesture(gesture, object : GestureResultCallback() {
+            override fun onCompleted(gestureDescription: android.accessibilityservice.GestureDescription?) {
+                Timber.d("dispatchSwipe: gesture completed")
+            }
+            override fun onCancelled(gestureDescription: android.accessibilityservice.GestureDescription?) {
+                Timber.w("dispatchSwipe: gesture cancelled")
+            }
+        }, null)
+    }
+
+    /**
+     * Executes a navigation [AgentAction] directly against the active screen.
+     * Automatically attempts semantic node action first, with coordinate gesture fallback.
+     */
+    fun executeAction(action: com.aura.mvp.orchestration.agent.AgentAction): Boolean {
+        val root = getScreenRoot()
+
+        return when (action) {
+            is com.aura.mvp.orchestration.agent.AgentAction.TapElement -> {
+                if (action.elementId != null && root != null) {
+                    val node = findNodeById(root, action.elementId)
+                    if (node != null) {
+                        val tapped = tapNode(node)
+                        if (tapped) return true
+
+                        // Fallback: tap center coordinates of node bounds if performAction failed
+                        val bounds = android.graphics.Rect()
+                        node.getBoundsInScreen(bounds)
+                        val cx = bounds.centerX().toFloat()
+                        val cy = bounds.centerY().toFloat()
+                        Timber.d("tapNode returned false, falling back to dispatchTap at ($cx, $cy)")
+                        return dispatchTap(cx, cy)
+                    }
+                }
+
+                // If coordinates explicitly provided (e.g. from vision fallback)
+                if (action.x != null && action.y != null) {
+                    return dispatchTap(action.x, action.y)
+                }
+
+                Timber.w("executeAction: TapElement could not resolve elementId or coordinates")
+                false
+            }
+
+            is com.aura.mvp.orchestration.agent.AgentAction.TypeText -> {
+                if (root == null) return false
+                val node = findNodeById(root, action.elementId)
+                if (node != null) {
+                    typeText(node, action.text)
+                } else {
+                    Timber.w("executeAction: TypeText node '${action.elementId}' not found")
+                    false
+                }
+            }
+
+            is com.aura.mvp.orchestration.agent.AgentAction.Scroll -> {
+                val displayMetrics = resources.displayMetrics
+                val width = displayMetrics.widthPixels.toFloat()
+                val height = displayMetrics.heightPixels.toFloat()
+                val midX = width / 2f
+                val midY = height / 2f
+
+                when (action.direction) {
+                    com.aura.mvp.orchestration.agent.ScrollDirection.UP -> {
+                        // Swipe down to scroll up
+                        dispatchSwipe(midX, midY - 300f, midX, midY + 300f)
+                    }
+                    com.aura.mvp.orchestration.agent.ScrollDirection.DOWN -> {
+                        // Swipe up to scroll down
+                        dispatchSwipe(midX, midY + 300f, midX, midY - 300f)
+                    }
+                    com.aura.mvp.orchestration.agent.ScrollDirection.LEFT -> {
+                        dispatchSwipe(midX - 250f, midY, midX + 250f, midY)
+                    }
+                    com.aura.mvp.orchestration.agent.ScrollDirection.RIGHT -> {
+                        dispatchSwipe(midX + 250f, midY, midX - 250f, midY)
+                    }
+                }
+            }
+
+            is com.aura.mvp.orchestration.agent.AgentAction.GoBack -> {
+                goBack()
+            }
+
+            else -> {
+                Timber.d("executeAction: action '${action::class.simpleName}' is handled outside accessibility service")
+                true
+            }
+        }
     }
 }
