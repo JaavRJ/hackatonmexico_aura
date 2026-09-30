@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aura.mvp.BuildConfig
+import com.aura.mvp.orchestration.SingleStepExecutor
 import com.aura.mvp.orchestration.agent.AgentAction
 import com.aura.mvp.orchestration.agent.LLMGateway
 import com.aura.mvp.presentation.theme.AuraTheme
@@ -29,6 +30,7 @@ import com.aura.mvp.system.accessibility.ScreenTreeSerializer
 import com.aura.mvp.system.intents.AppLauncher
 import com.aura.mvp.system.intents.AppLaunchResult
 import com.aura.mvp.system.vision.ScreenCapture
+import com.aura.mvp.system.window.ConserjeAndroidService
 import com.aura.mvp.system.window.TouchLockManager
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -36,22 +38,106 @@ import timber.log.Timber
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // Arranca el FAB overlay si el permiso ya está disponible y el servicio no corre
+        if (Settings.canDrawOverlays(this) && ConserjeAndroidService.overlay == null) {
+            startService(Intent(this, ConserjeAndroidService::class.java))
+        }
+
         setContent {
             AuraTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    EtapaZeroTestScreen()
+                    // ── Pantalla principal ────────────────────────────────────
+                    // El BottomSheet de Conserje se abre desde el FAB del sistema
+                    // (ConserjeAndroidService) o desde el botón de debug de aquí.
+                    MainScreen()
                 }
             }
         }
     }
 }
 
+/**
+ * Pantalla raíz que decide qué mostrar:
+ * - Si hay permiso de overlay y el servicio está activo → pantalla de debug con botón "Abrir Conserje"
+ * - Si no hay permiso de overlay → pantalla de configuración para pedir el permiso
+ */
+@Composable
+fun MainScreen() {
+    val context = LocalContext.current
+    var showConserjeSheet by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    // Conecta el FAB del sistema con el BottomSheet de Compose
+    LaunchedEffect(Unit) {
+        ConserjeAndroidService.overlay?.onFabClick = {
+            showConserjeSheet = true
+        }
+    }
+
+    // ── BottomSheet del Conserje ──────────────────────────────────────────────
+    if (showConserjeSheet) {
+        val touchLock = remember { TouchLockManager(context) }
+        val executor = remember { SingleStepExecutor(LLMGateway(BuildConfig.GROQ_API_KEY)) }
+
+        ConserjeBottomSheet(
+            onGoalReady = { goal ->
+                showConserjeSheet = false
+
+                // Frame 4: activa el bloqueo táctil y el banner de progreso
+                val overlay = ConserjeAndroidService.overlay
+                overlay?.hideFab()
+                overlay?.showProgressBanner("Trabajando en eso...") {
+                    // × Cancelar → regresa al BottomSheet
+                    touchLock.unlockTouches()
+                    overlay.hideProgressBanner()
+                    overlay.showFab()
+                    showConserjeSheet = true
+                }
+                touchLock.lockTouches("AURA trabajando... espera un momento")
+
+                scope.launch {
+                    executor.executeOneStep(
+                        goal = goal,
+                        onComplete = { action, success ->
+                            // Frame 5: libera el bloqueo y muestra resultado
+                            touchLock.unlockTouches()
+                            overlay?.hideProgressBanner()
+                            overlay?.showFab()
+
+                            val resultMsg = when {
+                                !success -> "No pude completar esa acción. Intenta de nuevo."
+                                action is AgentAction.RequestClarification -> action.message
+                                else -> "¡Listo! Acción completada."
+                            }
+                            overlay?.showResultBanner(resultMsg)
+                        },
+                        onError = { reason ->
+                            touchLock.unlockTouches()
+                            overlay?.hideProgressBanner()
+                            overlay?.showFab()
+                            overlay?.showResultBanner("Error: $reason")
+                        }
+                    )
+                }
+            },
+            onDismiss = { showConserjeSheet = false }
+        )
+    }
+
+    // ── Pantalla de debug (se mantiene) ──────────────────────────────────────
+    EtapaZeroTestScreen(
+        onOpenConserje = { showConserjeSheet = true }
+    )
+}
+
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EtapaZeroTestScreen() {
+fun EtapaZeroTestScreen(onOpenConserje: (() -> Unit)? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -242,6 +328,19 @@ fun EtapaZeroTestScreen() {
                             }
                         }
                     }
+                }
+            }
+
+            // ── Botón de acceso directo al Conserje (para debug) ──────────────
+            if (onOpenConserje != null) {
+                Button(
+                    onClick = onOpenConserje,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1565C0))
+                ) {
+                    Text("🎙️  Abrir Conserje", fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 }
             }
 

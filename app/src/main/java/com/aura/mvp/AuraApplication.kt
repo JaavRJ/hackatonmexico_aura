@@ -1,6 +1,9 @@
 package com.aura.mvp
 
 import android.app.Application
+import android.content.Intent
+import android.provider.Settings
+import com.aura.mvp.system.window.ConserjeAndroidService
 import timber.log.Timber
 
 class AuraApplication : Application() {
@@ -8,5 +11,14 @@ class AuraApplication : Application() {
         super.onCreate()
         Timber.plant(Timber.DebugTree())
         Timber.d("AURA Application Started")
+
+        // Arranca el FAB "Conserje" si el permiso de overlay ya está concedido.
+        // Si no hay permiso, MainActivity guía al usuario para obtenerlo.
+        if (Settings.canDrawOverlays(this)) {
+            startService(Intent(this, ConserjeAndroidService::class.java))
+            Timber.i("AuraApplication: ConserjeAndroidService iniciado")
+        } else {
+            Timber.w("AuraApplication: sin permiso SYSTEM_ALERT_WINDOW — ConserjeAndroidService no iniciado")
+        }
     }
 }
