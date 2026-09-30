@@ -1,6 +1,7 @@
 package com.aura.mvp.system.window
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
@@ -11,9 +12,9 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
-import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.aura.mvp.presentation.ConserjeActivity
 import timber.log.Timber
 
 /**
@@ -38,23 +39,20 @@ class ConserjeOverlayService(private val context: Context) {
     private var resultBannerView: View? = null
     private var dimBackgroundView: View? = null
 
-    // ── Callbacks ─────────────────────────────────────────────────────────────
-
-    /** Llamado cuando el usuario toca el FAB "Conserje". */
-    var onFabClick: (() -> Unit)? = null
 
     // ── FAB "Conserje" ────────────────────────────────────────────────────────
 
     /**
-     * Muestra el FAB "Conserje" flotante en la esquina inferior derecha.
-     * Si ya está visible, no hace nada.
+     * Muestra el FAB "Conserje" flotante arrastrable.
+     * El FAB se puede mover por toda la pantalla como una burbuja de Messenger.
+     * Un toque corto lanza [ConserjeActivity].
      */
     fun showFab() {
         if (fabView != null) return
         mainHandler.post {
             try {
-                val fab = buildFabView()
                 val params = buildFabLayoutParams()
+                val fab = buildDraggableFabView(params)
                 windowManager.addView(fab, params)
                 fabView = fab
                 Timber.d("ConserjeOverlayService: FAB mostrado")
@@ -65,8 +63,7 @@ class ConserjeOverlayService(private val context: Context) {
     }
 
     /**
-     * Oculta el FAB "Conserje". Se llama durante la ejecución del agente
-     * para no confundir al usuario mientras AURA trabaja.
+     * Oculta el FAB "Conserje".
      */
     fun hideFab() {
         mainHandler.post {
@@ -210,31 +207,40 @@ class ConserjeOverlayService(private val context: Context) {
 
     // ── Constructores de views ────────────────────────────────────────────────
 
-    private fun buildFabView(): View {
-        val size = dpToPx(72)
+    /**
+     * Construye el FAB arrastrable.
+     *
+     * Comportamiento:
+     * - Arrastra: el usuario mueve el FAB libremente por la pantalla.
+     * - Toque corto (movimiento < 10px): lanza [ConserjeActivity].
+     *
+     * Pasa [params] para poder actualizarlos durante el drag vía [WindowManager.updateViewLayout].
+     */
+    private fun buildDraggableFabView(params: WindowManager.LayoutParams): View {
+        val size = dpToPx(80)
+        val touchSlop = dpToPx(10)
 
         val container = FrameLayout(context)
 
-        // Círculo azul de fondo
+        // Círculo azul
         val circle = View(context).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.rgb(21, 101, 192)) // #1565C0 azul AURA
+                setColor(Color.rgb(21, 101, 192)) // #1565C0
+                setStroke(dpToPx(2), Color.argb(60, 255, 255, 255))
             }
         }
 
-        // Ícono de micrófono (texto temporal — se reemplaza con vector drawable en pulido final)
         val icon = TextView(context).apply {
             text = "🎙️"
-            textSize = 28f
+            textSize = 26f
             gravity = Gravity.CENTER
         }
 
-        // Etiqueta "Conserje"
         val label = TextView(context).apply {
             text = "Conserje"
             setTextColor(Color.WHITE)
-            textSize = 11f
+            textSize = 10f
             gravity = Gravity.CENTER
         }
 
@@ -246,25 +252,80 @@ class ConserjeOverlayService(private val context: Context) {
         }
 
         container.addView(circle, FrameLayout.LayoutParams(size, size))
-        container.addView(inner, FrameLayout.LayoutParams(size, size))
+        container.addView(inner, FrameLayout.LayoutParams(size, size + dpToPx(14)))
 
-        container.setOnClickListener { onFabClick?.invoke() }
+        // ── Touch drag + click ────────────────────────────────────────────────
+        var initialX = 0
+        var initialY = 0
+        var initialTouchX = 0f
+        var initialTouchY = 0f
+        var isDragging = false
+
+        container.setOnTouchListener { _, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    initialX = params.x
+                    initialY = params.y
+                    initialTouchX = event.rawX
+                    initialTouchY = event.rawY
+                    isDragging = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = (event.rawX - initialTouchX).toInt()
+                    val dy = (event.rawY - initialTouchY).toInt()
+
+                    if (!isDragging && (Math.abs(dx) > touchSlop || Math.abs(dy) > touchSlop)) {
+                        isDragging = true
+                    }
+
+                    if (isDragging) {
+                        params.x = initialX - dx  // END gravity: x crece hacia la izquierda
+                        params.y = initialY - dy  // BOTTOM gravity: y crece hacia arriba
+                        try {
+                            if (container.isAttachedToWindow) {
+                                windowManager.updateViewLayout(container, params)
+                            }
+                        } catch (e: Exception) {
+                            Timber.w("ConserjeOverlayService: drag update falló — ${e.message}")
+                        }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (!isDragging) {
+                        // Toque corto → lanza ConserjeActivity
+                        try {
+                            val intent = Intent(context, ConserjeActivity::class.java).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                            }
+                            context.startActivity(intent)
+                            Timber.i("ConserjeOverlayService: lanzando ConserjeActivity")
+                        } catch (e: Exception) {
+                            Timber.e(e, "ConserjeOverlayService: no se pudo lanzar ConserjeActivity")
+                        }
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
 
         return container
     }
 
     private fun buildFabLayoutParams(): WindowManager.LayoutParams {
-        val size = dpToPx(72)
+        val size = dpToPx(80)
         return WindowManager.LayoutParams(
             size,
-            size + dpToPx(16), // espacio para la etiqueta
+            size + dpToPx(16),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.BOTTOM or Gravity.END
             x = dpToPx(16)
-            y = dpToPx(80) // por encima de la barra de navegación
+            y = dpToPx(96) // por encima de la barra de navegación
         }
     }
 

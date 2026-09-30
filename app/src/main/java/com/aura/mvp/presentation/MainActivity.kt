@@ -68,69 +68,16 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MainScreen() {
     val context = LocalContext.current
-    var showConserjeSheet by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
 
-    // Conecta el FAB del sistema con el BottomSheet de Compose
-    LaunchedEffect(Unit) {
-        ConserjeAndroidService.overlay?.onFabClick = {
-            showConserjeSheet = true
-        }
-    }
-
-    // ── BottomSheet del Conserje ──────────────────────────────────────────────
-    if (showConserjeSheet) {
-        val touchLock = remember { TouchLockManager(context) }
-        val executor = remember { SingleStepExecutor(LLMGateway(BuildConfig.GROQ_API_KEY)) }
-
-        ConserjeBottomSheet(
-            onGoalReady = { goal ->
-                showConserjeSheet = false
-
-                // Frame 4: activa el bloqueo táctil y el banner de progreso
-                val overlay = ConserjeAndroidService.overlay
-                overlay?.hideFab()
-                overlay?.showProgressBanner("Trabajando en eso...") {
-                    // × Cancelar → regresa al BottomSheet
-                    touchLock.unlockTouches()
-                    overlay.hideProgressBanner()
-                    overlay.showFab()
-                    showConserjeSheet = true
-                }
-                touchLock.lockTouches("AURA trabajando... espera un momento")
-
-                scope.launch {
-                    executor.executeOneStep(
-                        goal = goal,
-                        onComplete = { action, success ->
-                            // Frame 5: libera el bloqueo y muestra resultado
-                            touchLock.unlockTouches()
-                            overlay?.hideProgressBanner()
-                            overlay?.showFab()
-
-                            val resultMsg = when {
-                                !success -> "No pude completar esa acción. Intenta de nuevo."
-                                action is AgentAction.RequestClarification -> action.message
-                                else -> "¡Listo! Acción completada."
-                            }
-                            overlay?.showResultBanner(resultMsg)
-                        },
-                        onError = { reason ->
-                            touchLock.unlockTouches()
-                            overlay?.hideProgressBanner()
-                            overlay?.showFab()
-                            overlay?.showResultBanner("Error: $reason")
-                        }
-                    )
-                }
-            },
-            onDismiss = { showConserjeSheet = false }
-        )
-    }
-
-    // ── Pantalla de debug (se mantiene) ──────────────────────────────────────
+    // El BottomSheet vive en ConserjeActivity (lanzado desde el FAB del sistema).
+    // El botón de debug abre ConserjeActivity directamente desde aquí.
     EtapaZeroTestScreen(
-        onOpenConserje = { showConserjeSheet = true }
+        onOpenConserje = {
+            val intent = Intent(context, ConserjeActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }
+            context.startActivity(intent)
+        }
     )
 }
 
