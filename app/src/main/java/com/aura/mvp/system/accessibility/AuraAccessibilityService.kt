@@ -76,7 +76,42 @@ class AuraAccessibilityService : AccessibilityService() {
             "mx.sat.app",                     // SAT Móvil
             "mx.gob.imss.imssdigital"         // IMSS Digital
         )
+
+        /**
+         * System and manufacturer packages that appear as overlays (biometric dialogs,
+         * notification panel, keyguard, launcher, etc.) but are NOT real user apps.
+         *
+         * While AURA is suspended, events from these packages are IGNORED so that a
+         * biometric/fingerprint dialog popping up over a banking app does not
+         * incorrectly trigger "left sensitive app".
+         */
+        private val SYSTEM_OVERLAY_PREFIXES = listOf(
+            "android",                    // Base Android system
+            "com.android.",               // Android subsystems (systemui, keyguard, etc.)
+            "com.google.android.gms",     // Google Play Services
+            "com.google.android.gsf",     // Google Services Framework
+            "com.samsung.android.",       // Samsung system UI
+            "com.sec.android.",           // Samsung system packages
+            "com.miui.",                  // Xiaomi/MIUI system
+            "com.huawei.android.",        // Huawei system
+            "com.motorola.",              // Motorola system
+            "com.lge.",                   // LG system
+            "com.htc.",                   // HTC system
+            "com.oppo.",                  // OPPO system
+            "com.oneplus.",               // OnePlus system
+            "com.asus."                   // ASUS system
+        )
+
+        /**
+         * Minimum time (ms) that must pass after detecting a sensitive package before
+         * AURA considers itself safe to un-suspend. Prevents bouncing in/out of suspension
+         * when the banking app briefly yields focus to a system dialog.
+         */
+        private const val SUSPENSION_COOLDOWN_MS = 8_000L
     }
+
+    /** Timestamp of when the last suspension started. */
+    private var suspendedSinceMs = 0L
 
     /** Manages the touch-lock overlay; lazily initialized when needed for suspend/resume. */
     private var touchLockManager: TouchLockManager? = null
@@ -96,20 +131,44 @@ class AuraAccessibilityService : AccessibilityService() {
 
         val pkg = event.packageName?.toString() ?: return
 
-        // Ignore events from our own UI
+        // Ignore events from AURA itself
         if (pkg == packageName) return
 
-        val wasSuspended = isSuspended
-        isSuspended = pkg in SENSITIVE_PACKAGES
+        val isSensitive = pkg in SENSITIVE_PACKAGES
+        val isSystemOverlay = SYSTEM_OVERLAY_PREFIXES.any { pkg.startsWith(it) }
 
-        if (isSuspended && !wasSuspended) {
-            // A sensitive app just came to the foreground — suspend AURA immediately
-            Timber.w("AuraAccessibilityService: sensitive app detected ('$pkg') — auto-suspending AURA")
-            touchLockManager?.unlockTouches()
-            Timber.i("AuraAccessibilityService: overlay removed, gestures halted for '$pkg'")
-        } else if (!isSuspended && wasSuspended) {
-            // User left the sensitive app — AURA is safe to operate again
-            Timber.i("AuraAccessibilityService: left sensitive app, AURA is active again")
+        when {
+            // ── Case 1: a sensitive app came to the foreground ──────────────
+            isSensitive -> {
+                if (!isSuspended) {
+                    isSuspended = true
+                    suspendedSinceMs = System.currentTimeMillis()
+                    touchLockManager?.unlockTouches()
+                    Timber.w("AuraAccessibilityService: sensitive app detected ('$pkg') — auto-suspending AURA")
+                    Timber.i("AuraAccessibilityService: overlay removed, gestures halted for '$pkg'")
+                } else {
+                    // Refresh the cooldown timer — still inside a banking context
+                    suspendedSinceMs = System.currentTimeMillis()
+                }
+            }
+
+            // ── Case 2: suspended and a system overlay appeared ─────────────
+            // Example: biometric dialog, notification shade, keyguard over the bank app.
+            // Ignore completely — do NOT change suspension state.
+            isSuspended && isSystemOverlay -> {
+                Timber.d("AuraAccessibilityService: system overlay '$pkg' ignored during suspension")
+            }
+
+            // ── Case 3: suspended, real user app appeared, cooldown elapsed ─
+            isSuspended && !isSystemOverlay -> {
+                val elapsed = System.currentTimeMillis() - suspendedSinceMs
+                if (elapsed >= SUSPENSION_COOLDOWN_MS) {
+                    isSuspended = false
+                    Timber.i("AuraAccessibilityService: left sensitive app context (after ${elapsed}ms), AURA is active again")
+                } else {
+                    Timber.d("AuraAccessibilityService: cooldown not elapsed yet (${elapsed}ms / ${SUSPENSION_COOLDOWN_MS}ms) for '$pkg'")
+                }
+            }
         }
     }
 
