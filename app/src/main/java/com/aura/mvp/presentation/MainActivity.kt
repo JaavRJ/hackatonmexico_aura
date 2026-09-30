@@ -63,6 +63,8 @@ fun EtapaZeroTestScreen() {
     var logMessage by remember { mutableStateOf("Listo para probar Etapa 0 y 1.") }
     var showOverlayPermissionDialog by remember { mutableStateOf(false) }
 
+    var showBankModeDialog by remember { mutableStateOf(false) }
+
     // Periodically check service status
     LaunchedEffect(Unit) {
         while (true) {
@@ -95,6 +97,60 @@ fun EtapaZeroTestScreen() {
         )
     }
 
+    if (showBankModeDialog) {
+        AlertDialog(
+            onDismissRequest = { showBankModeDialog = false },
+            title = {
+                Text(
+                    "Modo Banco",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 20.sp
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        "Las apps de banco (Nu, BBVA, etc.) bloquean el acceso cuando detectan que AURA esta activa, por seguridad.",
+                        fontSize = 15.sp
+                    )
+                    Text(
+                        "Para usar tu app de banco sin problemas:",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp
+                    )
+                    Text(
+                        "1. Toca el boton de abajo para ir a la configuracion de accesibilidad.\n" +
+                        "2. Busca AURA en la lista y DESACTIVALA.\n" +
+                        "3. Usa tu app de banco con normalidad.\n" +
+                        "4. Cuando termines, regresa aqui y vuelve a activar AURA.",
+                        fontSize = 14.sp,
+                        color = Color.LightGray
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showBankModeDialog = false
+                        // Open directly to AURA's entry in Accessibility Settings
+                        val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        context.startActivity(intent)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1565C0))
+                ) {
+                    Text("Ir a Ajustes de Accesibilidad", fontSize = 15.sp)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBankModeDialog = false }) {
+                    Text("Cancelar")
+                }
+            }
+        )
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -120,32 +176,70 @@ fun EtapaZeroTestScreen() {
                     containerColor = if (isServiceActive) Color(0xFF1E3A2B) else Color(0xFF3E1E1E)
                 )
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Column {
-                        Text(
-                            text = if (isServiceActive) "Servicio Accesibilidad: ACTIVO" else "Servicio Accesibilidad: INACTIVO",
-                            fontWeight = FontWeight.Bold,
-                            color = if (isServiceActive) Color(0xFF4CAF50) else Color(0xFFFF5252),
-                            fontSize = 16.sp
-                        )
-                        Text(
-                            text = if (isServiceActive) "AURA listo para inspeccionar y navegar" else "Toca para abrir Ajustes de Accesibilidad",
-                            color = Color.LightGray,
-                            fontSize = 12.sp
-                        )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = if (isServiceActive) "Servicio Accesibilidad: ACTIVO" else "Servicio Accesibilidad: INACTIVO",
+                                fontWeight = FontWeight.Bold,
+                                color = if (isServiceActive) Color(0xFF4CAF50) else Color(0xFFFF5252),
+                                fontSize = 16.sp
+                            )
+                            Text(
+                                text = if (isServiceActive) "AURA listo para inspeccionar y navegar" else "Toca para abrir Ajustes de Accesibilidad",
+                                color = Color.LightGray,
+                                fontSize = 12.sp
+                            )
+                        }
+
+                        if (!isServiceActive) {
+                            Button(onClick = {
+                                context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                            }) {
+                                Text("Activar")
+                            }
+                        }
                     }
 
-                    if (!isServiceActive) {
-                        Button(onClick = {
-                            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                        }) {
-                            Text("Activar")
+                    // Modo Banco — visible solo cuando el servicio esta activo
+                    if (isServiceActive) {
+                        HorizontalDivider(color = Color(0xFF2E4A3E))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Modo Banco",
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF90CAF9),
+                                    fontSize = 14.sp
+                                )
+                                Text(
+                                    text = "Desactiva AURA para usar Nu, BBVA u otro banco",
+                                    color = Color.LightGray,
+                                    fontSize = 12.sp
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            OutlinedButton(
+                                onClick = { showBankModeDialog = true },
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    contentColor = Color(0xFF90CAF9)
+                                )
+                            ) {
+                                Text("Ir al banco", fontSize = 13.sp)
+                            }
                         }
                     }
                 }
