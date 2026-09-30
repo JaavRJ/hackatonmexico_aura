@@ -8,6 +8,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.aura.mvp.orchestration.agent.AgentAction
 import com.aura.mvp.orchestration.agent.ScrollDirection
+import com.aura.mvp.system.window.TouchLockManager
 import timber.log.Timber
 
 /**
@@ -17,6 +18,7 @@ import timber.log.Timber
  * - Expose the accessibility tree of the current screen on demand
  * - Inject synthetic touches, text input, scroll and back gestures
  * - Report accessibility events for the Perception-Action loop
+ * - Auto-suspend when sensitive apps (banking, payments) are detected
  *
  * This service is the foundation of AURA's ability to navigate
  * any app without prior integration.
@@ -28,18 +30,87 @@ class AuraAccessibilityService : AccessibilityService() {
         @Volatile
         var instance: AuraAccessibilityService? = null
             private set
+
+        /**
+         * Whether AURA is currently in suspended mode due to a sensitive app being in the foreground.
+         * While suspended, no gestures are dispatched and overlays are removed.
+         */
+        @Volatile
+        var isSuspended: Boolean = false
+            private set
+
+        /**
+         * Packages that trigger auto-suspend. These apps have anti-fraud detection that
+         * flags accessibility services as potential banking trojans.
+         *
+         * AURA automatically removes its overlay and halts all agent activity the moment
+         * any of these apps reach the foreground, restoring normal operation when the user leaves.
+         */
+        private val SENSITIVE_PACKAGES = setOf(
+            // ── Bancos México ────────────────────────────────────────────
+            "com.bancomer.mbanking",          // BBVA México
+            "mx.bbva.bancomerdigital",        // BBVA Digital
+            "mx.bbva.movil",                  // BBVA Móvil
+            "com.nu.production",              // Nu / Nubank México
+            "com.santander.app",              // Santander México
+            "com.banamex.mobilebanking",      // Banamex / Citibanamex
+            "com.citibank.mobile.mx",         // Citi México
+            "com.hsbc.hsbcmexicoapp",         // HSBC México
+            "mx.banorte.movil",               // Banorte Móvil
+            "com.scotiabank.mobilebanking",   // Scotiabank México
+            "mx.inbursa.banca",               // Inbursa
+            "com.azteca.banco",               // Banco Azteca
+            "mx.spin.app",                    // Spin by OXXO
+            "com.unifin.unipay",              // Unifin
+            // ── Fintech / Pagos México ────────────────────────────────────
+            "com.clip.app",                   // Clip
+            "com.mercadopago.wallet",         // Mercado Pago
+            "mx.com.bitso.app",              // Bitso
+            "com.kueski.android",             // Kueski
+            "mx.conekta",                     // Conekta
+            "com.kapital.mx",                 // Kapital
+            // ── Bancos internacionales comunes en México ──────────────────
+            "com.chase.sig.android",          // Chase
+            "com.paypal.android.p2pmobile",   // PayPal
+            // ── Gobierno / fiscal ─────────────────────────────────────────
+            "mx.sat.app",                     // SAT Móvil
+            "mx.gob.imss.imssdigital"         // IMSS Digital
+        )
     }
+
+    /** Manages the touch-lock overlay; lazily initialized when needed for suspend/resume. */
+    private var touchLockManager: TouchLockManager? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        touchLockManager = TouchLockManager(this)
         Timber.i("AuraAccessibilityService connected — agent is ready")
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // Events are not processed reactively in AURA's architecture.
-        // Instead, the PerceptionActionLoop polls getScreenTree() on demand
-        // at each step of the cycle.
+        if (event == null) return
+
+        // Only react to foreground app changes
+        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+
+        val pkg = event.packageName?.toString() ?: return
+
+        // Ignore events from our own UI
+        if (pkg == packageName) return
+
+        val wasSuspended = isSuspended
+        isSuspended = pkg in SENSITIVE_PACKAGES
+
+        if (isSuspended && !wasSuspended) {
+            // A sensitive app just came to the foreground — suspend AURA immediately
+            Timber.w("AuraAccessibilityService: sensitive app detected ('$pkg') — auto-suspending AURA")
+            touchLockManager?.unlockTouches()
+            Timber.i("AuraAccessibilityService: overlay removed, gestures halted for '$pkg'")
+        } else if (!isSuspended && wasSuspended) {
+            // User left the sensitive app — AURA is safe to operate again
+            Timber.i("AuraAccessibilityService: left sensitive app, AURA is active again")
+        }
     }
 
     override fun onInterrupt() {
@@ -47,6 +118,8 @@ class AuraAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        touchLockManager?.unlockTouches()
+        touchLockManager = null
         instance = null
         Timber.i("AuraAccessibilityService destroyed")
         super.onDestroy()
@@ -249,6 +322,12 @@ class AuraAccessibilityService : AccessibilityService() {
         action: com.aura.mvp.orchestration.agent.AgentAction,
         screenState: com.aura.mvp.system.accessibility.ScreenState? = null
     ): Boolean {
+        // Safety guard: never dispatch gestures while a sensitive app is in the foreground
+        if (isSuspended) {
+            Timber.w("executeAction: AURA is suspended (sensitive app in foreground) — action blocked: ${action::class.simpleName}")
+            return false
+        }
+
         val root = getScreenRoot()
 
         return when (action) {
