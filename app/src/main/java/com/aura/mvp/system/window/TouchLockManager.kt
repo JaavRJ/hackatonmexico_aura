@@ -35,6 +35,9 @@ class TouchLockManager(private val context: Context) {
 
     private var overlayView: FrameLayout? = null
     private var statusTextView: TextView? = null
+    private var cancelButton: TextView? = null
+    private var onCancelCallback: (() -> Unit)? = null
+    private var currentStatusMessage: String = "AURA trabajando... por favor espera"
 
     @Volatile
     var isLocked: Boolean = false
@@ -64,20 +67,34 @@ class TouchLockManager(private val context: Context) {
     }
 
     /**
-     * Activates the touch lock overlay.
-     * All touch events will be intercepted and consumed.
+     * Activates the touch lock overlay (Frame 4).
      *
-     * @param statusMessage Optional custom text to show on the indicator
-     * @return true if the overlay was successfully created and shown
+     * - Intercepts all touches to the underlying screen.
+     * - Displays the 8dp cyan border.
+     * - Displays the unified Frame 4 top banner: [⚙️] <statusMessage> (× Cancelar)
+     * - Allows tapping (× Cancelar) to abort.
+     *
+     * @param statusMessage Text shown in the banner.
+     * @param onCancel Action invoked if the user taps (× Cancelar).
+     * @return true if overlay successfully added.
      */
-    fun lockTouches(statusMessage: String = "AURA trabajando... por favor espera"): Boolean {
+    fun lockTouches(
+        statusMessage: String = "AURA trabajando... por favor espera",
+        onCancel: (() -> Unit)? = null
+    ): Boolean {
         if (!hasOverlayPermission()) {
             Timber.w("TouchLockManager: cannot lock touches — SYSTEM_ALERT_WINDOW permission missing")
             return false
         }
 
+        this.currentStatusMessage = statusMessage
+        this.onCancelCallback = onCancel
+
         if (isLocked) {
             updateStatusText(statusMessage)
+            mainHandler.post {
+                cancelButton?.visibility = if (onCancel != null) View.VISIBLE else View.GONE
+            }
             return true
         }
 
@@ -88,6 +105,7 @@ class TouchLockManager(private val context: Context) {
                 }
 
                 updateStatusText(statusMessage)
+                cancelButton?.visibility = if (onCancel != null) View.VISIBLE else View.GONE
 
                 val params = WindowManager.LayoutParams(
                     WindowManager.LayoutParams.MATCH_PARENT,
@@ -103,7 +121,7 @@ class TouchLockManager(private val context: Context) {
 
                 windowManager.addView(overlayView, params)
                 isLocked = true
-                Timber.i("TouchLockManager: screen LOCKED — overlay active")
+                Timber.i("TouchLockManager: screen LOCKED — Frame 4 overlay active")
             } catch (e: Exception) {
                 Timber.e(e, "TouchLockManager: failed to add overlay view")
                 isLocked = false
@@ -127,9 +145,12 @@ class TouchLockManager(private val context: Context) {
                     }
                 }
                 overlayView = null
+                statusTextView = null
+                cancelButton = null
+                onCancelCallback = null
                 isLocked = false
                 emergencyTapCount = 0
-                Timber.i("TouchLockManager: screen UNLOCKED — overlay removed")
+                Timber.i("TouchLockManager: screen UNLOCKED — Frame 4 overlay removed")
             } catch (e: Exception) {
                 Timber.e(e, "TouchLockManager: failed to remove overlay view")
             }
@@ -142,39 +163,77 @@ class TouchLockManager(private val context: Context) {
      * Updates the status message displayed on the active overlay.
      */
     fun updateStatusText(message: String) {
+        currentStatusMessage = message
         mainHandler.post {
             statusTextView?.text = message
         }
     }
 
     private fun createOverlayView(): FrameLayout {
-        val root = FrameLayout(context).apply {
-            // Visual feedback: 8dp cyan border around entire screen (Aura glow)
+        // Custom FrameLayout that routes touches:
+        // - Touches on children (like the Cancel button) are handled normally
+        // - Touches elsewhere on screen are consumed (locking the device)
+        val root = object : FrameLayout(context) {
+            override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+                if (ev.action == MotionEvent.ACTION_DOWN) {
+                    handleEmergencyTap(ev.rawX, ev.rawY)
+                }
+                val handledByChild = super.dispatchTouchEvent(ev)
+                if (handledByChild) {
+                    return true
+                }
+                return true // Consume touch: underlying views receive nothing
+            }
+        }.apply {
+            // Visual feedback: 8dp cyan border around entire screen (Aura glow - Frame 4)
             val borderDrawable = GradientDrawable().apply {
-                setColor(Color.argb(30, 0, 229, 255)) // Subtle transparent cyan tint
+                setColor(Color.argb(20, 0, 229, 255)) // Subtle transparent cyan tint
                 setStroke(dpToPx(8), Color.rgb(0, 229, 255)) // 8dp vibrant cyan border
             }
             background = borderDrawable
         }
 
-        // Senior-friendly top indicator banner
-        val bannerContainer = FrameLayout(context).apply {
+        // Frame 4 top banner container (single unified pill)
+        val bannerContainer = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             val bannerBackground = GradientDrawable().apply {
                 setColor(Color.rgb(10, 25, 47)) // Deep Navy (Aura Dark Theme)
                 setStroke(dpToPx(2), Color.rgb(0, 229, 255))
-                cornerRadius = dpToPx(16).toFloat()
+                cornerRadius = dpToPx(24).toFloat()
             }
             background = bannerBackground
             setPadding(dpToPx(16), dpToPx(8), dpToPx(16), dpToPx(8))
         }
 
-        statusTextView = TextView(context).apply {
-            setTextColor(Color.WHITE)
-            textSize = 16f
-            text = "AURA navegando... por favor espera"
+        val iconView = TextView(context).apply {
+            text = "⚙️ "
+            textSize = 15f
             gravity = Gravity.CENTER
         }
+        bannerContainer.addView(iconView)
+
+        statusTextView = TextView(context).apply {
+            setTextColor(Color.WHITE)
+            textSize = 15f
+            text = currentStatusMessage
+            gravity = Gravity.CENTER_VERTICAL
+        }
         bannerContainer.addView(statusTextView)
+
+        cancelButton = TextView(context).apply {
+            text = " (× Cancelar)"
+            setTextColor(Color.rgb(128, 222, 234)) // Cyan accent
+            textSize = 14f
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dpToPx(8), dpToPx(4), dpToPx(4), dpToPx(4))
+            isClickable = true
+            setOnClickListener {
+                Timber.i("TouchLockManager: cancel button clicked")
+                onCancelCallback?.invoke()
+            }
+        }
+        bannerContainer.addView(cancelButton)
 
         val bannerParams = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -184,14 +243,6 @@ class TouchLockManager(private val context: Context) {
             topMargin = dpToPx(48) // Below status bar
         }
         root.addView(bannerContainer, bannerParams)
-
-        // Intercept ALL touches and handle emergency unlock
-        root.setOnTouchListener { _, event ->
-            if (event.action == MotionEvent.ACTION_DOWN) {
-                handleEmergencyTap(event.rawX, event.rawY)
-            }
-            true // Consume event: touch cannot reach underlying views
-        }
 
         return root
     }

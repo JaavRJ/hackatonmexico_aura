@@ -51,14 +51,22 @@ class MainActivity : ComponentActivity() {
                     color = MaterialTheme.colorScheme.background
                 ) {
                     // ── Pantalla principal ────────────────────────────────────
-                    // El BottomSheet de Conserje se abre desde el FAB del sistema
-                    // (ConserjeAndroidService) o desde el botón de debug de aquí.
+                    // El BottomSheet de Conserje se abre directamente como overlay en WindowManager
+                    // desde el FAB del sistema o desde el botón de debug de aquí.
                     MainScreen()
                 }
             }
         }
     }
+
+    override fun onResume() {
+        super.onResume()
+        if (Settings.canDrawOverlays(this) && ConserjeAndroidService.overlay == null) {
+            startService(Intent(this, ConserjeAndroidService::class.java))
+        }
+    }
 }
+
 
 /**
  * Pantalla raíz que decide qué mostrar:
@@ -67,19 +75,15 @@ class MainActivity : ComponentActivity() {
  */
 @Composable
 fun MainScreen() {
-    val context = LocalContext.current
-
-    // El BottomSheet vive en ConserjeActivity (lanzado desde el FAB del sistema).
-    // El botón de debug abre ConserjeActivity directamente desde aquí.
+    // El BottomSheet se muestra directamente como overlay en WindowManager sobre cualquier pantalla.
+    // El botón de debug "Abrir Conserje" invoca showBottomSheet() del overlay.
     EtapaZeroTestScreen(
         onOpenConserje = {
-            val intent = Intent(context, ConserjeActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            }
-            context.startActivity(intent)
+            ConserjeAndroidService.overlay?.showBottomSheet()
         }
     )
 }
+
 
 
 @OptIn(ExperimentalMaterial3Api::class)

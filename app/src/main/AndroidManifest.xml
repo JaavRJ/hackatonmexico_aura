@@ -46,14 +46,5 @@
             android:exported="false"
             android:foregroundServiceType="specialUse" />
 
-        <!-- Activity transparente que muestra el BottomSheet del Conserje
-             sobre cualquier app del sistema. -->
-        <activity
-            android:name=".presentation.ConserjeActivity"
-            android:exported="false"
-            android:theme="@style/Theme.Aura.Transparent"
-            android:launchMode="singleTop"
-            android:windowSoftInputMode="adjustResize" />
-
     </application>
 </manifest>
