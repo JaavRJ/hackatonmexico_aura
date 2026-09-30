@@ -124,8 +124,7 @@ fun ConserjeBottomSheet(
         },
         containerColor = Color.White,
         contentColor = Color(0xFF1A1A1A),
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-        windowInsets = WindowInsets(0)
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
     ) {
         Column(
             modifier = Modifier
