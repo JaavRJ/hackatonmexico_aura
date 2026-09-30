@@ -125,16 +125,6 @@ fun ConserjeBottomSheet(
         containerColor = Color.White,
         contentColor = Color(0xFF1A1A1A),
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(top = 10.dp, bottom = 2.dp)
-                    .width(36.dp)
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(Color(0xFFD0D0D0))
-            )
-        },
         windowInsets = WindowInsets(0)
     ) {
         Column(
