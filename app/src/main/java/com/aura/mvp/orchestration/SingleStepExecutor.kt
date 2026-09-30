@@ -59,7 +59,10 @@ class SingleStepExecutor(private val llmGateway: LLMGateway) {
 
         // ── Paso 2: Decisión (LLM) ────────────────────────────────────────────
         val action = try {
-            llmGateway.decideNextStep(goal = goal, screenState = screenState)
+            llmGateway.decideNextStep(
+                goal = goal,
+                screenState = screenState ?: ScreenState(fromAccessibilityTree = false)
+            )
         } catch (e: Exception) {
             Timber.e(e, "SingleStepExecutor: error consultando el LLM")
             onError("No se pudo contactar al asistente. Verifica tu conexión a internet.")
