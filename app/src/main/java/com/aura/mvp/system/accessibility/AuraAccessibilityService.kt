@@ -518,8 +518,21 @@ class AuraAccessibilityService : AccessibilityService() {
                 settingsManager.toggleSetting(action.setting, action.state)
             }
 
-            else -> {
-                Timber.d("executeAction: action '${action::class.simpleName}' is handled outside accessibility service")
+            is com.aura.mvp.orchestration.agent.AgentAction.DiagnoseAndLaunchApp -> {
+                val launcher = com.aura.mvp.system.intents.AppLauncher(this)
+                val result = launcher.launchApp(action.appName)
+                Timber.i("executeAction: DiagnoseAndLaunchApp result = $result")
+                result is com.aura.mvp.system.intents.AppLaunchResult.Launched ||
+                        result is com.aura.mvp.system.intents.AppLaunchResult.RedirectedToStore
+            }
+
+            is com.aura.mvp.orchestration.agent.AgentAction.GoalReached -> {
+                Timber.i("executeAction: GoalReached summary='${action.summary}'")
+                true
+            }
+
+            is com.aura.mvp.orchestration.agent.AgentAction.RequestClarification -> {
+                Timber.i("executeAction: RequestClarification message='${action.message}'")
                 true
             }
         }
