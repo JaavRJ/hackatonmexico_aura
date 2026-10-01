@@ -237,7 +237,11 @@ class ConserjeOverlayService(private val context: Context) {
                 goal = goal,
                 onClarificationNeeded = { question ->
                     Timber.i("ConserjeOverlayService: aclaración requerida por el agente: '$question'")
+                    touchLock.unlockTouches()
                     pendingClarificationContext = goal
+                    if (bottomSheetView == null) {
+                        showBottomSheet()
+                    }
                     showClarificationInSheet(question)
                 },
                 onBeforeActionExecution = { action ->
@@ -256,6 +260,9 @@ class ConserjeOverlayService(private val context: Context) {
                             showBottomSheet()
                         }
                     )
+                },
+                onStepStatus = { status ->
+                    touchLock.updateStatusText(status)
                 },
                 onComplete = { action, success ->
                     Timber.i("ConserjeOverlayService: acción finalizada, liberando TouchLock")

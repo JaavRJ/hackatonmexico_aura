@@ -30,6 +30,12 @@ import timber.log.Timber
  */
 class TouchLockManager(private val context: Context) {
 
+    companion object {
+        @Volatile
+        var activeInstance: TouchLockManager? = null
+            private set
+    }
+
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -101,6 +107,7 @@ class TouchLockManager(private val context: Context) {
         this.currentStatusMessage = statusMessage
         this.onCancelCallback = onCancel
         this.isLockRequested = true
+        activeInstance = this
 
         runOnMain {
             // Si en el ínterin se solicitó desbloqueo, abortamos inmediatamente
@@ -137,6 +144,7 @@ class TouchLockManager(private val context: Context) {
             } catch (e: Exception) {
                 Timber.e(e, "TouchLockManager: failed to add overlay view")
                 isLocked = false
+                activeInstance = null
             }
         }
 
@@ -148,6 +156,7 @@ class TouchLockManager(private val context: Context) {
      */
     fun unlockTouches(): Boolean {
         isLockRequested = false
+        activeInstance = null
 
         runOnMain {
             try {
@@ -170,6 +179,30 @@ class TouchLockManager(private val context: Context) {
         }
 
         return true
+    }
+
+    /**
+     * Alterna la bandera FLAG_NOT_TOUCHABLE para permitir que los gestos físicos
+     * simulados (dispatchTap / dispatchSwipe) pasen a la app que está debajo sin
+     * ser consumidos por el FrameLayout del overlay.
+     */
+    fun setPassthrough(enabled: Boolean) {
+        runOnMain {
+            val view = overlayView ?: return@runOnMain
+            if (!view.isAttachedToWindow) return@runOnMain
+            val params = view.layoutParams as? WindowManager.LayoutParams ?: return@runOnMain
+            if (enabled) {
+                params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            } else {
+                params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+            }
+            try {
+                windowManager.updateViewLayout(view, params)
+                Timber.d("TouchLockManager: setPassthrough($enabled)")
+            } catch (e: Exception) {
+                Timber.e(e, "TouchLockManager: failed to update passthrough flag")
+            }
+        }
     }
 
     /**

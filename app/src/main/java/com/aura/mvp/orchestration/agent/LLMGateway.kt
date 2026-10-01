@@ -26,7 +26,7 @@ class LLMGateway(
 ) {
     companion object {
         private const val BASE_URL = "https://api.groq.com/openai/v1/chat/completions"
-        private const val MAX_OUTPUT_TOKENS = 256
+        private const val MAX_OUTPUT_TOKENS = 300
         private const val TEMPERATURE = 0.1f // Low temperature for deterministic actions
     }
 
@@ -58,8 +58,12 @@ class LLMGateway(
         3. Si el objetivo ya se cumplio, usa goal_reached con un resumen breve en lenguaje simple.
         4. Si no sabes que hacer o faltan datos, usa request_clarification.
         5. NUNCA menciones IDs de elementos, JSON ni terminos tecnicos en mensajes al usuario.
-        6. Prefiere tap_element con element_id cuando el arbol de accesibilidad esta disponible.
-        7. Si necesitas abrir una app y no esta en pantalla, usa diagnose_and_launch_app.
+        6. REGLA FUNDAMENTAL PARA ABRIR O LANZAR APPS:
+           * Si el usuario pide ABRIR una app, o pide una tarea (enviar mensaje, buscar video, ver fotos) y la aplicacion necesaria NO está en pantalla:
+             SIEMPRE llama primero a diagnose_and_launch_app con el nombre de la app (ej: app_name="whatsapp", "youtube", "instagram", etc.).
+           * NUNCA uses tap_element para abrir aplicaciones desde la pantalla de inicio o launcher (com.*launcher*). El lanzador de apps nativo es 100% confiable y directo.
+        7. Interactuar dentro de una app ya abierta:
+           * Usa tap_element con element_id para tocar botones, opciones, chats o contactos en pantalla.
         8. Para ajustes de sistema simples (wifi, bluetooth, linterna), usa toggle_system_setting.
         9. Para abrir el panel de notificaciones o ajustes rapidos superiores, usa open_notifications o open_quick_settings.
         10. Para ir a la pantalla principal / escritorio del telefono, usa go_home.
@@ -78,6 +82,25 @@ class LLMGateway(
         - Frases de extravio, confusion o rescate:
           * Frases como "no se que hice y perdi el yutu", "se me fue el feis", "donde quedo mi whats", "no encuentro mis fotos", "me sali sin querer de...", "se me cerro..." significan que el usuario perdio la aplicacion que estaba usando y quiere recuperarla o volver a ella.
           * En todos estos casos, tu accion INMEDIATA debe ser llamar a diagnose_and_launch_app con el nombre de la app identificada (ej: app_name="youtube").
+        - Busqueda y escritura de texto en apps:
+          * Si el usuario pide buscar o escribir algo (ej: "busca Juan", "escribe Hola en la barra de busqueda", "busca en Whatsapp...") y NO hay un campo de texto editable visible en pantalla pero SI ves un icono o boton de "Buscar" / lupa, toca (tap_element) ese boton para abrir la barra de busqueda.
+          * Si YA hay un campo editable en pantalla (is_editable=true o clase EditText), escribe directamente en el con type_text usando su element_id y el texto pedido.
+        - Envio de mensajes en chats (WhatsApp, Instagram, Messenger, SMS):
+          * Si la app no está abierta, primero ábrela con diagnose_and_launch_app.
+          * En la pantalla principal de la app de mensajeria:
+            a) Si el nombre o apodo del contacto aparece en la lista de chats visibles, tócalo con tap_element.
+            b) Si NO aparece en la lista visible, toca el botón de 'Buscar' (lupa) o 'Nuevo chat' / 'Seleccionar contacto' para buscar el contacto.
+            c) Si estás en el buscador, escribe el nombre del contacto con type_text y luego toca el resultado.
+          * Una vez dentro de la conversación:
+            a) Si el campo de texto está editable (is_editable=true o pista 'Mensaje') y aún no has escrito el mensaje:
+               Tu ÚNICO paso inmediato es llamar a type_text en ese campo de texto editable.
+               NOTA CRÍTICA: En WhatsApp el botón de Enviar NO existe todavía porque la app lo oculta hasta que haya texto (muestra el icono de micrófono). NO busques el botón de Enviar ahora. Escribe primero con type_text.
+            b) Redacta el mensaje de forma directa y natural (ej: si el usuario dice "dile que ya voy", escribe "Ya voy"; si dice "mándale un mensaje a mamá que la quiero mucho", escribe "Te quiero mucho"; si dice "dile que no la estoy albureando", escribe "No te estoy albureando").
+            c) NUNCA toques mensajes antiguos recibidos ni burbujas anteriores.
+          * Si en el historial de pasos YA escribiste el texto:
+            Ahora sí aparecerá en pantalla el botón de Enviar (Send, icono de flecha/avión). Tócalo con tap_element.
+          * Tras presionar Enviar:
+            Finaliza con goal_reached(summary="Mensaje enviado").
         - Si el usuario dice algo completamente ininteligible o que no menciona ninguna app ni accion, responde con request_clarification preguntando de forma amable y sencilla que aplicacion o tarea desea hacer.
     """.trimIndent()
 
@@ -261,26 +284,24 @@ class LLMGateway(
         sb.appendLine("OBJETIVO DEL USUARIO: $goal")
         sb.appendLine()
 
-        // Screen state
+        // Screen state (compactado para minimizar consumo de TPM en cuenta gratuita)
         sb.appendLine("PANTALLA ACTUAL (app: ${screenState.activePackage ?: "desconocida"}):")
         if (screenState.nodes.isEmpty()) {
             sb.appendLine("  [pantalla vacia o no disponible]")
         } else {
             for (node in screenState.nodes) {
-                sb.append("  ${node.nodeId}: ")
-                sb.append("[${node.className ?: "?"}] ")
-                node.text?.let { sb.append("texto=\"$it\" ") }
-                node.contentDescription?.let { sb.append("desc=\"$it\" ") }
-                if (node.bounds.size == 4) {
-                    val cx = (node.bounds[0] + node.bounds[2]) / 2
-                    val cy = (node.bounds[1] + node.bounds[3]) / 2
-                    sb.append("pos=($cx,$cy) ")
+                val hasText = !node.text.isNullOrBlank()
+                val hasDesc = !node.contentDescription.isNullOrBlank() && node.contentDescription != node.text
+                if (!hasText && !hasDesc && !node.isClickable && !node.isEditable && !node.isScrollable) {
+                    continue
                 }
+
+                sb.append("  ${node.nodeId}: ")
+                if (hasText) sb.append("\"${node.text}\" ")
+                if (hasDesc) sb.append("desc=\"${node.contentDescription}\" ")
                 if (node.isClickable) sb.append("[tocable] ")
                 if (node.isEditable) sb.append("[editable] ")
                 if (node.isScrollable) sb.append("[scrollable] ")
-                if (node.isChecked) sb.append("[marcado] ")
-                if (!node.isEnabled) sb.append("[deshabilitado] ")
                 sb.appendLine()
             }
         }
@@ -302,35 +323,55 @@ class LLMGateway(
 
     private suspend fun callGroqWithFallback(userMessage: String): JSONObject {
         val modelsToTry = listOf(
-            "openai/gpt-oss-120b",
             "openai/gpt-oss-20b",
-            "llama-3.3-70b-versatile",
-            "llama-3.1-8b-instant",
-            "llama3-70b-8192",
-            "llama3-8b-8192",
-            "mixtral-8x7b-32768"
+            "openai/gpt-oss-120b",
+            "qwen/qwen3.8-27b"
         )
 
         var lastException: Exception? = null
 
-        for (model in modelsToTry) {
-            for (attempt in 1..2) {
+        // 2 pases: en el pase 1 prueba los modelos rápidamente.
+        // Si todos están temporalmente en 429 (límite de ráfaga TPM en cuenta gratuita),
+        // calcula el tiempo mínimo requerido por Groq (típicamente 1 a 2 segundos) y reintenta.
+        for (pass in 1..2) {
+            var minRetrySeconds = Float.MAX_VALUE
+
+            for (model in modelsToTry) {
                 try {
                     val result = callGroqForModel(model, userMessage)
-                    Timber.i("LLMGateway: success using model '$model' (attempt $attempt)")
+                    Timber.i("LLMGateway: success using model '$model' (pass $pass)")
                     return result
                 } catch (e: Exception) {
                     lastException = e
-                    Timber.w("LLMGateway: attempt $attempt with '$model' failed: ${e.message}")
-                    if (attempt < 2) {
-                        kotlinx.coroutines.delay(500L * attempt)
+                    val msg = e.message ?: ""
+                    Timber.w("LLMGateway: model '$model' failed (pass $pass): $msg")
+
+                    val retrySec = extractRetrySeconds(msg)
+                    if (retrySec != null && retrySec < minRetrySeconds) {
+                        minRetrySeconds = retrySec
+                    }
+
+                    if (msg.contains("404") || msg.contains("model_not_found")) {
+                        continue
                     }
                 }
             }
-            Timber.w("LLMGateway: falling back from model '$model' to next available model...")
+
+            if (pass == 1) {
+                val waitSeconds = if (minRetrySeconds < Float.MAX_VALUE) minRetrySeconds else 1.8f
+                val waitMs = (waitSeconds * 1000L).toLong().coerceIn(1200L, 3500L)
+                Timber.w("LLMGateway: modelos temporalmente en rate-limit (429). Esperando ${waitMs}ms para liberar TPM antes de reintentar...")
+                kotlinx.coroutines.delay(waitMs)
+            }
         }
 
         throw lastException ?: RuntimeException("All fallback models failed: ${lastException?.message}")
+    }
+
+    private fun extractRetrySeconds(errorMsg: String): Float? {
+        val regex = Regex("""try again in ([0-9]+(?:\.[0-9]+)?)s""", RegexOption.IGNORE_CASE)
+        val match = regex.find(errorMsg) ?: return null
+        return match.groupValues[1].toFloatOrNull()
     }
 
     private fun callGroqForModel(model: String, userMessage: String): JSONObject {
@@ -351,6 +392,9 @@ class LLMGateway(
             put("temperature", TEMPERATURE)
             put("max_tokens", MAX_OUTPUT_TOKENS)
             put("max_completion_tokens", MAX_OUTPUT_TOKENS)
+            if (model.startsWith("openai/") || model.startsWith("qwen/")) {
+                put("reasoning_effort", "low")
+            }
         }
 
         val request = Request.Builder()
@@ -367,7 +411,20 @@ class LLMGateway(
             throw RuntimeException("LLM API error ${response.code} ($model): $body")
         }
 
-        return JSONObject(body)
+        val jsonResponse = JSONObject(body)
+        val choices = jsonResponse.optJSONArray("choices")
+        val firstChoice = choices?.optJSONObject(0)
+        val finishReason = firstChoice?.optString("finish_reason")
+        val message = firstChoice?.optJSONObject("message")
+        val toolCalls = message?.optJSONArray("tool_calls")
+        val content = message?.optString("content", "")?.trim()
+
+        if (finishReason == "length" || (toolCalls == null && content.isNullOrBlank())) {
+            Timber.w("LLMGateway: model '$model' truncated or produced no action (finish_reason=$finishReason)")
+            throw RuntimeException("Model '$model' failed to produce action (finish_reason=$finishReason)")
+        }
+
+        return jsonResponse
     }
 
     /**
@@ -403,7 +460,7 @@ class LLMGateway(
             return AgentAction.RequestClarification(message = content)
         }
 
-        Timber.w("LLMGateway: no function call found in response")
+        Timber.w("LLMGateway: no function call found in response: $response")
         return null
     }
 

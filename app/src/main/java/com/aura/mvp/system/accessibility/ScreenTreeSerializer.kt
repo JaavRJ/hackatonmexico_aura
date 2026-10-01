@@ -185,13 +185,24 @@ class ScreenTreeSerializer {
      * Determines whether a node should be included in the serialized output.
      *
      * A node is relevant if:
-     * - It is visible on screen, AND
+     * - It has positive physical dimensions on screen, AND
      * - It is interactive (clickable/editable/scrollable), OR
      * - It carries text or a content description (provides context to the LLM)
+     *
+     * NOTE: We intentionally do NOT gate strictly on `node.isVisibleToUser` because when
+     * an overlay window (like AURA's Conserje or TouchLock) is active, Android and OEM ROMs
+     * (MIUI/HyperOS) report `isVisibleToUser == false` for ALL nodes in the underlying app window,
+     * even though they are completely rendered and navigable.
      */
     private fun isRelevantNode(node: AccessibilityNodeInfo): Boolean {
-        // Must be visible
-        if (!node.isVisibleToUser) return false
+        val bounds = Rect()
+        node.getBoundsInScreen(bounds)
+
+        // Must have valid physical dimensions on screen
+        if (bounds.width() <= 0 || bounds.height() <= 0) return false
+
+        // Filter out elements scrolled completely off-screen
+        if (bounds.bottom <= 0 || bounds.right <= 0) return false
 
         // Interactive nodes are always relevant
         if (node.isClickable || node.isEditable || node.isScrollable) return true
