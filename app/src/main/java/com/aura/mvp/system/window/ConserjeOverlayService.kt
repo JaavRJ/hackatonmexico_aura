@@ -63,6 +63,7 @@ class ConserjeOverlayService(private val context: Context) {
     private var resultBannerView: View? = null
     private var micPulseAnimator: ValueAnimator? = null
     private var voiceInputManager: VoiceInputManager? = null
+    private var pendingGoalConfirmationRunnable: Runnable? = null
 
     // ── Frame 1: FAB "Conserje" ───────────────────────────────────────────────
 
@@ -126,6 +127,8 @@ class ConserjeOverlayService(private val context: Context) {
     fun hideBottomSheet() {
         mainHandler.post {
             try {
+                pendingGoalConfirmationRunnable?.let { mainHandler.removeCallbacks(it) }
+                pendingGoalConfirmationRunnable = null
                 voiceInputManager?.stopListening()
                 voiceInputManager = null
                 micPulseAnimator?.cancel()
@@ -499,16 +502,24 @@ class ConserjeOverlayService(private val context: Context) {
             }, 800L)
         }
 
-        // Tap en el micrófono mientras escucha
+        // Tap en el micrófono mientras escucha (enviar de inmediato sin esperar el silencio)
         micButton.setOnClickListener {
-            val currentText = transcriptionText.text.toString()
-            if (currentText.isNotBlank() && currentText != "Te estoy escuchando...") {
+            pendingGoalConfirmationRunnable?.let {
+                mainHandler.removeCallbacks(it)
+                pendingGoalConfirmationRunnable = null
+            }
+            val currentText = transcriptionText.text.toString().trim()
+            if (currentText.isNotBlank() && currentText != "Te estoy escuchando..." && currentText != "Micrófono no disponible. Usa [ Escribir ].") {
                 transitionToConfirmation(currentText)
             }
         }
 
         // Cambiar a modo escritura
         writeModeLink.setOnClickListener {
+            pendingGoalConfirmationRunnable?.let {
+                mainHandler.removeCallbacks(it)
+                pendingGoalConfirmationRunnable = null
+            }
             voiceInputManager?.stopListening()
             micPulseAnimator?.cancel()
 
@@ -596,6 +607,10 @@ class ConserjeOverlayService(private val context: Context) {
         voiceManager.startListening(
             onPartial = { partial ->
                 mainHandler.post {
+                    pendingGoalConfirmationRunnable?.let {
+                        mainHandler.removeCallbacks(it)
+                        pendingGoalConfirmationRunnable = null
+                    }
                     transcriptionText.text = partial
                     transcriptionText.setTextColor(Color.rgb(26, 26, 26))
                 }
@@ -604,7 +619,15 @@ class ConserjeOverlayService(private val context: Context) {
                 mainHandler.post {
                     transcriptionText.text = finalResult
                     transcriptionText.setTextColor(Color.rgb(26, 26, 26))
-                    onGoalReady(finalResult)
+
+                    // Margen de gracia visual: permite ver la transcripción y da un respiro antes de ejecutar
+                    pendingGoalConfirmationRunnable?.let { mainHandler.removeCallbacks(it) }
+                    val runnable = Runnable {
+                        pendingGoalConfirmationRunnable = null
+                        onGoalReady(finalResult)
+                    }
+                    pendingGoalConfirmationRunnable = runnable
+                    mainHandler.postDelayed(runnable, 1200L)
                 }
             },
             onError = { code ->
