@@ -76,15 +76,9 @@ fun ConserjeBottomSheet(
     ) { granted ->
         hasAudioPermission = granted
         if (granted) {
-            startVoiceListening(voiceManager,
-                onPartial = { transcription = it },
-                onFinal = { text ->
-                    transcription = text
-                    confirmationText = text
-                    state = ConserjeState.PROCESSING
-                    voiceManager.stopListening()
-                }
-            )
+            startVoiceListening(voiceManager) { text ->
+                transcription = text
+            }
         } else {
             state = ConserjeState.TYPING
         }
@@ -93,17 +87,21 @@ fun ConserjeBottomSheet(
     // Inicia la escucha al abrir
     LaunchedEffect(Unit) {
         if (hasAudioPermission && voiceManager.isAvailable()) {
-            startVoiceListening(voiceManager,
-                onPartial = { transcription = it },
-                onFinal = { text ->
-                    transcription = text
-                    confirmationText = text
-                    state = ConserjeState.PROCESSING
-                    voiceManager.stopListening()
-                }
-            )
+            startVoiceListening(voiceManager) { text ->
+                transcription = text
+            }
         } else if (!hasAudioPermission) {
             state = ConserjeState.TYPING
+        }
+    }
+
+    // Auto-envío tras 4.5 segundos de silencio continuo tras la última palabra
+    LaunchedEffect(transcription, state) {
+        if (state == ConserjeState.LISTENING && transcription.isNotBlank()) {
+            kotlinx.coroutines.delay(4500L)
+            voiceManager.stopListening()
+            confirmationText = transcription
+            state = ConserjeState.PROCESSING
         }
     }
 
@@ -309,15 +307,9 @@ fun ConserjeBottomSheet(
                         transcription = ""
                         state = ConserjeState.LISTENING
                         if (hasAudioPermission) {
-                            startVoiceListening(voiceManager,
-                                onPartial = { transcription = it },
-                                onFinal = { text ->
-                                    transcription = text
-                                    confirmationText = text
-                                    state = ConserjeState.PROCESSING
-                                    voiceManager.stopListening()
-                                }
-                            )
+                            startVoiceListening(voiceManager) { text ->
+                                transcription = text
+                            }
                         } else {
                             permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                         }
@@ -409,12 +401,10 @@ private fun MicButton(
 
 private fun startVoiceListening(
     voiceManager: VoiceInputManager,
-    onPartial: (String) -> Unit,
-    onFinal: (String) -> Unit
+    onTextUpdated: (String) -> Unit
 ) {
     voiceManager.startListening(
-        onPartial = onPartial,
-        onFinal = onFinal,
+        onTextUpdated = onTextUpdated,
         onError = { code ->
             Timber.w("ConserjeBottomSheet: error de voz código $code")
         }

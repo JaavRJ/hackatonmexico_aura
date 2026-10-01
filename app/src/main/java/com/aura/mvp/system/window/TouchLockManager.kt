@@ -43,6 +43,17 @@ class TouchLockManager(private val context: Context) {
     var isLocked: Boolean = false
         private set
 
+    @Volatile
+    private var isLockRequested: Boolean = false
+
+    private fun runOnMain(action: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            action()
+        } else {
+            mainHandler.post(action)
+        }
+    }
+
     // Emergency unlock detector: 5 rapid taps in top-right corner within 2 seconds
     private var emergencyTapCount = 0
     private var lastTapTime = 0L
@@ -89,16 +100,12 @@ class TouchLockManager(private val context: Context) {
 
         this.currentStatusMessage = statusMessage
         this.onCancelCallback = onCancel
+        this.isLockRequested = true
 
-        if (isLocked) {
-            updateStatusText(statusMessage)
-            mainHandler.post {
-                cancelButton?.visibility = if (onCancel != null) View.VISIBLE else View.GONE
-            }
-            return true
-        }
+        runOnMain {
+            // Si en el ínterin se solicitó desbloqueo, abortamos inmediatamente
+            if (!isLockRequested) return@runOnMain
 
-        mainHandler.post {
             try {
                 if (overlayView == null) {
                     overlayView = createOverlayView()
@@ -107,21 +114,26 @@ class TouchLockManager(private val context: Context) {
                 updateStatusText(statusMessage)
                 cancelButton?.visibility = if (onCancel != null) View.VISIBLE else View.GONE
 
-                val params = WindowManager.LayoutParams(
-                    WindowManager.LayoutParams.MATCH_PARENT,
-                    WindowManager.LayoutParams.MATCH_PARENT,
-                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                    PixelFormat.TRANSLUCENT
-                ).apply {
-                    gravity = Gravity.TOP or Gravity.START
-                }
+                val view = overlayView ?: return@runOnMain
+                if (!view.isAttachedToWindow) {
+                    val params = WindowManager.LayoutParams(
+                        WindowManager.LayoutParams.MATCH_PARENT,
+                        WindowManager.LayoutParams.MATCH_PARENT,
+                        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                        PixelFormat.TRANSLUCENT
+                    ).apply {
+                        gravity = Gravity.TOP or Gravity.START
+                    }
 
-                windowManager.addView(overlayView, params)
-                isLocked = true
-                Timber.i("TouchLockManager: screen LOCKED — Frame 4 overlay active")
+                    windowManager.addView(view, params)
+                    isLocked = true
+                    Timber.i("TouchLockManager: screen LOCKED — Frame 4 overlay active")
+                } else {
+                    isLocked = true
+                }
             } catch (e: Exception) {
                 Timber.e(e, "TouchLockManager: failed to add overlay view")
                 isLocked = false
@@ -135,15 +147,18 @@ class TouchLockManager(private val context: Context) {
      * Deactivates the touch lock overlay, returning control to the user.
      */
     fun unlockTouches(): Boolean {
-        if (!isLocked) return true
+        isLockRequested = false
 
-        mainHandler.post {
+        runOnMain {
             try {
                 overlayView?.let { view ->
                     if (view.isAttachedToWindow) {
                         windowManager.removeView(view)
                     }
                 }
+            } catch (e: Exception) {
+                Timber.e(e, "TouchLockManager: failed to remove overlay view")
+            } finally {
                 overlayView = null
                 statusTextView = null
                 cancelButton = null
@@ -151,8 +166,6 @@ class TouchLockManager(private val context: Context) {
                 isLocked = false
                 emergencyTapCount = 0
                 Timber.i("TouchLockManager: screen UNLOCKED — Frame 4 overlay removed")
-            } catch (e: Exception) {
-                Timber.e(e, "TouchLockManager: failed to remove overlay view")
             }
         }
 
@@ -164,7 +177,7 @@ class TouchLockManager(private val context: Context) {
      */
     fun updateStatusText(message: String) {
         currentStatusMessage = message
-        mainHandler.post {
+        runOnMain {
             statusTextView?.text = message
         }
     }

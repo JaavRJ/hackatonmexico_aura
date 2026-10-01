@@ -64,6 +64,28 @@ class ConserjeOverlayService(private val context: Context) {
     private var micPulseAnimator: ValueAnimator? = null
     private var voiceInputManager: VoiceInputManager? = null
     private var pendingGoalConfirmationRunnable: Runnable? = null
+    private var silenceAutoSendRunnable: Runnable? = null
+    private val SILENCE_TIMEOUT_MS = 4500L // 4.5 segundos sin hablar tras la última palabra -> auto-envío
+
+    // Views internas del BottomSheet (para interactuar y mostrar aclaraciones sin cerrarlo)
+    private var sheetTranscriptionBox: View? = null
+    private var sheetTranscriptionText: TextView? = null
+    private var sheetConfirmationCard: View? = null
+    private var sheetMicButton: FrameLayout? = null
+    private var sheetMicLabel: TextView? = null
+    private var sheetWriteModeLink: View? = null
+    private var sheetTransitionCallback: ((String) -> Unit)? = null
+    private var currentClarificationQuestion: String? = null
+    private var pendingClarificationContext: String? = null
+
+
+    private fun runOnMain(action: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            action()
+        } else {
+            mainHandler.post(action)
+        }
+    }
 
     // ── Frame 1: FAB "Conserje" ───────────────────────────────────────────────
 
@@ -72,7 +94,7 @@ class ConserjeOverlayService(private val context: Context) {
      */
     fun showFab() {
         if (fabView != null) return
-        mainHandler.post {
+        runOnMain {
             try {
                 val params = buildFabLayoutParams()
                 val fab = buildDraggableFabView(params)
@@ -89,7 +111,7 @@ class ConserjeOverlayService(private val context: Context) {
      * Oculta el FAB "Conserje".
      */
     fun hideFab() {
-        mainHandler.post {
+        runOnMain {
             try {
                 fabView?.let { if (it.isAttachedToWindow) windowManager.removeView(it) }
                 fabView = null
@@ -108,7 +130,7 @@ class ConserjeOverlayService(private val context: Context) {
      */
     fun showBottomSheet() {
         if (bottomSheetView != null) return
-        mainHandler.post {
+        runOnMain {
             try {
                 val sheet = buildBottomSheetOverlayView()
                 val params = buildBottomSheetLayoutParams(focusable = false)
@@ -125,8 +147,10 @@ class ConserjeOverlayService(private val context: Context) {
      * Cierra y destruye el BottomSheet overlay.
      */
     fun hideBottomSheet() {
-        mainHandler.post {
+        runOnMain {
             try {
+                silenceAutoSendRunnable?.let { mainHandler.removeCallbacks(it) }
+                silenceAutoSendRunnable = null
                 pendingGoalConfirmationRunnable?.let { mainHandler.removeCallbacks(it) }
                 pendingGoalConfirmationRunnable = null
                 voiceInputManager?.stopListening()
@@ -138,6 +162,17 @@ class ConserjeOverlayService(private val context: Context) {
                     if (it.isAttachedToWindow) windowManager.removeView(it)
                 }
                 bottomSheetView = null
+
+                sheetTranscriptionBox = null
+                sheetTranscriptionText = null
+                sheetConfirmationCard = null
+                sheetMicButton = null
+                sheetMicLabel = null
+                sheetWriteModeLink = null
+                sheetTransitionCallback = null
+                currentClarificationQuestion = null
+                pendingClarificationContext = null
+
                 Timber.d("ConserjeOverlayService: BottomSheet overlay cerrado")
             } catch (e: Exception) {
                 Timber.e(e, "ConserjeOverlayService: error al cerrar BottomSheet overlay")
@@ -195,44 +230,119 @@ class ConserjeOverlayService(private val context: Context) {
     // ── Ejecución del Agente (Frame 3 -> 4 -> 5) ───────────────────────────────
 
     private fun startAgentExecution(goal: String) {
-        hideBottomSheet()
-        hideFab()
-
-        // Frame 4: Activa el bloqueo táctil con el banner superior unificado y botón Cancelar
-        touchLock.lockTouches(
-            statusMessage = "Trabajando en eso...",
-            onCancel = {
-                Timber.i("ConserjeOverlayService: usuario canceló la ejecución (× Cancelar)")
-                executionJob?.cancel()
-                touchLock.unlockTouches()
-                showFab()
-                showBottomSheet() // Vuelve a abrir el BottomSheet para nueva instrucción
-            }
-        )
+        executionJob?.cancel()
 
         executionJob = serviceScope.launch {
-            singleStepExecutor.executeOneStep(
+            singleStepExecutor.processGoal(
                 goal = goal,
+                onClarificationNeeded = { question ->
+                    Timber.i("ConserjeOverlayService: aclaración requerida por el agente: '$question'")
+                    pendingClarificationContext = goal
+                    showClarificationInSheet(question)
+                },
+                onBeforeActionExecution = { action ->
+                    Timber.i("ConserjeOverlayService: ejecutando acción ${action::class.simpleName}, cerrando BottomSheet y activando TouchLock")
+                    hideBottomSheet()
+                    hideFab()
+
+                    // Frame 4: Activa el bloqueo táctil únicamente cuando hay una acción real en pantalla
+                    touchLock.lockTouches(
+                        statusMessage = "Trabajando en eso...",
+                        onCancel = {
+                            Timber.i("ConserjeOverlayService: usuario canceló la ejecución (× Cancelar)")
+                            executionJob?.cancel()
+                            touchLock.unlockTouches()
+                            showFab()
+                            showBottomSheet()
+                        }
+                    )
+                },
                 onComplete = { action, success ->
+                    Timber.i("ConserjeOverlayService: acción finalizada, liberando TouchLock")
                     touchLock.unlockTouches()
                     showFab()
 
                     val resultMsg = when {
-                        action is AgentAction.RequestClarification -> action.message
                         action is AgentAction.DiagnoseAndLaunchApp -> {
                             if (success) "Abriendo la aplicación..." else "No encontré esa aplicación."
                         }
+                        action is AgentAction.GoalReached -> action.summary
                         success -> "¡Listo! Tarea completada."
                         else -> "No pude completar esa acción. Intenta de nuevo."
                     }
                     showResultBanner(resultMsg)
                 },
                 onError = { reason ->
+                    Timber.w("ConserjeOverlayService: error de ejecución: $reason")
                     touchLock.unlockTouches()
-                    showFab()
-                    showResultBanner("Error: $reason")
+                    if (bottomSheetView != null) {
+                        showClarificationInSheet("No pude entenderte bien: $reason")
+                    } else {
+                        showFab()
+                        showResultBanner("Error: $reason")
+                    }
                 }
             )
+        }
+    }
+
+    /**
+     * Muestra la pregunta de aclaración de AURA directamente en el BottomSheet,
+     * reactiva el micrófono y permite al usuario responder de inmediato sin salir del sheet.
+     */
+    private fun showClarificationInSheet(question: String) {
+        val tBox = sheetTranscriptionBox
+        val tText = sheetTranscriptionText
+        val cCard = sheetConfirmationCard
+        val mBtn = sheetMicButton
+        val mLabel = sheetMicLabel
+        val wLink = sheetWriteModeLink
+        val onGoalReady = sheetTransitionCallback
+
+        if (bottomSheetView != null && tBox != null && tText != null && mBtn != null && mLabel != null && onGoalReady != null) {
+            currentClarificationQuestion = question
+
+            // Oculta la tarjeta verde de confirmación
+            cCard?.visibility = View.GONE
+
+            // Muestra la caja de transcripción con la pregunta del asistente
+            tBox.visibility = View.VISIBLE
+            tText.text = question
+            tText.setTextColor(Color.rgb(21, 101, 192)) // Azul distintivo para la pregunta de AURA
+
+            // Restaura el botón del micrófono a azul y en estado de escucha
+            mBtn.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.rgb(21, 101, 192))
+            }
+            (mBtn.getChildAt(0) as? ImageView)?.apply {
+                setImageResource(R.drawable.ic_mic)
+                setColorFilter(Color.WHITE)
+            }
+            mLabel.text = "Te estoy escuchando..."
+            mLabel.setTextColor(Color.rgb(21, 101, 192))
+            wLink?.visibility = View.VISIBLE
+
+            // Reinicia animación de pulso
+            micPulseAnimator?.cancel()
+            micPulseAnimator = ValueAnimator.ofFloat(1.0f, 1.08f).apply {
+                duration = 800
+                repeatMode = ValueAnimator.REVERSE
+                repeatCount = ValueAnimator.INFINITE
+                addUpdateListener { anim ->
+                    val scale = anim.animatedValue as Float
+                    mBtn.scaleX = scale
+                    mBtn.scaleY = scale
+                }
+                start()
+            }
+
+            // Inicia la escucha para que el usuario responda la pregunta
+            startListeningInternal(tText, onGoalReady)
+        } else {
+            // Si por alguna razón el BottomSheet ya no estaba visible, muestra banner
+            showFab()
+            showResultBanner(question)
         }
     }
 
@@ -244,6 +354,7 @@ class ConserjeOverlayService(private val context: Context) {
             setBackgroundColor(Color.argb(130, 0, 0, 0))
             isClickable = true
             setOnClickListener {
+                executionJob?.cancel()
                 hideBottomSheet()
             }
         }
@@ -295,7 +406,10 @@ class ConserjeOverlayService(private val context: Context) {
             textSize = 15f
             setPadding(dpToPx(8), dpToPx(4), dpToPx(4), dpToPx(4))
             isClickable = true
-            setOnClickListener { hideBottomSheet() }
+            setOnClickListener {
+                executionJob?.cancel()
+                hideBottomSheet()
+            }
         }
         headerRow.addView(titleText)
         headerRow.addView(closeBtn)
@@ -496,26 +610,46 @@ class ConserjeOverlayService(private val context: Context) {
             micLabel.text = "Procesando..."
             micLabel.setTextColor(Color.rgb(158, 158, 158))
 
-            // Después de 800ms de mostrar la confirmación, arranca el agente
+            // Si había un contexto de aclaración previo, construimos el objetivo enriquecido
+            val effectiveGoal = if (!pendingClarificationContext.isNullOrBlank()) {
+                "${pendingClarificationContext}. El usuario aclara: $goalText"
+            } else {
+                goalText
+            }
+            pendingClarificationContext = null
+
+            // Después de 600ms de mostrar la confirmación, arranca el agente manteniendo el BottomSheet visible
             mainHandler.postDelayed({
-                startAgentExecution(goalText)
-            }, 800L)
+                startAgentExecution(effectiveGoal)
+            }, 600L)
         }
 
         // Tap en el micrófono mientras escucha (enviar de inmediato sin esperar el silencio)
         micButton.setOnClickListener {
+            silenceAutoSendRunnable?.let {
+                mainHandler.removeCallbacks(it)
+                silenceAutoSendRunnable = null
+            }
             pendingGoalConfirmationRunnable?.let {
                 mainHandler.removeCallbacks(it)
                 pendingGoalConfirmationRunnable = null
             }
             val currentText = transcriptionText.text.toString().trim()
-            if (currentText.isNotBlank() && currentText != "Te estoy escuchando..." && currentText != "Micrófono no disponible. Usa [ Escribir ].") {
+            if (currentText.isNotBlank() &&
+                currentText != "Te estoy escuchando..." &&
+                currentText != "Micrófono no disponible. Usa [ Escribir ]." &&
+                currentText != currentClarificationQuestion) {
+                voiceInputManager?.stopListening()
                 transitionToConfirmation(currentText)
             }
         }
 
         // Cambiar a modo escritura
         writeModeLink.setOnClickListener {
+            silenceAutoSendRunnable?.let {
+                mainHandler.removeCallbacks(it)
+                silenceAutoSendRunnable = null
+            }
             pendingGoalConfirmationRunnable?.let {
                 mainHandler.removeCallbacks(it)
                 pendingGoalConfirmationRunnable = null
@@ -581,6 +715,15 @@ class ConserjeOverlayService(private val context: Context) {
         }
         root.addView(card, cardParams)
 
+        // Registra las referencias para actualizaciones dinámicas de aclaraciones
+        sheetTranscriptionBox = transcriptionBox
+        sheetTranscriptionText = transcriptionText
+        sheetConfirmationCard = confirmationCard
+        sheetMicButton = micButton
+        sheetMicLabel = micLabel
+        sheetWriteModeLink = writeModeLink
+        sheetTransitionCallback = ::transitionToConfirmation
+
         // Inicia escucha de voz si hay permiso
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             startListeningInternal(transcriptionText, ::transitionToConfirmation)
@@ -605,29 +748,29 @@ class ConserjeOverlayService(private val context: Context) {
         }
 
         voiceManager.startListening(
-            onPartial = { partial ->
+            onTextUpdated = { fullText ->
                 mainHandler.post {
-                    pendingGoalConfirmationRunnable?.let {
-                        mainHandler.removeCallbacks(it)
-                        pendingGoalConfirmationRunnable = null
-                    }
-                    transcriptionText.text = partial
-                    transcriptionText.setTextColor(Color.rgb(26, 26, 26))
-                }
-            },
-            onFinal = { finalResult ->
-                mainHandler.post {
-                    transcriptionText.text = finalResult
-                    transcriptionText.setTextColor(Color.rgb(26, 26, 26))
+                    val trimmed = fullText.trim()
+                    if (trimmed.isNotBlank()) {
+                        currentClarificationQuestion = null // El usuario ya comenzó a hablar
+                        transcriptionText.text = trimmed
+                        transcriptionText.setTextColor(Color.rgb(26, 26, 26))
 
-                    // Margen de gracia visual: permite ver la transcripción y da un respiro antes de ejecutar
-                    pendingGoalConfirmationRunnable?.let { mainHandler.removeCallbacks(it) }
-                    val runnable = Runnable {
-                        pendingGoalConfirmationRunnable = null
-                        onGoalReady(finalResult)
+                        // Reiniciar el temporizador de 4.5 segundos de silencio continuo tras la última palabra
+                        silenceAutoSendRunnable?.let { mainHandler.removeCallbacks(it) }
+                        silenceAutoSendRunnable = Runnable {
+                            val currentText = transcriptionText.text.toString().trim()
+                            if (currentText.isNotBlank() &&
+                                currentText != "Te estoy escuchando..." &&
+                                currentText != "Micrófono no disponible. Usa [ Escribir ]." &&
+                                currentText != currentClarificationQuestion) {
+                                Timber.i("ConserjeOverlayService: 4.5s de silencio detectados tras '$currentText', auto-enviando...")
+                                voiceInputManager?.stopListening()
+                                onGoalReady(currentText)
+                            }
+                        }
+                        mainHandler.postDelayed(silenceAutoSendRunnable!!, SILENCE_TIMEOUT_MS)
                     }
-                    pendingGoalConfirmationRunnable = runnable
-                    mainHandler.postDelayed(runnable, 1200L)
                 }
             },
             onError = { code ->
