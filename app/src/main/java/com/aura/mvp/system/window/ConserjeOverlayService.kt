@@ -17,10 +17,12 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import com.aura.mvp.BuildConfig
+import com.aura.mvp.R
 import com.aura.mvp.orchestration.SingleStepExecutor
 import com.aura.mvp.orchestration.agent.AgentAction
 import com.aura.mvp.orchestration.agent.LLMGateway
@@ -370,10 +372,12 @@ class ConserjeOverlayService(private val context: Context) {
                 shape = GradientDrawable.OVAL
                 setColor(Color.rgb(21, 101, 192)) // Azul #1565C0
             }
-            val micIcon = TextView(context).apply {
-                text = "🎙️"
-                textSize = 34f
-                gravity = Gravity.CENTER
+            val micIcon = ImageView(context).apply {
+                setImageResource(R.drawable.ic_mic)
+                setColorFilter(Color.WHITE)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                val pad = dpToPx(24)
+                setPadding(pad, pad, pad, pad)
             }
             addView(micIcon, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         }
@@ -482,7 +486,10 @@ class ConserjeOverlayService(private val context: Context) {
                 shape = GradientDrawable.OVAL
                 setColor(Color.rgb(158, 158, 158))
             }
-            (micButton.getChildAt(0) as TextView).text = "⏳"
+            (micButton.getChildAt(0) as ImageView).apply {
+                setImageResource(R.drawable.ic_hourglass)
+                setColorFilter(Color.WHITE)
+            }
             micLabel.text = "Procesando..."
             micLabel.setTextColor(Color.rgb(158, 158, 158))
 
@@ -527,6 +534,18 @@ class ConserjeOverlayService(private val context: Context) {
             transcriptionBox.visibility = View.VISIBLE
             micContainer.visibility = View.VISIBLE
             writeModeLink.visibility = View.VISIBLE
+
+            (micButton.getChildAt(0) as ImageView).apply {
+                setImageResource(R.drawable.ic_mic)
+                setColorFilter(Color.WHITE)
+            }
+            micButton.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.rgb(21, 101, 192))
+            }
+            micLabel.text = "Te estoy escuchando..."
+            micLabel.setTextColor(Color.rgb(21, 101, 192))
+
             micPulseAnimator?.start()
 
             startListeningInternal(transcriptionText, ::transitionToConfirmation)
@@ -640,10 +659,14 @@ class ConserjeOverlayService(private val context: Context) {
             }
         }
 
-        val icon = TextView(context).apply {
-            text = "🎙️"
-            textSize = 26f
-            gravity = Gravity.CENTER
+        val icon = ImageView(context).apply {
+            setImageResource(R.drawable.ic_mic)
+            setColorFilter(Color.WHITE)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            val iconSize = dpToPx(34)
+            layoutParams = LinearLayout.LayoutParams(iconSize, iconSize).apply {
+                bottomMargin = dpToPx(2)
+            }
         }
 
         val label = TextView(context).apply {

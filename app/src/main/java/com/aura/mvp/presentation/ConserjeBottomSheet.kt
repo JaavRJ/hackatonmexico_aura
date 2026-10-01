@@ -20,12 +20,14 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.aura.mvp.R
 import com.aura.mvp.system.voice.VoiceInputManager
 import timber.log.Timber
 
@@ -382,10 +384,11 @@ private fun MicButton(
                     pressedElevation = 2.dp
                 )
             ) {
-                Text(
-                    text = if (isListening) "🎙️" else "⏳",
-                    fontSize = 34.sp,
-                    textAlign = TextAlign.Center
+                Icon(
+                    painter = painterResource(id = if (isListening) R.drawable.ic_mic else R.drawable.ic_hourglass),
+                    contentDescription = if (isListening) "Micrófono" else "Procesando",
+                    tint = Color.White,
+                    modifier = Modifier.size(36.dp)
                 )
             }
         }
