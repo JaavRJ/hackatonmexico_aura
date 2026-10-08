@@ -65,3 +65,42 @@ data class ScreenState(
     /** Hash of this state for loop detection */
     val stateHash: String = ""
 )
+
+/**
+ * Resolves a [ScreenNode] from [ScreenState] using multiple fallback strategies:
+ * 1. Exact match on nodeId (e.g. "n44")
+ * 2. Numeric or missing prefix match (e.g. "44" -> "n44")
+ * 3. Match against resource ID / viewIdResourceName (e.g. "profile_tab", "entry")
+ * 4. Match against text or content description (e.g. "Perfil", "Buscar")
+ */
+fun ScreenState.resolveNode(rawId: String?): ScreenNode? {
+    if (rawId.isNullOrBlank()) return null
+    val query = rawId.trim()
+    val withPrefix = if (query.startsWith("n", ignoreCase = true)) query else "n$query"
+
+    // 1. Direct nodeId match (e.g. "n44")
+    nodes.firstOrNull { it.nodeId.equals(query, ignoreCase = true) }?.let { return it }
+
+    // 2. Prefixed nodeId match (e.g. "44" -> "n44")
+    nodes.firstOrNull { it.nodeId.equals(withPrefix, ignoreCase = true) }?.let { return it }
+
+    // 3. Resource ID match (e.g. "profile_tab", "com.instagram.android:id/profile_tab")
+    nodes.firstOrNull {
+        val entry = it.viewIdResourceName?.substringAfter(":id/") ?: ""
+        entry.equals(query, ignoreCase = true)
+    }?.let { return it }
+
+    nodes.firstOrNull {
+        val res = it.viewIdResourceName ?: ""
+        res.endsWith("/$query", ignoreCase = true) || res.equals(query, ignoreCase = true)
+    }?.let { return it }
+
+    // 4. Content description or text match (case-insensitive)
+    nodes.firstOrNull {
+        it.contentDescription?.equals(query, ignoreCase = true) == true ||
+        it.text?.equals(query, ignoreCase = true) == true
+    }?.let { return it }
+
+    return null
+}
+

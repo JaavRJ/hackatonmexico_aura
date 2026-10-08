@@ -7,9 +7,11 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.WindowInsets
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
@@ -27,6 +29,7 @@ import com.aura.mvp.orchestration.SingleStepExecutor
 import com.aura.mvp.orchestration.agent.AgentAction
 import com.aura.mvp.orchestration.agent.LLMGateway
 import com.aura.mvp.system.voice.VoiceInputManager
+import com.aura.mvp.system.voice.VoiceOutputManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -50,8 +53,9 @@ class ConserjeOverlayService(private val context: Context) {
     private val serviceScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
     private val touchLock = TouchLockManager(context)
+    private val voiceOutputManager by lazy { VoiceOutputManager(context) }
     private val singleStepExecutor by lazy {
-        SingleStepExecutor(LLMGateway(BuildConfig.GROQ_API_KEY))
+        SingleStepExecutor(LLMGateway())
     }
 
     private var executionJob: Job? = null
@@ -93,9 +97,23 @@ class ConserjeOverlayService(private val context: Context) {
      * Muestra el FAB "Conserje" flotante arrastrable.
      */
     fun showFab() {
-        if (fabView != null) return
         runOnMain {
             try {
+                // Si ya existe, comprobamos que siga siendo válido en el WindowManager.
+                // (isAttachedToWindow no sirve aquí: es falso justo después de addView.)
+                val existing = fabView
+                if (existing != null) {
+                    val stillValid = try {
+                        windowManager.updateViewLayout(existing, existing.layoutParams)
+                        true
+                    } catch (e: Exception) {
+                        false
+                    }
+                    if (stillValid) return@runOnMain
+                    Timber.w("ConserjeOverlayService: FAB obsoleto detectado, recreándolo")
+                    fabView = null
+                }
+
                 val params = buildFabLayoutParams()
                 val fab = buildDraggableFabView(params)
                 windowManager.addView(fab, params)
@@ -103,6 +121,7 @@ class ConserjeOverlayService(private val context: Context) {
                 Timber.d("ConserjeOverlayService: FAB mostrado")
             } catch (e: Exception) {
                 Timber.e(e, "ConserjeOverlayService: error al mostrar FAB")
+                fabView = null
             }
         }
     }
@@ -113,7 +132,13 @@ class ConserjeOverlayService(private val context: Context) {
     fun hideFab() {
         runOnMain {
             try {
-                fabView?.let { if (it.isAttachedToWindow) windowManager.removeView(it) }
+                fabView?.let {
+                    try {
+                        windowManager.removeView(it)
+                    } catch (e: Exception) {
+                        Timber.w("ConserjeOverlayService: FAB ya no estaba en el WindowManager (${e.message})")
+                    }
+                }
                 fabView = null
                 Timber.d("ConserjeOverlayService: FAB oculto")
             } catch (e: Exception) {
@@ -146,20 +171,25 @@ class ConserjeOverlayService(private val context: Context) {
     /**
      * Cierra y destruye el BottomSheet overlay.
      */
-    fun hideBottomSheet() {
+    fun hideBottomSheet(restoreFab: Boolean = true) {
         runOnMain {
             try {
                 silenceAutoSendRunnable?.let { mainHandler.removeCallbacks(it) }
                 silenceAutoSendRunnable = null
                 pendingGoalConfirmationRunnable?.let { mainHandler.removeCallbacks(it) }
                 pendingGoalConfirmationRunnable = null
+                voiceOutputManager.stop()
                 voiceInputManager?.stopListening()
                 voiceInputManager = null
                 micPulseAnimator?.cancel()
                 micPulseAnimator = null
 
                 bottomSheetView?.let {
-                    if (it.isAttachedToWindow) windowManager.removeView(it)
+                    try {
+                        windowManager.removeView(it)
+                    } catch (e: Exception) {
+                        Timber.w("ConserjeOverlayService: sheet ya no estaba en el WindowManager (${e.message})")
+                    }
                 }
                 bottomSheetView = null
 
@@ -177,6 +207,8 @@ class ConserjeOverlayService(private val context: Context) {
             } catch (e: Exception) {
                 Timber.e(e, "ConserjeOverlayService: error al cerrar BottomSheet overlay")
             }
+            // Invariante: si no hay sheet ni bloqueo táctil, la bolita siempre debe estar visible
+            if (restoreFab) showFab()
         }
     }
 
@@ -195,7 +227,13 @@ class ConserjeOverlayService(private val context: Context) {
                 windowManager.addView(banner, params)
                 resultBannerView = banner
                 Timber.d("ConserjeOverlayService: banner de resultado mostrado")
-                mainHandler.postDelayed({ hideResultBanner() }, autoDismissMs)
+
+                // Pronuncia el resultado en voz alta para adultos mayores
+                voiceOutputManager.speak(text)
+
+                // La duración del banner acompaña la longitud del texto hablado (mínimo 4 segundos)
+                val dismissDuration = maxOf(autoDismissMs, text.length * 85L)
+                mainHandler.postDelayed({ hideResultBanner() }, dismissDuration)
             } catch (e: Exception) {
                 Timber.e(e, "ConserjeOverlayService: error al mostrar banner de resultado")
             }
@@ -208,6 +246,7 @@ class ConserjeOverlayService(private val context: Context) {
 
     private fun hideResultBannerInternal() {
         try {
+            voiceOutputManager.stop()
             resultBannerView?.let { if (it.isAttachedToWindow) windowManager.removeView(it) }
             resultBannerView = null
         } catch (e: Exception) {
@@ -219,8 +258,9 @@ class ConserjeOverlayService(private val context: Context) {
 
     fun removeAll() {
         mainHandler.post {
+            voiceOutputManager.shutdown()
             hideFab()
-            hideBottomSheet()
+            hideBottomSheet(restoreFab = false)
             hideResultBannerInternal()
             touchLock.unlockTouches()
             executionJob?.cancel()
@@ -246,7 +286,7 @@ class ConserjeOverlayService(private val context: Context) {
                 },
                 onBeforeActionExecution = { action ->
                     Timber.i("ConserjeOverlayService: ejecutando acción ${action::class.simpleName}, cerrando BottomSheet y activando TouchLock")
-                    hideBottomSheet()
+                    hideBottomSheet(restoreFab = false)
                     hideFab()
 
                     // Frame 4: Activa el bloqueo táctil únicamente cuando hay una acción real en pantalla
@@ -254,6 +294,7 @@ class ConserjeOverlayService(private val context: Context) {
                         statusMessage = "Trabajando en eso...",
                         onCancel = {
                             Timber.i("ConserjeOverlayService: usuario canceló la ejecución (× Cancelar)")
+                            voiceOutputManager.stop()
                             executionJob?.cancel()
                             touchLock.unlockTouches()
                             showFab()
@@ -326,7 +367,8 @@ class ConserjeOverlayService(private val context: Context) {
                 setImageResource(R.drawable.ic_mic)
                 setColorFilter(Color.WHITE)
             }
-            mLabel.text = "Te estoy escuchando..."
+            // Estado inicial: AURA está hablando por altavoz
+            mLabel.text = "AURA está hablando..."
             mLabel.setTextColor(Color.rgb(21, 101, 192))
             wLink?.visibility = View.VISIBLE
 
@@ -344,10 +386,27 @@ class ConserjeOverlayService(private val context: Context) {
                 start()
             }
 
-            // Inicia la escucha para que el usuario responda la pregunta
-            startListeningInternal(tText, onGoalReady)
+            // DETIENE escucha previa para evitar que el micrófono capture la bocina (anti-eco)
+            voiceInputManager?.stopListening()
+
+            // Reproduce la pregunta en voz alta. Al terminar (onDone), enciende el micrófono
+            voiceOutputManager.speak(
+                text = question,
+                onStart = {
+                    if (bottomSheetView != null && currentClarificationQuestion == question) {
+                        mLabel.text = "AURA está hablando..."
+                    }
+                },
+                onDone = {
+                    // Si el BottomSheet sigue visible y la pregunta sigue vigente, enciende la escucha
+                    if (bottomSheetView != null && currentClarificationQuestion == question) {
+                        mLabel.text = "Te estoy escuchando..."
+                        startListeningInternal(tText, onGoalReady)
+                    }
+                }
+            )
         } else {
-            // Si por alguna razón el BottomSheet ya no estaba visible, muestra banner
+            // Si por alguna razón el BottomSheet ya no estaba visible, muestra banner y habla
             showFab()
             showResultBanner(question)
         }
@@ -631,8 +690,16 @@ class ConserjeOverlayService(private val context: Context) {
             }, 600L)
         }
 
-        // Tap en el micrófono mientras escucha (enviar de inmediato sin esperar el silencio)
+        // Tap en el micrófono mientras escucha (enviar de inmediato sin esperar el silencio o interrumpir a AURA)
         micButton.setOnClickListener {
+            if (voiceOutputManager.isSpeaking) {
+                // Interrupción inmediata: usuario quiere hablar sin esperar a que AURA termine
+                voiceOutputManager.stop()
+                micLabel.text = "Te estoy escuchando..."
+                startListeningInternal(transcriptionText, ::transitionToConfirmation)
+                return@setOnClickListener
+            }
+
             silenceAutoSendRunnable?.let {
                 mainHandler.removeCallbacks(it)
                 silenceAutoSendRunnable = null
@@ -653,6 +720,7 @@ class ConserjeOverlayService(private val context: Context) {
 
         // Cambiar a modo escritura
         writeModeLink.setOnClickListener {
+            voiceOutputManager.stop()
             silenceAutoSendRunnable?.let {
                 mainHandler.removeCallbacks(it)
                 silenceAutoSendRunnable = null
@@ -678,6 +746,7 @@ class ConserjeOverlayService(private val context: Context) {
 
         // Cambiar a modo micrófono
         voiceModeLink.setOnClickListener {
+            voiceOutputManager.stop()
             updateBottomSheetFocusable(false)
             val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
             imm?.hideSoftInputFromWindow(inputEditText.windowToken, 0)
@@ -705,6 +774,7 @@ class ConserjeOverlayService(private val context: Context) {
 
         // Botón Enviar en modo escritura
         sendButton.setOnClickListener {
+            voiceOutputManager.stop()
             val text = inputEditText.text.toString().trim()
             if (text.isNotBlank()) {
                 val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
@@ -721,6 +791,20 @@ class ConserjeOverlayService(private val context: Context) {
             gravity = Gravity.BOTTOM
         }
         root.addView(card, cardParams)
+
+        // Las ventanas TYPE_APPLICATION_OVERLAY no se redimensionan con adjustResize:
+        // subimos la tarjeta manualmente con el alto del teclado para que el campo no quede tapado.
+        root.setOnApplyWindowInsetsListener { v, insets ->
+            val imeBottom = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                insets.getInsets(WindowInsets.Type.ime()).bottom
+            } else {
+                @Suppress("DEPRECATION")
+                insets.systemWindowInsetBottom
+            }
+            v.setPadding(0, 0, 0, imeBottom)
+            insets
+        }
+        root.requestApplyInsets()
 
         // Registra las referencias para actualizaciones dinámicas de aclaraciones
         sheetTranscriptionBox = transcriptionBox
@@ -746,6 +830,11 @@ class ConserjeOverlayService(private val context: Context) {
         transcriptionText: TextView,
         onGoalReady: (String) -> Unit
     ) {
+        // Evita reconocedores zombi: detiene el manager anterior y cancela cualquier auto-envío pendiente
+        voiceInputManager?.stopListening()
+        silenceAutoSendRunnable?.let { mainHandler.removeCallbacks(it) }
+        silenceAutoSendRunnable = null
+
         val voiceManager = VoiceInputManager(context)
         this.voiceInputManager = voiceManager
 
@@ -757,6 +846,8 @@ class ConserjeOverlayService(private val context: Context) {
         voiceManager.startListening(
             onTextUpdated = { fullText ->
                 mainHandler.post {
+                    // Ignora texto de un manager que ya fue reemplazado o detenido
+                    if (voiceInputManager !== voiceManager) return@post
                     val trimmed = fullText.trim()
                     if (trimmed.isNotBlank()) {
                         currentClarificationQuestion = null // El usuario ya comenzó a hablar
@@ -940,6 +1031,10 @@ class ConserjeOverlayService(private val context: Context) {
                 cornerRadius = dpToPx(14).toFloat()
             }
             setPadding(dpToPx(20), dpToPx(14), dpToPx(20), dpToPx(14))
+            isClickable = true
+            setOnClickListener {
+                hideResultBanner()
+            }
         }
     }
 

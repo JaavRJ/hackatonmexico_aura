@@ -26,7 +26,7 @@ class ScreenTreeSerializer {
 
     companion object {
         /** Maximum number of nodes to include in a single screen state */
-        private const val MAX_NODES = 80
+        private const val MAX_NODES = 55
 
         /** Minimum number of interactive nodes to consider the tree "usable" */
         const val MIN_INTERACTIVE_THRESHOLD = 3
@@ -42,21 +42,34 @@ class ScreenTreeSerializer {
      *         if the tree is unusable (signaling that the vision fallback should be used)
      */
     fun serialize(root: AccessibilityNodeInfo?): ScreenState {
-        if (root == null) {
-            Timber.w("serialize: root is null — tree unavailable")
+        return serialize(if (root != null) listOf(root) else emptyList())
+    }
+
+    /**
+     * Serializes the accessibility trees from the given list of roots into a unified [ScreenState].
+     * Traverses prioritized windows (dialogs/popups first, then base activity) up to [MAX_NODES].
+     */
+    fun serialize(roots: List<AccessibilityNodeInfo>): ScreenState {
+        if (roots.isEmpty()) {
+            Timber.w("serialize: roots is empty — tree unavailable")
             return ScreenState(fromAccessibilityTree = false)
         }
 
         nodeCounter = 0
         val allNodes = mutableListOf<ScreenNode>()
-        val totalTraversed = traverseAndCollect(root, allNodes)
+        var totalTraversed = 0
+        var activePackage: String? = null
+
+        for (root in roots) {
+            if (activePackage == null) {
+                activePackage = root.packageName?.toString()
+            }
+            totalTraversed += traverseAndCollect(root, allNodes)
+            if (allNodes.size >= MAX_NODES) break
+        }
+
         val filteredCount = totalTraversed - allNodes.size
-
-        // Build the state hash for loop detection
         val hash = computeStateHash(allNodes)
-
-        // Extract package/activity info
-        val activePackage = root.packageName?.toString()
 
         val state = ScreenState(
             activePackage = activePackage,
@@ -67,7 +80,7 @@ class ScreenTreeSerializer {
         )
 
         Timber.d(
-            "serialize: ${allNodes.size} nodes kept, $filteredCount filtered out, " +
+            "serialize: ${allNodes.size} nodes kept, $filteredCount filtered out from ${roots.size} root(s), " +
             "package=$activePackage, hash=${hash.take(8)}"
         )
 
@@ -204,12 +217,16 @@ class ScreenTreeSerializer {
         // Filter out elements scrolled completely off-screen
         if (bounds.bottom <= 0 || bounds.right <= 0) return false
 
-        // Interactive nodes are always relevant
-        if (node.isClickable || node.isEditable || node.isScrollable) return true
+        val hasText = !node.text.isNullOrBlank() || !node.contentDescription.isNullOrBlank()
 
-        // Nodes with text/description provide context
-        if (!node.text.isNullOrBlank() || !node.contentDescription.isNullOrBlank()) return true
+        // 1. Direct interactive controls (buttons, tabs, text fields, checkboxes)
+        if (node.isClickable || node.isEditable) return true
 
+        // 2. Informative elements providing textual context
+        if (hasText) return true
+
+        // Mute structural containers without text, description, or direct clickability
+        // (even if scrollable) are NOT included as independent nodes to prevent bogus taps
         return false
     }
 

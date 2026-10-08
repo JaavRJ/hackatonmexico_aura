@@ -31,6 +31,10 @@ class VoiceInputManager(private val context: Context) {
     private var shouldKeepListening: Boolean = false
     private val accumulatedSentence = StringBuilder()
 
+    /** Token de sesión: cualquier callback de una sesión anterior se ignora (evita reconocedores zombi). */
+    @Volatile
+    private var sessionId: Int = 0
+
     /**
      * Verifica si el dispositivo tiene capacidad de reconocimiento de voz.
      */
@@ -53,19 +57,20 @@ class VoiceInputManager(private val context: Context) {
 
         shouldKeepListening = true
         accumulatedSentence.clear()
+        sessionId++
 
-        createAndStartRecognizer(onTextUpdated, onError)
+        createAndStartRecognizer(sessionId, onTextUpdated, onError)
     }
 
     private fun createAndStartRecognizer(
+        session: Int,
         onTextUpdated: (String) -> Unit,
         onError: (Int) -> Unit
     ) {
-        if (!shouldKeepListening) return
+        if (!shouldKeepListening || session != sessionId) return
 
         try {
-            recognizer?.destroy()
-            recognizer = null
+            releaseRecognizer()
 
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -77,12 +82,17 @@ class VoiceInputManager(private val context: Context) {
             recognizer = SpeechRecognizer.createSpeechRecognizer(context).apply {
                 setRecognitionListener(object : RecognitionListener {
 
+                    /** true si este callback pertenece a una sesión ya cerrada (reconocedor zombi). */
+                    private fun isStale(): Boolean = session != sessionId || !shouldKeepListening
+
                     override fun onReadyForSpeech(params: Bundle?) {
+                        if (isStale()) return
                         isListening = true
                         Timber.d("VoiceInputManager: listo para escuchar")
                     }
 
                     override fun onBeginningOfSpeech() {
+                        if (isStale()) return
                         Timber.d("VoiceInputManager: voz detectada")
                     }
 
@@ -90,11 +100,13 @@ class VoiceInputManager(private val context: Context) {
                     override fun onBufferReceived(buffer: ByteArray?) {}
 
                     override fun onEndOfSpeech() {
+                        if (isStale()) return
                         isListening = false
                         Timber.d("VoiceInputManager: fin de fragmento de voz")
                     }
 
                     override fun onResults(results: Bundle?) {
+                        if (isStale()) return
                         isListening = false
                         val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         val chunk = matches?.firstOrNull()?.trim() ?: ""
@@ -110,14 +122,13 @@ class VoiceInputManager(private val context: Context) {
                         }
 
                         // Si seguimos en modo escucha, reabrimos el micrófono para capturar la siguiente frase
-                        if (shouldKeepListening) {
-                            mainHandler.post {
-                                createAndStartRecognizer(onTextUpdated, onError)
-                            }
+                        mainHandler.post {
+                            createAndStartRecognizer(session, onTextUpdated, onError)
                         }
                     }
 
                     override fun onPartialResults(partialResults: Bundle?) {
+                        if (isStale()) return
                         val matches = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         val partialChunk = matches?.firstOrNull()?.trim() ?: ""
                         if (partialChunk.isNotBlank()) {
@@ -133,25 +144,18 @@ class VoiceInputManager(private val context: Context) {
                     override fun onEvent(eventType: Int, params: Bundle?) {}
 
                     override fun onError(error: Int) {
+                        if (isStale()) return
                         isListening = false
                         Timber.w("VoiceInputManager: error $error (${describeError(error)})")
 
-                        // Si es timeout o no-match porque el usuario se quedó pensando, reiniciamos el micrófono
-                        if (shouldKeepListening && (error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT || error == SpeechRecognizer.ERROR_NO_MATCH)) {
-                            mainHandler.postDelayed({
-                                if (shouldKeepListening) {
-                                    createAndStartRecognizer(onTextUpdated, onError)
-                                }
-                            }, 250L)
-                        } else if (shouldKeepListening) {
-                            // Cualquier otro error menor, si no es fatal de permisos, reintenta
-                            if (error != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
-                                mainHandler.postDelayed({
-                                    if (shouldKeepListening) createAndStartRecognizer(onTextUpdated, onError)
-                                }, 500L)
-                            } else {
-                                onError(error)
-                            }
+                        when (error) {
+                            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> onError(error)
+                            // Silencio: reiniciamos con calma para no saturar el servicio de voz
+                            SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
+                            SpeechRecognizer.ERROR_NO_MATCH -> scheduleRestart(session, 400L, onTextUpdated, onError)
+                            // Servicio ocupado: espera más para que se libere
+                            SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> scheduleRestart(session, 1200L, onTextUpdated, onError)
+                            else -> scheduleRestart(session, 700L, onTextUpdated, onError)
                         }
                     }
                 })
@@ -165,20 +169,41 @@ class VoiceInputManager(private val context: Context) {
         }
     }
 
+    private fun scheduleRestart(
+        session: Int,
+        delayMs: Long,
+        onTextUpdated: (String) -> Unit,
+        onError: (Int) -> Unit
+    ) {
+        mainHandler.postDelayed({
+            createAndStartRecognizer(session, onTextUpdated, onError)
+        }, delayMs)
+    }
+
+    /** Cancela y destruye el reconocedor actual (si existe) sin lanzar callbacks. */
+    private fun releaseRecognizer() {
+        val current = recognizer ?: return
+        recognizer = null
+        try {
+            current.setRecognitionListener(null)
+            current.cancel()
+            current.destroy()
+        } catch (e: Exception) {
+            Timber.w("VoiceInputManager: error al liberar reconocedor: ${e.message}")
+        }
+    }
+
     /**
      * Detiene la escucha de forma definitiva y libera el micrófono.
+     * Invalida la sesión para que ningún callback tardío pueda disparar nada.
      */
     fun stopListening() {
         shouldKeepListening = false
         isListening = false
+        sessionId++
         mainHandler.removeCallbacksAndMessages(null)
-        try {
-            recognizer?.stopListening()
-            recognizer?.destroy()
-        } catch (e: Exception) {
-            Timber.w("VoiceInputManager: error al destruir: ${e.message}")
-        }
-        recognizer = null
+        releaseRecognizer()
+        accumulatedSentence.clear()
         Timber.i("VoiceInputManager: escucha detenida")
     }
 

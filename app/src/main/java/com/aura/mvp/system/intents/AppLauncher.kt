@@ -54,15 +54,38 @@ class AppLauncher(private val context: Context) {
             "correo" to "com.google.android.gm",
             "maps" to "com.google.android.apps.maps",
             "google maps" to "com.google.android.apps.maps",
-            "fotos" to "com.google.android.apps.photos",
+            "google photos" to "com.google.android.apps.photos",
             "google fotos" to "com.google.android.apps.photos",
+            "photos" to "com.google.android.apps.photos",
+            "fotos" to "com.google.android.apps.photos",
             "galeria" to "com.google.android.apps.photos",
+            "mis fotos" to "com.google.android.apps.photos",
             "chrome" to "com.android.chrome",
             "gugul" to "com.android.chrome",
             "google" to "com.android.chrome",
             "navegador" to "com.android.chrome",
             "internet" to "com.android.chrome",
-            "calculadora" to "com.google.android.calculator"
+            "calculadora" to "com.google.android.calculator",
+            "play store" to "com.android.vending",
+            "google play" to "com.android.vending",
+            "tienda" to "com.android.vending",
+            "discord" to "com.discord",
+            "disco" to "com.discord",
+            "telegram" to "org.telegram.messenger",
+            "twitter" to "com.twitter.android",
+            "x" to "com.twitter.android",
+            "zoom" to "us.zoom.videomeetings",
+            "mercado pago" to "com.mercadopago.wallet",
+            "mercadopago" to "com.mercadopago.wallet"
+        )
+
+        private val GALLERY_FALLBACK_PACKAGES = listOf(
+            "com.google.android.apps.photos",
+            "com.miui.gallery",
+            "com.sec.android.gallery3d",
+            "com.android.gallery3d",
+            "com.coloros.gallery3d",
+            "com.huawei.photos"
         )
     }
 
@@ -77,8 +100,14 @@ class AppLauncher(private val context: Context) {
         if (containsAnyWord(normalizedInput, listOf("ajuste", "ajustes", "configuracion", "settings"))) {
             return launchSystemIntent(Intent(Settings.ACTION_SETTINGS), "Ajustes")
         }
-        if (containsAnyWord(normalizedInput, listOf("camara", "camera", "foto", "tomar foto"))) {
+        if (containsAnyWord(normalizedInput, listOf("camara", "camera", "tomar foto", "sacar foto", "hacer foto", "tomar una foto", "sacar una foto", "capturar foto"))) {
             return launchSystemIntent(Intent(MediaStore.ACTION_IMAGE_CAPTURE), "Cámara")
+        }
+        if (containsAnyWord(normalizedInput, listOf("google photos", "google fotos", "photos", "fotos", "galeria", "mis fotos", "ver fotos", "album de fotos"))) {
+            val galleryPkg = GALLERY_FALLBACK_PACKAGES.firstOrNull { isPackageInstalled(it) }
+            if (galleryPkg != null) {
+                return launchPackage(galleryPkg)
+            }
         }
         if (containsAnyWord(normalizedInput, listOf("linterna", "flashlight", "luz", "antorcha"))) {
             val isOff = containsAnyWord(normalizedInput, listOf("apaga", "apagar", "desactiva", "desactivar", "off"))
@@ -110,8 +139,15 @@ class AppLauncher(private val context: Context) {
         // 3. Check known dictionary against all candidates
         for (candidate in candidates) {
             val knownPackage = KNOWN_APP_PACKAGES[candidate]
-            if (knownPackage != null && isPackageInstalled(knownPackage)) {
-                return launchPackage(knownPackage)
+            if (knownPackage != null) {
+                val effectivePackage = if (knownPackage == "com.google.android.apps.photos" && !isPackageInstalled(knownPackage)) {
+                    GALLERY_FALLBACK_PACKAGES.firstOrNull { isPackageInstalled(it) } ?: knownPackage
+                } else {
+                    knownPackage
+                }
+                if (isPackageInstalled(effectivePackage)) {
+                    return launchPackage(effectivePackage)
+                }
             }
         }
 
@@ -154,9 +190,14 @@ class AppLauncher(private val context: Context) {
     private fun extractCandidateNames(input: String): List<String> {
         val candidates = mutableListOf<String>()
 
-        // Check if any known app name is contained directly in the input
-        for (known in KNOWN_APP_PACKAGES.keys) {
+        // Check if any known app name is contained directly in the input.
+        // Sort by length descending so longer phrases ("google photos", "google maps") match before short prefixes ("google").
+        val sortedKnown = KNOWN_APP_PACKAGES.keys.sortedByDescending { it.length }
+        for (known in sortedKnown) {
             if (input.contains(known)) {
+                if (known == "google" && (input.contains("google photos") || input.contains("google fotos") || input.contains("google maps"))) {
+                    continue
+                }
                 candidates.add(known)
             }
         }
@@ -257,10 +298,11 @@ class AppLauncher(private val context: Context) {
         val uri = if (packageOrQuery.contains(".")) {
             Uri.parse("market://details?id=$packageOrQuery")
         } else {
-            Uri.parse("https://play.google.com/store/search?q=${Uri.encode(appName)}&c=apps")
+            Uri.parse("market://search?q=${Uri.encode(appName)}")
         }
 
         val storeIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+            setPackage("com.android.vending")
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
 
@@ -269,8 +311,12 @@ class AppLauncher(private val context: Context) {
             Timber.i("AppLauncher: redirected to Play Store for '$appName'")
             AppLaunchResult.RedirectedToStore(appName, uri.toString())
         } catch (e: Exception) {
-            // Fallback to browser URL if Play Store app is not installed
-            val webUri = Uri.parse("https://play.google.com/store/apps/details?id=$packageOrQuery")
+            // Fallback: Intent sin fijar paquete o URL web si falla com.android.vending
+            val webUri = if (packageOrQuery.contains(".")) {
+                Uri.parse("https://play.google.com/store/apps/details?id=$packageOrQuery")
+            } else {
+                Uri.parse("https://play.google.com/store/search?q=${Uri.encode(appName)}&c=apps")
+            }
             val webIntent = Intent(Intent.ACTION_VIEW, webUri).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }

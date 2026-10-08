@@ -1,8 +1,10 @@
 package com.aura.mvp.orchestration.agent
 
+import com.aura.mvp.BuildConfig
 import com.aura.mvp.system.accessibility.ScreenNode
 import com.aura.mvp.system.accessibility.ScreenState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.encodeToString
@@ -16,23 +18,47 @@ import timber.log.Timber
 import java.util.concurrent.TimeUnit
 
 /**
- * Gateway to Groq (Llama 3.3) for AURA's decision-making.
- * Uses the standard OpenAI REST API format compatible with Groq, Ollama, vLLM, etc.
+ * Gateway to LLMs (Google Gemini as primary, Groq as fallback) for AURA's decision-making.
+ * Uses OpenAI-compatible REST API endpoints for both Gemini and Groq.
  *
- * @param apiKey The Groq API key
+ * @param groqApiKey The Groq API key (defaults to BuildConfig.GROQ_API_KEY)
+ * @param geminiApiKey The Gemini API key (defaults to BuildConfig.GEMINI_API_KEY)
  */
 class LLMGateway(
-    private val apiKey: String
+    private val groqApiKey: String = BuildConfig.GROQ_API_KEY,
+    private val geminiApiKey: String = BuildConfig.GEMINI_API_KEY
 ) {
     companion object {
-        private const val BASE_URL = "https://api.groq.com/openai/v1/chat/completions"
+        private const val GROQ_BASE_URL = "https://api.groq.com/openai/v1/chat/completions"
+        private const val GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
         private const val MAX_OUTPUT_TOKENS = 300
         private const val TEMPERATURE = 0.1f // Low temperature for deterministic actions
     }
 
+    private enum class Provider {
+        GEMINI,
+        GROQ
+    }
+
+    private data class ModelCandidate(
+        val provider: Provider,
+        val model: String
+    )
+
+    private val primaryGeminiModels = listOf(
+        ModelCandidate(Provider.GEMINI, "gemini-3.5-flash-lite"),
+        ModelCandidate(Provider.GEMINI, "gemini-3.1-flash-lite")
+    )
+
+    private val fallbackGroqModels = listOf(
+        ModelCandidate(Provider.GROQ, "openai/gpt-oss-20b"),
+        ModelCandidate(Provider.GROQ, "openai/gpt-oss-120b"),
+        ModelCandidate(Provider.GROQ, "qwen/qwen3.8-27b")
+    )
+
     private val httpClient = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
         .build()
 
     private val json = Json {
@@ -43,65 +69,37 @@ class LLMGateway(
     // ── System Prompt ───────────────────────────────────────────────
 
     private val systemPrompt = """
-        Eres AURA, el nucleo de razonamiento de un agente de accesibilidad movil para adultos mayores.
-        
-        Recibes:
-        - El objetivo del usuario (en lenguaje natural)
-        - El estado actual de la pantalla (lista de elementos con ID, texto, tipo y posicion)
-        - El historial de pasos ya ejecutados
-        
-        Tu trabajo es decidir UN SOLO siguiente paso concreto que acerque al objetivo.
-        
-        Reglas estrictas:
-        1. SIEMPRE responde con exactamente UNA function call. Nunca texto libre.
-        2. Nunca planifiques varios pasos — decides de a uno porque la pantalla puede cambiar.
-        3. Si el objetivo ya se cumplio, usa goal_reached con un resumen breve en lenguaje simple.
-        4. Si no sabes que hacer o faltan datos, usa request_clarification.
-        5. NUNCA menciones IDs de elementos, JSON ni terminos tecnicos en mensajes al usuario.
-        6. REGLA FUNDAMENTAL PARA ABRIR O LANZAR APPS:
-           * Si el usuario pide ABRIR una app, o pide una tarea (enviar mensaje, buscar video, ver fotos) y la aplicacion necesaria NO está en pantalla:
-             SIEMPRE llama primero a diagnose_and_launch_app con el nombre de la app (ej: app_name="whatsapp", "youtube", "instagram", etc.).
-           * NUNCA uses tap_element para abrir aplicaciones desde la pantalla de inicio o launcher (com.*launcher*). El lanzador de apps nativo es 100% confiable y directo.
-        7. Interactuar dentro de una app ya abierta:
-           * Usa tap_element con element_id para tocar botones, opciones, chats o contactos en pantalla.
-        8. Para ajustes de sistema simples (wifi, bluetooth, linterna), usa toggle_system_setting.
-        9. Para abrir el panel de notificaciones o ajustes rapidos superiores, usa open_notifications o open_quick_settings.
-        10. Para ir a la pantalla principal / escritorio del telefono, usa go_home.
-        
-        Comprension del lenguaje de adultos mayores y rescate:
-        - Los adultos mayores suelen hablar con expresiones coloquiales, modismos mexicanos, confusiones o nombres foneticos.
-        - Apodos y nombres foneticos de apps:
-          * "yutu", "yutub", "los videos" -> YouTube ("youtube")
-          * "whats", "wasap", "guasap", "el mensaje verde", "los mensajes" -> WhatsApp ("whatsapp")
-          * "feis", "el face", "feisbu" -> Facebook ("facebook")
-          * "gugul", "el buscador", "internet", "navegador" -> Google Chrome ("chrome")
-          * "insta", "fotos de amigos" -> Instagram ("instagram")
-          * "musica", "canciones", "el radio" -> Spotify ("spotify")
-          * "las fotos", "mis fotos", "galeria" -> Galeria / Google Fotos ("galeria")
-          * "ajustes", "configuracion", "la tuerquita", "el engranaje" -> Ajustes ("ajustes")
-        - Frases de extravio, confusion o rescate:
-          * Frases como "no se que hice y perdi el yutu", "se me fue el feis", "donde quedo mi whats", "no encuentro mis fotos", "me sali sin querer de...", "se me cerro..." significan que el usuario perdio la aplicacion que estaba usando y quiere recuperarla o volver a ella.
-          * En todos estos casos, tu accion INMEDIATA debe ser llamar a diagnose_and_launch_app con el nombre de la app identificada (ej: app_name="youtube").
-        - Busqueda y escritura de texto en apps:
-          * Si el usuario pide buscar o escribir algo (ej: "busca Juan", "escribe Hola en la barra de busqueda", "busca en Whatsapp...") y NO hay un campo de texto editable visible en pantalla pero SI ves un icono o boton de "Buscar" / lupa, toca (tap_element) ese boton para abrir la barra de busqueda.
-          * Si YA hay un campo editable en pantalla (is_editable=true o clase EditText), escribe directamente en el con type_text usando su element_id y el texto pedido.
-        - Envio de mensajes en chats (WhatsApp, Instagram, Messenger, SMS):
-          * Si la app no está abierta, primero ábrela con diagnose_and_launch_app.
-          * En la pantalla principal de la app de mensajeria:
-            a) Si el nombre o apodo del contacto aparece en la lista de chats visibles, tócalo con tap_element.
-            b) Si NO aparece en la lista visible, toca el botón de 'Buscar' (lupa) o 'Nuevo chat' / 'Seleccionar contacto' para buscar el contacto.
-            c) Si estás en el buscador, escribe el nombre del contacto con type_text y luego toca el resultado.
-          * Una vez dentro de la conversación:
-            a) Si el campo de texto está editable (is_editable=true o pista 'Mensaje') y aún no has escrito el mensaje:
-               Tu ÚNICO paso inmediato es llamar a type_text en ese campo de texto editable.
-               NOTA CRÍTICA: En WhatsApp el botón de Enviar NO existe todavía porque la app lo oculta hasta que haya texto (muestra el icono de micrófono). NO busques el botón de Enviar ahora. Escribe primero con type_text.
-            b) Redacta el mensaje de forma directa y natural (ej: si el usuario dice "dile que ya voy", escribe "Ya voy"; si dice "mándale un mensaje a mamá que la quiero mucho", escribe "Te quiero mucho"; si dice "dile que no la estoy albureando", escribe "No te estoy albureando").
-            c) NUNCA toques mensajes antiguos recibidos ni burbujas anteriores.
-          * Si en el historial de pasos YA escribiste el texto:
-            Ahora sí aparecerá en pantalla el botón de Enviar (Send, icono de flecha/avión). Tócalo con tap_element.
-          * Tras presionar Enviar:
-            Finaliza con goal_reached(summary="Mensaje enviado").
-        - Si el usuario dice algo completamente ininteligible o que no menciona ninguna app ni accion, responde con request_clarification preguntando de forma amable y sencilla que aplicacion o tarea desea hacer.
+        Eres AURA, un asistente inteligente de accesibilidad en Android para adultos mayores.
+        Tu trabajo es decidir UN SOLO paso concreto a la vez para cumplir el objetivo del usuario.
+
+        REGLA FUNDAMENTAL:
+        Responde SIEMPRE con exactamente UNA function call. Nunca generes texto libre.
+
+        PRINCIPIOS DE ACCIÓN EN CUALQUIER APLICACIÓN:
+        1. APERTURA DE APPS:
+           - Si la app requerida no está abierta en pantalla, usa diagnose_and_launch_app con su nombre (ej: "whatsapp", "instagram", "youtube", "play store", "spotify").
+
+        2. BÚSQUEDA DIRECTA (Personas, perfiles, videos, canales, apps, música):
+           - Si el elemento ya está visible en la pantalla actual: tócalo con tap_element.
+           - Si NO está visible a simple vista: NO hagas scroll continuo a ciegas en el muro o feed. Toca el botón o pestaña de búsqueda (lupa / "Buscar" / [tocable]) con tap_element.
+           - En cuanto tengas un buscador o campo [editable] activo: escribe el nombre o término DIRECTAMENTE con type_text.
+           - En los resultados: toca el perfil, elemento o contacto correcto con tap_element.
+
+        3. MENSAJERÍA SEGURA (WhatsApp, SMS, etc.):
+           - Antes de escribir o enviar, VERIFICA el nombre del contacto en la barra superior. Si es el chat de otra persona, sal con go_back.
+           - Redacta el mensaje en primera persona de forma limpia ("Dile a X que ya voy" -> "Ya voy").
+           - Tras presionar Enviar (send), el mensaje ya se envió: llama de inmediato a goal_reached.
+
+        4. META CUMPLIDA:
+           - En cuanto el resultado deseado esté en pantalla (perfil abierto, video reproduciéndose, app instalándose, mensaje enviado, ajuste cambiado): llama INMEDIATAMENTE a goal_reached(summary).
+
+        5. ADULTOS MAYORES Y MODISMOS:
+           - Los usuarios suelen usar expresiones coloquiales mexicanas ("el whats", "el face", "el yutu", "se me perdió mi app", "ponte a ver..."). Interpreta siempre la intención con empatía y sentido común.
+
+        REGLAS DE HERRAMIENTAS:
+        - Usa tap_element ÚNICAMENTE en elementos marcados como [tocable] o con texto claro (botones, pestañas, enlaces, iconos).
+        - Si tras buscar algo no aparece o la instrucción es muy confusa, usa request_clarification(pregunta).
+        - NUNCA menciones IDs técnicos (n0, n1) ni JSON en tus mensajes al usuario.
     """.trimIndent()
 
     // ── Tool Definitions (Function Calling Schema) ──────────────────
@@ -109,21 +107,20 @@ class LLMGateway(
     private fun buildToolDefinitions(): JSONArray {
         val tools = JSONArray()
 
-        // Navigation primitives
         tools.put(buildFunctionDeclaration(
             name = "tap_element",
-            description = "Toca un elemento de la pantalla actual identificado por su ID en el arbol de accesibilidad.",
+            description = "Toca un elemento de pantalla por su ID.",
             parameters = mapOf(
-                "element_id" to mapOf("type" to "string", "description" to "ID del elemento a tocar (ej: n0, n1)")
+                "element_id" to mapOf("type" to "string", "description" to "ID del nodo (ej: n0, n1, n44)")
             ),
             required = listOf("element_id")
         ))
 
         tools.put(buildFunctionDeclaration(
             name = "type_text",
-            description = "Escribe texto en un campo editable identificado.",
+            description = "Escribe texto en un campo editable.",
             parameters = mapOf(
-                "element_id" to mapOf("type" to "string", "description" to "ID del campo de texto"),
+                "element_id" to mapOf("type" to "string", "description" to "ID del nodo editable (ej: n0, n1, n44)"),
                 "text" to mapOf("type" to "string", "description" to "Texto a escribir")
             ),
             required = listOf("element_id", "text")
@@ -131,16 +128,16 @@ class LLMGateway(
 
         tools.put(buildFunctionDeclaration(
             name = "scroll",
-            description = "Desplaza la pantalla o un contenedor especifico (lista, carrusel) en una direccion.",
+            description = "Desplaza la pantalla en una direccion.",
             parameters = mapOf(
                 "direction" to mapOf(
                     "type" to "string",
-                    "description" to "Direccion del desplazamiento",
+                    "description" to "Direccion",
                     "enum" to listOf("up", "down", "left", "right")
                 ),
                 "element_id" to mapOf(
                     "type" to "string",
-                    "description" to "ID del contenedor con scroll si se conoce (opcional, ej: n3)"
+                    "description" to "ID del contenedor opcional"
                 )
             ),
             required = listOf("direction")
@@ -148,70 +145,69 @@ class LLMGateway(
 
         tools.put(buildFunctionDeclaration(
             name = "go_back",
-            description = "Navega hacia atras (boton de retroceso del sistema).",
+            description = "Presiona el boton atras del sistema.",
             parameters = emptyMap(),
             required = emptyList()
         ))
 
         tools.put(buildFunctionDeclaration(
             name = "open_notifications",
-            description = "Despliega hacia abajo el panel superior de notificaciones del sistema Android.",
+            description = "Abre el panel de notificaciones.",
             parameters = emptyMap(),
             required = emptyList()
         ))
 
         tools.put(buildFunctionDeclaration(
             name = "open_quick_settings",
-            description = "Despliega el panel superior de ajustes rapidos de Android (wifi, linterna, bluetooth).",
+            description = "Abre los ajustes rapidos.",
             parameters = emptyMap(),
             required = emptyList()
         ))
 
         tools.put(buildFunctionDeclaration(
             name = "go_home",
-            description = "Va a la pantalla principal (Home) del telefono.",
+            description = "Va a la pantalla principal (Home).",
             parameters = emptyMap(),
             required = emptyList()
         ))
 
         tools.put(buildFunctionDeclaration(
             name = "goal_reached",
-            description = "Indica que el objetivo del usuario ya se cumplio en la pantalla actual.",
+            description = "El objetivo del usuario se cumplio.",
             parameters = mapOf(
-                "summary" to mapOf("type" to "string", "description" to "Confirmacion breve en lenguaje simple, ej: 'Encontre las fotos'")
+                "summary" to mapOf("type" to "string", "description" to "Resumen breve para el usuario")
             ),
             required = listOf("summary")
         ))
 
-        // Fast-path actions
         tools.put(buildFunctionDeclaration(
             name = "diagnose_and_launch_app",
-            description = "Verifica si una app esta instalada. Si lo esta, la abre. Si no, abre Google Play en su ficha.",
+            description = "Abre una aplicacion por su nombre.",
             parameters = mapOf(
-                "app_name" to mapOf("type" to "string", "description" to "Nombre de la app a abrir")
+                "app_name" to mapOf("type" to "string", "description" to "Nombre de la app (ej: whatsapp)")
             ),
             required = listOf("app_name")
         ))
 
         tools.put(buildFunctionDeclaration(
             name = "toggle_system_setting",
-            description = "Alterna un ajuste del dispositivo (wifi, bluetooth o linterna).",
+            description = "Enciende o apaga un ajuste del sistema.",
             parameters = mapOf(
                 "setting" to mapOf(
                     "type" to "string",
-                    "description" to "Ajuste a alternar",
+                    "description" to "Ajuste",
                     "enum" to listOf("wifi", "bluetooth", "flashlight")
                 ),
-                "state" to mapOf("type" to "boolean", "description" to "true para encender, false para apagar")
+                "state" to mapOf("type" to "boolean", "description" to "true=encender, false=apagar")
             ),
             required = listOf("setting", "state")
         ))
 
         tools.put(buildFunctionDeclaration(
             name = "request_clarification",
-            description = "Pide mas detalles al usuario cuando la intencion es ambigua o faltan datos.",
+            description = "Pide aclaracion al usuario cuando la instruccion es ambigua.",
             parameters = mapOf(
-                "message" to mapOf("type" to "string", "description" to "Mensaje en lenguaje simple para el usuario")
+                "message" to mapOf("type" to "string", "description" to "Pregunta sencilla al usuario")
             ),
             required = listOf("message")
         ))
@@ -239,11 +235,14 @@ class LLMGateway(
         Timber.d("LLMGateway: sending request — goal='$goal', nodes=${screenState.nodes.size}, steps=${stepHistory.size}")
 
         try {
-            val response = callGroqWithFallback(userMessage)
+            val response = callWithFallback(userMessage)
             val action = parseFunctionCall(response)
 
             Timber.i("LLMGateway: decided → ${action?.let { it::class.simpleName }}")
             action
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            Timber.i("LLMGateway: petición cancelada por el usuario")
+            throw e
         } catch (e: Exception) {
             Timber.e(e, "LLMGateway: error calling LLM API")
             null
@@ -274,6 +273,57 @@ class LLMGateway(
 
     // ── Private helpers ─────────────────────────────────────────────
 
+    private fun detectNavigationContext(goal: String, screenState: ScreenState): String? {
+        val nodes = screenState.nodes
+        if (nodes.isEmpty()) return null
+        val lowerGoal = goal.lowercase()
+
+        // 1. Campo de texto editable activo (buscador o mensaje)
+        val editable = nodes.firstOrNull { it.isEditable }
+        if (editable != null) {
+            val isSearch = lowerGoal.contains(Regex("busca|buscar|encuentra|perfil|video|cancion|app|instala"))
+            return if (isSearch) {
+                "Buscador activo (${editable.nodeId}). Escribe directamente el término con type_text."
+            } else {
+                "Campo de texto activo (${editable.nodeId}). Escribe el mensaje con type_text."
+            }
+        }
+
+        // 2. Chat de mensajería (WhatsApp, Telegram, etc.)
+        val contactNode = nodes.firstOrNull { node ->
+            val id = node.viewIdResourceName?.lowercase() ?: ""
+            id.contains("conversation_contact_name") || id.contains("conversation_title")
+        }
+        if (contactNode != null) {
+            val name = contactNode.text ?: contactNode.contentDescription ?: "Desconocido"
+            return "Estás dentro del chat con '$name'. Si no es el destinatario pedido, sal con go_back."
+        }
+
+        // 3. Pantalla de perfil o app instalada (Meta cumplida)
+        val isProfileOrInstalled = nodes.any { node ->
+            val text = (node.text ?: node.contentDescription ?: "").lowercase()
+            text.contains("seguidores") || text.contains("followers") || text == "abrir" || text == "open"
+        }
+        if (isProfileOrInstalled && (lowerGoal.contains("perfil") || lowerGoal.contains("instala") || lowerGoal.contains("busca"))) {
+            return "El perfil o aplicación ya está visible en pantalla. Si coincide con lo solicitado, llama a goal_reached."
+        }
+
+        // 4. Botón o pestaña de búsqueda disponible en cualquier app (lupa)
+        val wantsSearch = lowerGoal.contains(Regex("busca|buscar|encuentra|perfil|cuenta|canal|video|cancion|instala"))
+        if (wantsSearch) {
+            val searchBtn = nodes.firstOrNull { node ->
+                val id = node.viewIdResourceName?.lowercase() ?: ""
+                val desc = (node.contentDescription ?: node.text ?: "").lowercase()
+                (id.contains("search") || desc.contains("buscar") || desc == "search") && node.isClickable
+            }
+            if (searchBtn != null) {
+                return "Botón/pestaña de búsqueda disponible (lupa: ${searchBtn.nodeId}). Tócalo para buscar sin hacer scroll."
+            }
+        }
+
+        return null
+    }
+
     private fun buildUserMessage(
         goal: String,
         screenState: ScreenState,
@@ -284,6 +334,12 @@ class LLMGateway(
         sb.appendLine("OBJETIVO DEL USUARIO: $goal")
         sb.appendLine()
 
+        val navContext = detectNavigationContext(goal, screenState)
+        if (navContext != null) {
+            sb.appendLine("AVISO DE NAVEGACIÓN: $navContext")
+            sb.appendLine()
+        }
+
         // Screen state (compactado para minimizar consumo de TPM en cuenta gratuita)
         sb.appendLine("PANTALLA ACTUAL (app: ${screenState.activePackage ?: "desconocida"}):")
         if (screenState.nodes.isEmpty()) {
@@ -292,16 +348,17 @@ class LLMGateway(
             for (node in screenState.nodes) {
                 val hasText = !node.text.isNullOrBlank()
                 val hasDesc = !node.contentDescription.isNullOrBlank() && node.contentDescription != node.text
-                if (!hasText && !hasDesc && !node.isClickable && !node.isEditable && !node.isScrollable) {
+                if (!hasText && !hasDesc && !node.isClickable && !node.isEditable) {
                     continue
                 }
 
                 sb.append("  ${node.nodeId}: ")
+                val resId = node.viewIdResourceName?.substringAfter(":id/")
+                if (!resId.isNullOrBlank()) sb.append("view=\"$resId\" ")
                 if (hasText) sb.append("\"${node.text}\" ")
                 if (hasDesc) sb.append("desc=\"${node.contentDescription}\" ")
                 if (node.isClickable) sb.append("[tocable] ")
                 if (node.isEditable) sb.append("[editable] ")
-                if (node.isScrollable) sb.append("[scrollable] ")
                 sb.appendLine()
             }
         }
@@ -321,51 +378,64 @@ class LLMGateway(
         return sb.toString()
     }
 
-    private suspend fun callGroqWithFallback(userMessage: String): JSONObject {
-        val modelsToTry = listOf(
-            "openai/gpt-oss-20b",
-            "openai/gpt-oss-120b",
-            "qwen/qwen3.8-27b"
-        )
-
+    private suspend fun callWithFallback(userMessage: String): JSONObject {
         var lastException: Exception? = null
 
-        // 2 pases: en el pase 1 prueba los modelos rápidamente.
-        // Si todos están temporalmente en 429 (límite de ráfaga TPM en cuenta gratuita),
-        // calcula el tiempo mínimo requerido por Groq (típicamente 1 a 2 segundos) y reintenta.
-        for (pass in 1..2) {
-            var minRetrySeconds = Float.MAX_VALUE
-
-            for (model in modelsToTry) {
+        // 1. Intento primario con Google Gemini (gemini-3.5-flash-lite, gemini-3.1-flash-lite)
+        if (geminiApiKey.isNotBlank()) {
+            for (candidate in primaryGeminiModels) {
                 try {
-                    val result = callGroqForModel(model, userMessage)
-                    Timber.i("LLMGateway: success using model '$model' (pass $pass)")
+                    val result = callModel(candidate, userMessage)
+                    Timber.i("LLMGateway: éxito usando modelo Gemini '${candidate.model}'")
                     return result
                 } catch (e: Exception) {
                     lastException = e
-                    val msg = e.message ?: ""
-                    Timber.w("LLMGateway: model '$model' failed (pass $pass): $msg")
-
-                    val retrySec = extractRetrySeconds(msg)
-                    if (retrySec != null && retrySec < minRetrySeconds) {
-                        minRetrySeconds = retrySec
-                    }
-
-                    if (msg.contains("404") || msg.contains("model_not_found")) {
-                        continue
-                    }
+                    Timber.w("LLMGateway: modelo Gemini '${candidate.model}' falló (${e.message}). Intentando siguiente opción...")
                 }
             }
-
-            if (pass == 1) {
-                val waitSeconds = if (minRetrySeconds < Float.MAX_VALUE) minRetrySeconds else 1.8f
-                val waitMs = (waitSeconds * 1000L).toLong().coerceIn(1200L, 3500L)
-                Timber.w("LLMGateway: modelos temporalmente en rate-limit (429). Esperando ${waitMs}ms para liberar TPM antes de reintentar...")
-                kotlinx.coroutines.delay(waitMs)
-            }
+        } else {
+            Timber.w("LLMGateway: GEMINI_API_KEY no configurada o vacía. Pasando a Groq...")
         }
 
-        throw lastException ?: RuntimeException("All fallback models failed: ${lastException?.message}")
+        // 2. Respaldo secundario con Groq (LPUs ultra-rápidas)
+        if (groqApiKey.isNotBlank()) {
+            Timber.i("LLMGateway: activando respaldo secundario con Groq...")
+            for (pass in 1..2) {
+                var minRetrySeconds = Float.MAX_VALUE
+
+                for (candidate in fallbackGroqModels) {
+                    try {
+                        val result = callModel(candidate, userMessage)
+                        Timber.i("LLMGateway: éxito usando modelo Groq '${candidate.model}' (pase $pass)")
+                        return result
+                    } catch (e: Exception) {
+                        lastException = e
+                        val msg = e.message ?: ""
+                        Timber.w("LLMGateway: modelo Groq '${candidate.model}' falló (pase $pass): $msg")
+
+                        val retrySec = extractRetrySeconds(msg)
+                        if (retrySec != null && retrySec < minRetrySeconds) {
+                            minRetrySeconds = retrySec
+                        }
+
+                        if (msg.contains("404") || msg.contains("model_not_found")) {
+                            continue
+                        }
+                    }
+                }
+
+                if (pass == 1) {
+                    val waitSeconds = if (minRetrySeconds < Float.MAX_VALUE) minRetrySeconds else 1.8f
+                    val waitMs = (waitSeconds * 1000L).toLong().coerceIn(1200L, 3500L)
+                    Timber.w("LLMGateway: modelos Groq en rate-limit (429). Esperando ${waitMs}ms...")
+                    delay(waitMs)
+                }
+            }
+        } else {
+            Timber.e("LLMGateway: GROQ_API_KEY no configurada o vacía.")
+        }
+
+        throw lastException ?: RuntimeException("Todos los proveedores y modelos (Gemini y Groq) fallaron: ${lastException?.message}")
     }
 
     private fun extractRetrySeconds(errorMsg: String): Float? {
@@ -374,9 +444,14 @@ class LLMGateway(
         return match.groupValues[1].toFloatOrNull()
     }
 
-    private fun callGroqForModel(model: String, userMessage: String): JSONObject {
+    private fun callModel(candidate: ModelCandidate, userMessage: String): JSONObject {
+        val (url, authHeader) = when (candidate.provider) {
+            Provider.GEMINI -> Pair(GEMINI_BASE_URL, "Bearer $geminiApiKey")
+            Provider.GROQ -> Pair(GROQ_BASE_URL, "Bearer $groqApiKey")
+        }
+
         val requestBody = JSONObject().apply {
-            put("model", model)
+            put("model", candidate.model)
             put("messages", JSONArray().apply {
                 put(JSONObject().apply {
                     put("role", "system")
@@ -391,15 +466,18 @@ class LLMGateway(
             put("tool_choice", "auto")
             put("temperature", TEMPERATURE)
             put("max_tokens", MAX_OUTPUT_TOKENS)
-            put("max_completion_tokens", MAX_OUTPUT_TOKENS)
-            if (model.startsWith("openai/") || model.startsWith("qwen/")) {
-                put("reasoning_effort", "low")
+
+            if (candidate.provider == Provider.GROQ) {
+                put("max_completion_tokens", MAX_OUTPUT_TOKENS)
+                if (candidate.model.startsWith("openai/") || candidate.model.startsWith("qwen/")) {
+                    put("reasoning_effort", "low")
+                }
             }
         }
 
         val request = Request.Builder()
-            .url(BASE_URL)
-            .header("Authorization", "Bearer $apiKey")
+            .url(url)
+            .header("Authorization", authHeader)
             .post(requestBody.toString().toRequestBody("application/json".toMediaType()))
             .build()
 
@@ -407,8 +485,8 @@ class LLMGateway(
         val body = response.body?.string() ?: throw RuntimeException("Empty response from API")
 
         if (!response.isSuccessful) {
-            Timber.e("LLM API error ${response.code} ($model): $body")
-            throw RuntimeException("LLM API error ${response.code} ($model): $body")
+            Timber.e("LLM API error ${response.code} (${candidate.provider}/${candidate.model}): $body")
+            throw RuntimeException("LLM API error ${response.code} (${candidate.provider}/${candidate.model}): $body")
         }
 
         val jsonResponse = JSONObject(body)
@@ -420,8 +498,8 @@ class LLMGateway(
         val content = message?.optString("content", "")?.trim()
 
         if (finishReason == "length" || (toolCalls == null && content.isNullOrBlank())) {
-            Timber.w("LLMGateway: model '$model' truncated or produced no action (finish_reason=$finishReason)")
-            throw RuntimeException("Model '$model' failed to produce action (finish_reason=$finishReason)")
+            Timber.w("LLMGateway: model '${candidate.model}' truncated or produced no action (finish_reason=$finishReason)")
+            throw RuntimeException("Model '${candidate.model}' failed to produce action (finish_reason=$finishReason)")
         }
 
         return jsonResponse

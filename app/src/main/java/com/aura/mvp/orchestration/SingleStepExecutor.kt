@@ -6,6 +6,9 @@ import com.aura.mvp.orchestration.agent.SystemSetting
 import com.aura.mvp.system.accessibility.AuraAccessibilityService
 import com.aura.mvp.system.accessibility.ScreenState
 import com.aura.mvp.system.accessibility.ScreenTreeSerializer
+import com.aura.mvp.system.accessibility.resolveNode
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import timber.log.Timber
 
 /**
@@ -68,10 +71,13 @@ class SingleStepExecutor(private val llmGateway: LLMGateway) {
 
         // ── Perception-Action Loop (Multi-paso) ─────────────────────────────────
         val stepHistory = mutableListOf<String>()
-        val maxSteps = 8
+        val maxSteps = 12
         var currentStep = 0
         var isTouchLockActive = false
         var lastAction: AgentAction? = null
+        var lastForegroundPackage: String? = null
+        var goBackCount = 0
+        var consecutiveScrollCount = 0
 
         while (currentStep < maxSteps) {
             currentStep++
@@ -79,21 +85,28 @@ class SingleStepExecutor(private val llmGateway: LLMGateway) {
             // 1. Percepción: espera dinámica a que la pantalla esté lista con nodos interactivos
             var screenState: ScreenState? = null
             val isAfterLaunch = lastAction is AgentAction.DiagnoseAndLaunchApp
-            val maxWaitMs = if (isAfterLaunch) 4500L else 1200L
+            val maxWaitMs = if (isAfterLaunch) 5000L else 1200L
             val pollIntervalMs = 250L
             var waitedMs = 0L
 
             while (waitedMs <= maxWaitMs) {
-                val root = service.getScreenRoot()
-                val isLauncher = root?.packageName?.toString()?.contains("launcher") == true
-                val isAura = root?.packageName?.toString() == service.packageName
+                val roots = service.getScreenRoots()
+                val primaryPkg = roots.firstOrNull()?.packageName?.toString()
+                val isLauncher = primaryPkg?.contains("launcher") == true
+                val isAura = primaryPkg == service.packageName
 
-                // Si acabamos de abrir una app, esperamos hasta que la ventana activa no sea el launcher ni Aura
-                if (root != null && !isAura && (!isAfterLaunch || !isLauncher)) {
+                // Si acabamos de abrir una app:
+                // Si todavía estamos en la app anterior (ej: WhatsApp) mientras abre la nueva (ej: Instagram),
+                // seguimos esperando hasta que el paquete cambie o se agote la espera prudencial (2.5s).
+                val isStillOldApp = isAfterLaunch && lastForegroundPackage != null && primaryPkg == lastForegroundPackage
+                val shouldAccept = roots.isNotEmpty() && !isAura && (!isAfterLaunch || !isLauncher) && (!isStillOldApp || waitedMs >= 2500L)
+
+                if (shouldAccept) {
                     val serializer = ScreenTreeSerializer()
-                    val candidate = serializer.serialize(root)
+                    val candidate = serializer.serialize(roots)
                     if (candidate.nodes.isNotEmpty()) {
                         screenState = candidate
+                        lastForegroundPackage = candidate.activePackage
                         Timber.d("SingleStepExecutor: paso $currentStep — árbol capturado en ${waitedMs}ms: ${candidate.nodes.size} nodos, pkg=${candidate.activePackage}")
                         break
                     }
@@ -103,9 +116,9 @@ class SingleStepExecutor(private val llmGateway: LLMGateway) {
             }
 
             if (screenState == null || screenState.nodes.isEmpty()) {
-                val root = service.getScreenRoot()
-                screenState = if (root != null) {
-                    ScreenTreeSerializer().serialize(root)
+                val roots = service.getScreenRoots()
+                screenState = if (roots.isNotEmpty()) {
+                    ScreenTreeSerializer().serialize(roots)
                 } else {
                     ScreenState(fromAccessibilityTree = false)
                 }
@@ -115,9 +128,9 @@ class SingleStepExecutor(private val llmGateway: LLMGateway) {
                 if (screenState.nodes.isEmpty() && isAfterLaunch) {
                     Timber.w("SingleStepExecutor: ventana aún sin nodos tras abrir app, esperando 1.5s extra...")
                     kotlinx.coroutines.delay(1500L)
-                    val retryRoot = service.getScreenRoot()
-                    if (retryRoot != null) {
-                        val candidate = ScreenTreeSerializer().serialize(retryRoot)
+                    val retryRoots = service.getScreenRoots()
+                    if (retryRoots.isNotEmpty()) {
+                        val candidate = ScreenTreeSerializer().serialize(retryRoots)
                         if (candidate.nodes.isNotEmpty()) {
                             screenState = candidate
                             Timber.i("SingleStepExecutor: reintento exitoso: ${screenState.nodes.size} nodos, pkg=${screenState.activePackage}")
@@ -133,11 +146,16 @@ class SingleStepExecutor(private val llmGateway: LLMGateway) {
                     screenState = screenState,
                     stepHistory = stepHistory
                 )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Timber.e(e, "SingleStepExecutor: error consultando el LLM en paso $currentStep")
                 onError("No se pudo contactar al asistente. Verifica tu conexión a internet.")
                 return
             }
+
+            // Si el usuario canceló mientras el LLM pensaba, no ejecutamos nada más
+            currentCoroutineContext().ensureActive()
 
             if (action == null) {
                 Timber.w("SingleStepExecutor: el LLM no devolvió una acción válida en paso $currentStep")
@@ -160,6 +178,28 @@ class SingleStepExecutor(private val llmGateway: LLMGateway) {
                 return
             }
 
+            if (action is AgentAction.GoBack) {
+                goBackCount++
+                if (goBackCount >= 3) {
+                    Timber.w("SingleStepExecutor: bucle de retrocesos detectado ($goBackCount veces). Solicitando aclaración.")
+                    val clarificationMsg = "No encontré ese contacto en tus chats recientes. ¿Me confirmas su nombre completo para buscarlo?"
+                    onClarificationNeeded(clarificationMsg)
+                    return
+                }
+            }
+
+            if (action is AgentAction.Scroll) {
+                consecutiveScrollCount++
+                if (consecutiveScrollCount >= 3) {
+                    Timber.w("SingleStepExecutor: bucle de desplazamientos detectado ($consecutiveScrollCount veces seguidas). Solicitando aclaración.")
+                    val clarificationMsg = "He explorado la pantalla pero no encontré lo que buscas. ¿Quieres que busque con otro nombre o término?"
+                    onClarificationNeeded(clarificationMsg)
+                    return
+                }
+            } else {
+                consecutiveScrollCount = 0
+            }
+
             // 4. Acción física: activar TouchLock si no estaba activo
             if (!isTouchLockActive) {
                 onBeforeActionExecution(action)
@@ -171,7 +211,7 @@ class SingleStepExecutor(private val llmGateway: LLMGateway) {
             val statusMsg = when (action) {
                 is AgentAction.DiagnoseAndLaunchApp -> "Abriendo ${action.appName.replaceFirstChar { it.uppercase() }}..."
                 is AgentAction.TapElement -> {
-                    val label = screenState.nodes.find { it.nodeId == action.elementId }?.let { it.text ?: it.contentDescription }
+                    val label = screenState.resolveNode(action.elementId)?.let { it.text ?: it.contentDescription }
                     if (label != null) "Tocando '$label'..." else "Tocando pantalla..."
                 }
                 is AgentAction.TypeText -> "Escribiendo texto..."
@@ -212,12 +252,18 @@ class SingleStepExecutor(private val llmGateway: LLMGateway) {
             // 6. Registrar en el historial de pasos para el LLM con semántica clara
             val historyEntry = when (action) {
                 is AgentAction.TapElement -> {
-                    val label = screenState.nodes.find { it.nodeId == action.elementId }?.let { it.text ?: it.contentDescription }
+                    val label = screenState.resolveNode(action.elementId)?.let { it.text ?: it.contentDescription }
                     if (label != null) "Toqué '$label' (${action.elementId})" else "Toqué el elemento ${action.elementId ?: "en coordenadas"}"
                 }
                 is AgentAction.TypeText -> "Escribí '${action.text}'"
-                is AgentAction.Scroll -> "Desplacé la pantalla ${action.direction}"
-                is AgentAction.GoBack -> "Retrocedí una pantalla"
+                is AgentAction.Scroll -> {
+                    if (consecutiveScrollCount >= 2) {
+                        "Desplacé la pantalla ${action.direction}. Si buscas a una persona, perfil, app o contenido, utiliza la lupa o botón de búsqueda."
+                    } else {
+                        "Desplacé la pantalla ${action.direction}"
+                    }
+                }
+                is AgentAction.GoBack -> "Retrocedí porque esa pantalla o chat no era el correcto. ¡ESTÁ TERMINANTEMENTE PROHIBIDO volver a abrir lo que acabas de descartar! Toca la lupa de búsqueda para escribir el nombre."
                 is AgentAction.DiagnoseAndLaunchApp -> "Abrí la aplicación ${action.appName}"
                 is AgentAction.ToggleSystemSetting -> "Cambié ajuste ${action.setting}"
                 is AgentAction.OpenNotifications -> "Abrí el panel de notificaciones"
@@ -230,7 +276,8 @@ class SingleStepExecutor(private val llmGateway: LLMGateway) {
 
         // Si se agotó el límite de pasos
         val finalAction = lastAction ?: AgentAction.GoalReached("Tarea completada")
-        onComplete(finalAction, true)
+        val isFinished = finalAction is AgentAction.GoalReached
+        onComplete(finalAction, isFinished)
     }
 
     /**
@@ -290,7 +337,8 @@ class SingleStepExecutor(private val llmGateway: LLMGateway) {
             "whatsapp", "whats", "wasap", "guasap", "facebook", "feis", "face",
             "instagram", "insta", "youtube", "yutu", "yutub", "tiktok", "spotify",
             "netflix", "uber", "didi", "mercado libre", "mercadolibre", "amazon",
-            "gmail", "correo", "maps", "google maps", "fotos", "galeria", "chrome",
+            "gmail", "correo", "maps", "google maps", "google photos", "google fotos",
+            "photos", "fotos", "galeria", "chrome",
             "calculadora", "camara", "ajustes", "configuracion", "telefono", "reloj", "contactos"
         )
         val candidateWithoutArticle = clean
