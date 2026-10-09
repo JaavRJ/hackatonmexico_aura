@@ -75,6 +75,8 @@ class VoiceInputManager(private val context: Context) {
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-MX")
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 3500L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 3500L)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             }
@@ -149,7 +151,11 @@ class VoiceInputManager(private val context: Context) {
                         Timber.w("VoiceInputManager: error $error (${describeError(error)})")
 
                         when (error) {
-                            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> onError(error)
+                            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS,
+                            SpeechRecognizer.ERROR_AUDIO -> {
+                                stopListening()
+                                onError(error)
+                            }
                             // Silencio: reiniciamos con calma para no saturar el servicio de voz
                             SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
                             SpeechRecognizer.ERROR_NO_MATCH -> scheduleRestart(session, 400L, onTextUpdated, onError)
@@ -165,7 +171,8 @@ class VoiceInputManager(private val context: Context) {
             Timber.d("VoiceInputManager: sesión iniciada")
         } catch (e: Exception) {
             Timber.e(e, "VoiceInputManager: error al iniciar SpeechRecognizer")
-            isListening = false
+            stopListening()
+            onError(SpeechRecognizer.ERROR_CLIENT)
         }
     }
 

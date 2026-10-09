@@ -26,6 +26,16 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
+        // Provider/model overrides allow comparing results without editing Kotlin code.
+        mapOf(
+            "LLM_PRIMARY_PROVIDER" to "groq",
+            "GROQ_MODELS" to "openai/gpt-oss-120b,openai/gpt-oss-20b,qwen/qwen3.8-27b",
+            "GEMINI_MODELS" to "gemini-3.5-flash-lite,gemini-3.1-flash-lite"
+        ).forEach { (name, default) ->
+            val value = localProperties.getProperty(name, default).replace("\\", "\\\\").replace("\"", "\\\"")
+            buildConfigField("String", name, "\"$value\"")
+        }
+
         // Expose API key as BuildConfig.GEMINI_API_KEY
         buildConfigField(
             "String",
@@ -66,6 +76,9 @@ android {
             excludes += "/META-INF/DEPENDENCIES"
         }
     }
+    testOptions {
+        unitTests.all { it.useJUnitPlatform() }
+    }
 }
 
 dependencies {
@@ -83,11 +96,13 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
     implementation(libs.timber)
-    implementation(libs.google.genai)
 
     testImplementation(libs.junit5.api)
     testRuntimeOnly(libs.junit5.engine)
     testImplementation(libs.mockk)
+    testImplementation(libs.org.json)
+    testImplementation(libs.okhttp.mockwebserver)
+    testRuntimeOnly(libs.junit.platform.launcher)
 
     debugImplementation(libs.androidx.ui.tooling)
 }

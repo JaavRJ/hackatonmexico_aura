@@ -22,6 +22,8 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.ScrollView
+import kotlinx.coroutines.cancel
 import androidx.core.content.ContextCompat
 import com.aura.mvp.BuildConfig
 import com.aura.mvp.R
@@ -218,11 +220,11 @@ class ConserjeOverlayService(private val context: Context) {
      * Muestra un Snackbar verde en la parte inferior con el mensaje de resultado.
      * Se oculta automáticamente tras [autoDismissMs] milisegundos.
      */
-    fun showResultBanner(text: String, autoDismissMs: Long = 4_000L) {
+    fun showResultBanner(text: String, autoDismissMs: Long = 4_000L, success: Boolean = true) {
         mainHandler.post {
             try {
                 hideResultBannerInternal()
-                val banner = buildResultBannerView(text)
+                val banner = buildResultBannerView(text, success)
                 val params = buildBottomBannerLayoutParams()
                 windowManager.addView(banner, params)
                 resultBannerView = banner
@@ -264,73 +266,88 @@ class ConserjeOverlayService(private val context: Context) {
             hideResultBannerInternal()
             touchLock.unlockTouches()
             executionJob?.cancel()
+            serviceScope.cancel()
         }
     }
 
     // ── Ejecución del Agente (Frame 3 -> 4 -> 5) ───────────────────────────────
 
     private fun startAgentExecution(goal: String) {
-        executionJob?.cancel()
+        val previousJob = executionJob
+        previousJob?.cancel()
 
         executionJob = serviceScope.launch {
-            singleStepExecutor.processGoal(
-                goal = goal,
-                onClarificationNeeded = { question ->
-                    Timber.i("ConserjeOverlayService: aclaración requerida por el agente: '$question'")
-                    touchLock.unlockTouches()
-                    pendingClarificationContext = goal
-                    if (bottomSheetView == null) {
-                        showBottomSheet()
-                    }
-                    showClarificationInSheet(question)
-                },
-                onBeforeActionExecution = { action ->
-                    Timber.i("ConserjeOverlayService: ejecutando acción ${action::class.simpleName}, cerrando BottomSheet y activando TouchLock")
-                    hideBottomSheet(restoreFab = false)
-                    hideFab()
-
-                    // Frame 4: Activa el bloqueo táctil únicamente cuando hay una acción real en pantalla
-                    touchLock.lockTouches(
-                        statusMessage = "Trabajando en eso...",
-                        onCancel = {
-                            Timber.i("ConserjeOverlayService: usuario canceló la ejecución (× Cancelar)")
-                            voiceOutputManager.stop()
-                            executionJob?.cancel()
-                            touchLock.unlockTouches()
-                            showFab()
+            previousJob?.join()
+            try {
+                singleStepExecutor.processGoal(
+                    goal = goal,
+                    onClarificationNeeded = { question ->
+                        Timber.i("ConserjeOverlayService: aclaración requerida por el agente: '$question'")
+                        touchLock.unlockTouches()
+                        pendingClarificationContext = goal
+                        if (bottomSheetView == null) {
                             showBottomSheet()
                         }
-                    )
-                },
-                onStepStatus = { status ->
-                    touchLock.updateStatusText(status)
-                },
-                onComplete = { action, success ->
-                    Timber.i("ConserjeOverlayService: acción finalizada, liberando TouchLock")
-                    touchLock.unlockTouches()
-                    showFab()
+                        showClarificationInSheet(question)
+                    },
+                    onBeforeActionExecution = { action ->
+                        Timber.i("ConserjeOverlayService: ejecutando acción ${action::class.simpleName}, cerrando BottomSheet y activando TouchLock")
+                        hideBottomSheet(restoreFab = false)
+                        hideFab()
 
-                    val resultMsg = when {
-                        action is AgentAction.DiagnoseAndLaunchApp -> {
-                            if (success) "Abriendo la aplicación..." else "No encontré esa aplicación."
-                        }
-                        action is AgentAction.GoalReached -> action.summary
-                        success -> "¡Listo! Tarea completada."
-                        else -> "No pude completar esa acción. Intenta de nuevo."
-                    }
-                    showResultBanner(resultMsg)
-                },
-                onError = { reason ->
-                    Timber.w("ConserjeOverlayService: error de ejecución: $reason")
-                    touchLock.unlockTouches()
-                    if (bottomSheetView != null) {
-                        showClarificationInSheet("No pude entenderte bien: $reason")
-                    } else {
+                        // Frame 4: Activa el bloqueo táctil únicamente cuando hay una acción real en pantalla
+                        touchLock.lockTouches(
+                            statusMessage = "Trabajando en eso...",
+                            onCancel = {
+                                Timber.i("ConserjeOverlayService: usuario canceló la ejecución (× Cancelar)")
+                                voiceOutputManager.stop()
+                                executionJob?.cancel()
+                                touchLock.unlockTouches()
+                                showFab()
+                                showBottomSheet()
+                            }
+                        )
+                    },
+                    onStepStatus = { status ->
+                        touchLock.updateStatusText(status)
+                    },
+                    onComplete = { action, success ->
+                        Timber.i("ConserjeOverlayService: acción finalizada, liberando TouchLock")
+                        touchLock.unlockTouches()
+                        hideBottomSheet(restoreFab = false)
                         showFab()
-                        showResultBanner("Error: $reason")
+
+                        val resultMsg = when {
+                            action is AgentAction.DiagnoseAndLaunchApp -> {
+                                if (success) "Abriendo la aplicación..." else "No encontré esa aplicación."
+                            }
+                            action is AgentAction.GoalReached && success -> action.summary
+                            success -> "¡Listo! Tarea completada."
+                            else -> "No pude completar esa acción. Intenta de nuevo."
+                        }
+                        showResultBanner(resultMsg, success = success)
+                    },
+                    onError = { reason ->
+                        Timber.w("ConserjeOverlayService: error de ejecución: $reason")
+                        touchLock.unlockTouches()
+                        if (bottomSheetView != null) {
+                            showClarificationInSheet("No pude entenderte bien: $reason")
+                        } else {
+                            showFab()
+                            showResultBanner(reason, success = false)
+                        }
                     }
-                }
-            )
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.e(e, "ConserjeOverlayService: fallo inesperado de ejecución")
+                hideBottomSheet(restoreFab = false)
+                showFab()
+                showResultBanner("No pude completar la tarea. Intenta de nuevo.", success = false)
+            } finally {
+                touchLock.unlockTouches()
+            }
         }
     }
 
@@ -356,12 +373,12 @@ class ConserjeOverlayService(private val context: Context) {
             // Muestra la caja de transcripción con la pregunta del asistente
             tBox.visibility = View.VISIBLE
             tText.text = question
-            tText.setTextColor(Color.rgb(21, 101, 192)) // Azul distintivo para la pregunta de AURA
+            tText.setTextColor(Color.rgb(36, 70, 123)) // Azul distintivo para la pregunta de AURA
 
             // Restaura el botón del micrófono a azul y en estado de escucha
             mBtn.background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.rgb(21, 101, 192))
+                setColor(Color.rgb(36, 70, 123))
             }
             (mBtn.getChildAt(0) as? ImageView)?.apply {
                 setImageResource(R.drawable.ic_mic)
@@ -369,7 +386,7 @@ class ConserjeOverlayService(private val context: Context) {
             }
             // Estado inicial: AURA está hablando por altavoz
             mLabel.text = "AURA está hablando..."
-            mLabel.setTextColor(Color.rgb(21, 101, 192))
+            mLabel.setTextColor(Color.rgb(36, 70, 123))
             wLink?.visibility = View.VISIBLE
 
             // Reinicia animación de pulso
@@ -408,7 +425,7 @@ class ConserjeOverlayService(private val context: Context) {
         } else {
             // Si por alguna razón el BottomSheet ya no estaba visible, muestra banner y habla
             showFab()
-            showResultBanner(question)
+            showResultBanner(question, success = false)
         }
     }
 
@@ -417,7 +434,7 @@ class ConserjeOverlayService(private val context: Context) {
     private fun buildBottomSheetOverlayView(): View {
         val root = FrameLayout(context).apply {
             // Fondo semitransparente oscuro
-            setBackgroundColor(Color.argb(130, 0, 0, 0))
+            setBackgroundColor(Color.argb(150, 17, 27, 42))
             isClickable = true
             setOnClickListener {
                 executionJob?.cancel()
@@ -462,13 +479,16 @@ class ConserjeOverlayService(private val context: Context) {
         val titleText = TextView(context).apply {
             text = "¿En qué te ayudo hoy?"
             setTextColor(Color.rgb(26, 26, 26))
-            textSize = 19f
+            textSize = 22f
             paint.isFakeBoldText = true
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         val closeBtn = TextView(context).apply {
+            minHeight = dpToPx(64)
+            gravity = Gravity.CENTER
+            contentDescription = "Cerrar asistente"
             text = "× Cerrar"
-            setTextColor(Color.rgb(136, 136, 136))
+            setTextColor(Color.rgb(57, 76, 100))
             textSize = 15f
             setPadding(dpToPx(8), dpToPx(4), dpToPx(4), dpToPx(4))
             isClickable = true
@@ -485,7 +505,7 @@ class ConserjeOverlayService(private val context: Context) {
         val transcriptionBox = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
-                setColor(Color.rgb(245, 245, 245))
+                setColor(Color.rgb(235, 239, 245))
                 cornerRadius = dpToPx(12).toFloat()
             }
             setPadding(dpToPx(14), dpToPx(12), dpToPx(14), dpToPx(12))
@@ -494,7 +514,7 @@ class ConserjeOverlayService(private val context: Context) {
         val transcriptionText = TextView(context).apply {
             text = "Te estoy escuchando..."
             setTextColor(Color.rgb(100, 100, 100))
-            textSize = 16f
+            textSize = 18f
         }
         transcriptionBox.addView(transcriptionText)
 
@@ -512,7 +532,7 @@ class ConserjeOverlayService(private val context: Context) {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = GradientDrawable().apply {
-                setColor(Color.rgb(46, 125, 50)) // Verde oscuro #2E7D32
+                setColor(Color.rgb(36, 87, 78)) // Verde oscuro #2E7D32
                 cornerRadius = dpToPx(14).toFloat()
             }
             setPadding(dpToPx(16), dpToPx(14), dpToPx(16), dpToPx(14))
@@ -527,7 +547,7 @@ class ConserjeOverlayService(private val context: Context) {
         }
         val confirmationText = TextView(context).apply {
             setTextColor(Color.WHITE)
-            textSize = 16f
+            textSize = 18f
             paint.isFakeBoldText = true
         }
         confirmationCard.addView(checkIcon)
@@ -549,11 +569,12 @@ class ConserjeOverlayService(private val context: Context) {
             visibility = View.VISIBLE
         }
         val micButton = FrameLayout(context).apply {
+            contentDescription = "Enviar lo que dije"
             val size = dpToPx(90)
             layoutParams = LinearLayout.LayoutParams(size, size)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.rgb(21, 101, 192)) // Azul #1565C0
+                setColor(Color.rgb(36, 70, 123)) // Azul #1565C0
             }
             val micIcon = ImageView(context).apply {
                 setImageResource(R.drawable.ic_mic)
@@ -566,7 +587,7 @@ class ConserjeOverlayService(private val context: Context) {
         }
         val micLabel = TextView(context).apply {
             text = "Te estoy escuchando..."
-            setTextColor(Color.rgb(21, 101, 192))
+            setTextColor(Color.rgb(36, 70, 123))
             textSize = 15f
             paint.isFakeBoldText = true
             gravity = Gravity.CENTER
@@ -591,9 +612,10 @@ class ConserjeOverlayService(private val context: Context) {
 
         // 6. Botón de enlace "[ Escribir ]"
         val writeModeLink = TextView(context).apply {
-            text = "[ Escribir ]"
-            setTextColor(Color.rgb(21, 101, 192))
-            textSize = 16f
+            minHeight = dpToPx(64)
+            text = "Prefiero escribir"
+            setTextColor(Color.rgb(36, 70, 123))
+            textSize = 18f
             paint.isFakeBoldText = true
             gravity = Gravity.CENTER
             setPadding(dpToPx(12), dpToPx(16), dpToPx(12), dpToPx(8))
@@ -609,9 +631,9 @@ class ConserjeOverlayService(private val context: Context) {
         }
         val inputEditText = EditText(context).apply {
             hint = "Escribe lo que necesitas aquí..."
-            setHintTextColor(Color.rgb(170, 170, 170))
+            setHintTextColor(Color.rgb(57, 76, 100))
             setTextColor(Color.rgb(26, 26, 26))
-            textSize = 16f
+            textSize = 18f
             minLines = 2
             maxLines = 4
             background = GradientDrawable().apply {
@@ -624,16 +646,17 @@ class ConserjeOverlayService(private val context: Context) {
         val sendButton = Button(context).apply {
             text = "Enviar instrucción"
             setTextColor(Color.WHITE)
-            textSize = 16f
+            textSize = 18f
             paint.isFakeBoldText = true
             background = GradientDrawable().apply {
-                setColor(Color.rgb(21, 101, 192))
+                setColor(Color.rgb(36, 70, 123))
                 cornerRadius = dpToPx(14).toFloat()
             }
         }
         val voiceModeLink = TextView(context).apply {
-            text = "[ Usar micrófono ]"
-            setTextColor(Color.rgb(21, 101, 192))
+            minHeight = dpToPx(64)
+            text = "Usar micrófono"
+            setTextColor(Color.rgb(36, 70, 123))
             textSize = 15f
             paint.isFakeBoldText = true
             gravity = Gravity.CENTER
@@ -642,7 +665,7 @@ class ConserjeOverlayService(private val context: Context) {
         }
 
         typingContainer.addView(inputEditText, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-        val sendParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dpToPx(52)).apply {
+        val sendParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dpToPx(64)).apply {
             topMargin = dpToPx(12)
         }
         typingContainer.addView(sendButton, sendParams)
@@ -652,6 +675,9 @@ class ConserjeOverlayService(private val context: Context) {
         // ── Lógica de interacción y transición entre frames ──────────────────
 
         fun transitionToConfirmation(goalText: String) {
+            if (confirmationCard.visibility == View.VISIBLE || goalText.isBlank()) return
+            silenceAutoSendRunnable?.let { mainHandler.removeCallbacks(it) }
+            silenceAutoSendRunnable = null
             voiceInputManager?.stopListening()
             micPulseAnimator?.cancel()
 
@@ -685,9 +711,13 @@ class ConserjeOverlayService(private val context: Context) {
             pendingClarificationContext = null
 
             // Después de 600ms de mostrar la confirmación, arranca el agente manteniendo el BottomSheet visible
-            mainHandler.postDelayed({
-                startAgentExecution(effectiveGoal)
-            }, 600L)
+            pendingGoalConfirmationRunnable?.let { mainHandler.removeCallbacks(it) }
+            val startTask = Runnable {
+                pendingGoalConfirmationRunnable = null
+                if (bottomSheetView != null) startAgentExecution(effectiveGoal)
+            }
+            pendingGoalConfirmationRunnable = startTask
+            mainHandler.postDelayed(startTask, 600L)
         }
 
         // Tap en el micrófono mientras escucha (enviar de inmediato sin esperar el silencio o interrumpir a AURA)
@@ -762,10 +792,10 @@ class ConserjeOverlayService(private val context: Context) {
             }
             micButton.background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.rgb(21, 101, 192))
+                setColor(Color.rgb(36, 70, 123))
             }
             micLabel.text = "Te estoy escuchando..."
-            micLabel.setTextColor(Color.rgb(21, 101, 192))
+            micLabel.setTextColor(Color.rgb(36, 70, 123))
 
             micPulseAnimator?.start()
 
@@ -790,7 +820,12 @@ class ConserjeOverlayService(private val context: Context) {
         ).apply {
             gravity = Gravity.BOTTOM
         }
-        root.addView(card, cardParams)
+        val scrollContainer = ScrollView(context).apply {
+            isFillViewport = false
+            clipToPadding = false
+            addView(card)
+        }
+        root.addView(scrollContainer, cardParams)
 
         // Las ventanas TYPE_APPLICATION_OVERLAY no se redimensionan con adjustResize:
         // subimos la tarjeta manualmente con el alto del teclado para que el campo no quede tapado.
@@ -840,6 +875,7 @@ class ConserjeOverlayService(private val context: Context) {
 
         if (!voiceManager.isAvailable()) {
             transcriptionText.text = "Micrófono no disponible. Usa [ Escribir ]."
+            sheetWriteModeLink?.performClick()
             return
         }
 
@@ -873,6 +909,7 @@ class ConserjeOverlayService(private val context: Context) {
             },
             onError = { code ->
                 Timber.w("ConserjeOverlayService: error de voz código $code")
+                sheetWriteModeLink?.performClick()
             }
         )
     }
@@ -913,12 +950,17 @@ class ConserjeOverlayService(private val context: Context) {
         val size = dpToPx(80)
         val touchSlop = dpToPx(10)
 
-        val container = FrameLayout(context)
+        val container = object : FrameLayout(context) {
+            override fun performClick(): Boolean = super.performClick()
+        }.apply {
+            contentDescription = "Abrir asistente AURA"
+            setOnClickListener { showBottomSheet() }
+        }
 
         val circle = View(context).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.rgb(21, 101, 192)) // #1565C0
+                setColor(Color.rgb(36, 70, 123)) // #1565C0
                 setStroke(dpToPx(2), Color.argb(80, 255, 255, 255))
             }
         }
@@ -957,7 +999,7 @@ class ConserjeOverlayService(private val context: Context) {
         var initialTouchY = 0f
         var isDragging = false
 
-        container.setOnTouchListener { _, event ->
+        container.setOnTouchListener { view, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     initialX = params.x
@@ -991,8 +1033,12 @@ class ConserjeOverlayService(private val context: Context) {
                 MotionEvent.ACTION_UP -> {
                     if (!isDragging) {
                         // Toque corto: abre el BottomSheet overlay (NUNCA MainActivity)
-                        showBottomSheet()
+                        view.performClick()
                     }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    isDragging = false
                     true
                 }
                 else -> false
@@ -1019,15 +1065,15 @@ class ConserjeOverlayService(private val context: Context) {
 
     // ── Frame 5: Construcción del Snackbar de resultado ───────────────────────
 
-    private fun buildResultBannerView(text: String): View {
+    private fun buildResultBannerView(text: String, success: Boolean): View {
         return TextView(context).apply {
-            this.text = "✓  $text"
+            this.text = if (success) "✓  $text" else text
             setTextColor(Color.WHITE)
-            textSize = 16f
+            textSize = 18f
             paint.isFakeBoldText = true
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
-                setColor(Color.rgb(46, 125, 50)) // #2E7D32 verde
+                setColor(if (success) Color.rgb(36, 87, 78) else Color.rgb(113, 42, 48))
                 cornerRadius = dpToPx(14).toFloat()
             }
             setPadding(dpToPx(20), dpToPx(14), dpToPx(20), dpToPx(14))

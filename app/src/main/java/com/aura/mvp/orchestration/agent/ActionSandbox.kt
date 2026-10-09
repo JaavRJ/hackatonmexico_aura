@@ -79,6 +79,17 @@ class ActionSandbox {
         targetNode: ScreenNode? = null,
         usedVisionFallback: Boolean = false
     ): ValidationResult {
+        if (action is AgentAction.TapElement || action is AgentAction.TypeText) {
+            if (targetNode == null && !usedVisionFallback) {
+                return ValidationResult.Rejected("No se encontró el elemento solicitado")
+            }
+            if (targetNode?.isEnabled == false) {
+                return ValidationResult.Rejected("El control está deshabilitado")
+            }
+            if (action is AgentAction.TypeText && targetNode?.isEditable != true) {
+                return ValidationResult.Rejected("El elemento no admite escritura")
+            }
+        }
         // Rule 1: Only known action types are allowed (enforced by sealed class — always passes)
 
         // Rule 2: Check for sensitive content in the target element

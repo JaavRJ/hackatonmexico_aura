@@ -26,7 +26,7 @@ class ScreenTreeSerializer {
 
     companion object {
         /** Maximum number of nodes to include in a single screen state */
-        private const val MAX_NODES = 55
+        private const val MAX_NODES = 100
 
         /** Minimum number of interactive nodes to consider the tree "usable" */
         const val MIN_INTERACTIVE_THRESHOLD = 3
@@ -116,12 +116,13 @@ class ScreenTreeSerializer {
     private fun traverseAndCollect(
         node: AccessibilityNodeInfo,
         result: MutableList<ScreenNode>,
-        depth: Int = 0
+        depth: Int = 0,
+        treePath: List<Int> = emptyList()
     ): Int {
         var traversedCount = 1
 
         // Don't exceed the cap
-        if (result.size >= MAX_NODES) return traversedCount
+        if (depth > 60 || result.size >= MAX_NODES) return traversedCount
 
         // Check if this node is relevant
         if (isRelevantNode(node)) {
@@ -129,7 +130,7 @@ class ScreenTreeSerializer {
             node.getBoundsInScreen(bounds)
 
             // Resolve text: if interactive node has no direct text, extract from children
-            val resolvedText = node.text?.toString()?.take(200) 
+            val resolvedText = node.text?.toString()?.takeIf { it.isNotBlank() }?.take(200)
                 ?: (if (node.isClickable || node.isEditable) collectTextRecursive(node) else null)
 
             val screenNode = ScreenNode(
@@ -144,7 +145,9 @@ class ScreenTreeSerializer {
                 isChecked = node.isChecked,
                 isEnabled = node.isEnabled,
                 isFocused = node.isFocused,
-                bounds = listOf(bounds.left, bounds.top, bounds.right, bounds.bottom)
+                bounds = listOf(bounds.left, bounds.top, bounds.right, bounds.bottom),
+                windowId = node.windowId,
+                treePath = treePath
             )
             result.add(screenNode)
 
@@ -158,7 +161,7 @@ class ScreenTreeSerializer {
         // Recurse into children
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
-            traversedCount += traverseAndCollect(child, result, depth + 1)
+            traversedCount += traverseAndCollect(child, result, depth + 1, treePath + i)
             child.recycle()
         }
 
@@ -220,7 +223,7 @@ class ScreenTreeSerializer {
         val hasText = !node.text.isNullOrBlank() || !node.contentDescription.isNullOrBlank()
 
         // 1. Direct interactive controls (buttons, tabs, text fields, checkboxes)
-        if (node.isClickable || node.isEditable) return true
+        if (node.isClickable || node.isEditable || node.isScrollable) return true
 
         // 2. Informative elements providing textual context
         if (hasText) return true
@@ -237,7 +240,8 @@ class ScreenTreeSerializer {
     private fun computeStateHash(nodes: List<ScreenNode>): String {
         val content = nodes.joinToString("|") { node ->
             "${node.text ?: ""}:${node.contentDescription ?: ""}:${node.className ?: ""}:" +
-            "${node.isClickable}:${node.bounds.joinToString(",")}"
+            "${node.isClickable}:${node.isEditable}:${node.isEnabled}:${node.isChecked}:" +
+            "${node.windowId}:${node.viewIdResourceName}:${node.bounds.joinToString(",")}"
         }
         val digest = MessageDigest.getInstance("SHA-256")
         return digest.digest(content.toByteArray())

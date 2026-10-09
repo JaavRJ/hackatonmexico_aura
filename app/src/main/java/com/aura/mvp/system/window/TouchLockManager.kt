@@ -107,6 +107,7 @@ class TouchLockManager(private val context: Context) {
         this.currentStatusMessage = statusMessage
         this.onCancelCallback = onCancel
         this.isLockRequested = true
+        activeInstance?.takeIf { it !== this }?.unlockTouches()
         activeInstance = this
 
         runOnMain {
@@ -144,7 +145,7 @@ class TouchLockManager(private val context: Context) {
             } catch (e: Exception) {
                 Timber.e(e, "TouchLockManager: failed to add overlay view")
                 isLocked = false
-                activeInstance = null
+                if (activeInstance === this) activeInstance = null
             }
         }
 
@@ -156,7 +157,7 @@ class TouchLockManager(private val context: Context) {
      */
     fun unlockTouches(): Boolean {
         isLockRequested = false
-        activeInstance = null
+        if (activeInstance === this) activeInstance = null
 
         runOnMain {
             try {

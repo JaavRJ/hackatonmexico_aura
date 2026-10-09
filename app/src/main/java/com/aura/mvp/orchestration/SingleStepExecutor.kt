@@ -3,9 +3,10 @@ package com.aura.mvp.orchestration
 import com.aura.mvp.orchestration.agent.AgentAction
 import com.aura.mvp.orchestration.agent.LLMGateway
 import com.aura.mvp.orchestration.agent.SystemSetting
+import com.aura.mvp.orchestration.agent.ActionSandbox
+import kotlinx.coroutines.withTimeoutOrNull
 import com.aura.mvp.system.accessibility.AuraAccessibilityService
 import com.aura.mvp.system.accessibility.ScreenState
-import com.aura.mvp.system.accessibility.ScreenTreeSerializer
 import com.aura.mvp.system.accessibility.resolveNode
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -40,6 +41,22 @@ class SingleStepExecutor(private val llmGateway: LLMGateway) {
         onComplete: (action: AgentAction, success: Boolean) -> Unit,
         onError: (reason: String) -> Unit
     ) {
+        val finished = withTimeoutOrNull(120_000L) {
+            processGoalWithinDeadline(goal, onClarificationNeeded, onBeforeActionExecution,
+                onStepStatus, onComplete, onError)
+            true
+        }
+        if (finished == null) onError("La tarea está tardando demasiado. Intenta una instrucción más breve.")
+    }
+
+    private suspend fun processGoalWithinDeadline(
+        goal: String,
+        onClarificationNeeded: (String) -> Unit,
+        onBeforeActionExecution: (AgentAction) -> Unit,
+        onStepStatus: ((String) -> Unit)?,
+        onComplete: (AgentAction, Boolean) -> Unit,
+        onError: (String) -> Unit
+    ) {
         val service = AuraAccessibilityService.instance
         if (service == null) {
             Timber.w("SingleStepExecutor: servicio de accesibilidad no disponible")
@@ -54,7 +71,7 @@ class SingleStepExecutor(private val llmGateway: LLMGateway) {
         }
 
         // ── Fast-path local (abrir apps, linterna, inicio, etc. en 0ms sin LLM) ──
-        val fastPathAction = resolveLocalFastPath(goal)
+        val fastPathAction = LocalIntentResolver.resolve(goal)
         if (fastPathAction != null) {
             Timber.i("SingleStepExecutor: fast-path resuelto localmente: ${fastPathAction::class.simpleName}")
             onBeforeActionExecution(fastPathAction)
@@ -76,8 +93,8 @@ class SingleStepExecutor(private val llmGateway: LLMGateway) {
         var isTouchLockActive = false
         var lastAction: AgentAction? = null
         var lastForegroundPackage: String? = null
-        var goBackCount = 0
-        var consecutiveScrollCount = 0
+        val loopGuard = NavigationLoopGuard()
+        var previousActionSucceeded = true
 
         while (currentStep < maxSteps) {
             currentStep++
@@ -90,52 +107,26 @@ class SingleStepExecutor(private val llmGateway: LLMGateway) {
             var waitedMs = 0L
 
             while (waitedMs <= maxWaitMs) {
-                val roots = service.getScreenRoots()
-                val primaryPkg = roots.firstOrNull()?.packageName?.toString()
+                val candidate = service.captureScreenState()
+                val primaryPkg = candidate.activePackage
                 val isLauncher = primaryPkg?.contains("launcher") == true
-                val isAura = primaryPkg == service.packageName
-
-                // Si acabamos de abrir una app:
-                // Si todavía estamos en la app anterior (ej: WhatsApp) mientras abre la nueva (ej: Instagram),
-                // seguimos esperando hasta que el paquete cambie o se agote la espera prudencial (2.5s).
-                val isStillOldApp = isAfterLaunch && lastForegroundPackage != null && primaryPkg == lastForegroundPackage
-                val shouldAccept = roots.isNotEmpty() && !isAura && (!isAfterLaunch || !isLauncher) && (!isStillOldApp || waitedMs >= 2500L)
-
-                if (shouldAccept) {
-                    val serializer = ScreenTreeSerializer()
-                    val candidate = serializer.serialize(roots)
-                    if (candidate.nodes.isNotEmpty()) {
-                        screenState = candidate
-                        lastForegroundPackage = candidate.activePackage
-                        Timber.d("SingleStepExecutor: paso $currentStep — árbol capturado en ${waitedMs}ms: ${candidate.nodes.size} nodos, pkg=${candidate.activePackage}")
-                        break
-                    }
+                val isStillOldApp = isAfterLaunch && primaryPkg == lastForegroundPackage
+                if (candidate.nodes.isNotEmpty() && primaryPkg != service.packageName &&
+                    (!isAfterLaunch || !isLauncher) && (!isStillOldApp || waitedMs >= 2500L)) {
+                    screenState = candidate
+                    lastForegroundPackage = primaryPkg
+                    break
                 }
                 kotlinx.coroutines.delay(pollIntervalMs)
                 waitedMs += pollIntervalMs
             }
 
             if (screenState == null || screenState.nodes.isEmpty()) {
-                val roots = service.getScreenRoots()
-                screenState = if (roots.isNotEmpty()) {
-                    ScreenTreeSerializer().serialize(roots)
+                if (currentStep == 1) {
+                    screenState = ScreenState(activePackage = service.packageName)
                 } else {
-                    ScreenState(fromAccessibilityTree = false)
-                }
-                Timber.w("SingleStepExecutor: paso $currentStep — estado tras espera: ${screenState.nodes.size} nodos, pkg=${screenState.activePackage}")
-
-                // Si la pantalla sigue vacía tras lanzar una app, dar una pequeña prórroga extra por si está terminando de cargar
-                if (screenState.nodes.isEmpty() && isAfterLaunch) {
-                    Timber.w("SingleStepExecutor: ventana aún sin nodos tras abrir app, esperando 1.5s extra...")
-                    kotlinx.coroutines.delay(1500L)
-                    val retryRoots = service.getScreenRoots()
-                    if (retryRoots.isNotEmpty()) {
-                        val candidate = ScreenTreeSerializer().serialize(retryRoots)
-                        if (candidate.nodes.isNotEmpty()) {
-                            screenState = candidate
-                            Timber.i("SingleStepExecutor: reintento exitoso: ${screenState.nodes.size} nodos, pkg=${screenState.activePackage}")
-                        }
-                    }
+                    onError("No pude leer esta pantalla. Abre la aplicación e intenta de nuevo.")
+                    return
                 }
             }
 
@@ -163,7 +154,6 @@ class SingleStepExecutor(private val llmGateway: LLMGateway) {
                 return
             }
 
-            lastAction = action
             Timber.i("SingleStepExecutor: paso $currentStep — acción decidida: ${action::class.simpleName}")
 
             // 3. Casos terminales
@@ -172,32 +162,40 @@ class SingleStepExecutor(private val llmGateway: LLMGateway) {
                 return
             }
 
+            if (action is AgentAction.GoalReached && (!previousActionSucceeded || screenState.nodes.isEmpty() ||
+                    !CompletionEvidence.supportsCompletion(lastAction, screenState))) {
+                stepHistory.add("El resultado aún no está verificado. Revisa la pantalla y continúa sin declarar éxito.")
+                continue
+            }
+
             if (action is AgentAction.GoalReached) {
                 Timber.i("SingleStepExecutor: objetivo alcanzado en paso $currentStep: '${action.summary}'")
                 onComplete(action, true)
                 return
             }
 
-            if (action is AgentAction.GoBack) {
-                goBackCount++
-                if (goBackCount >= 3) {
-                    Timber.w("SingleStepExecutor: bucle de retrocesos detectado ($goBackCount veces). Solicitando aclaración.")
-                    val clarificationMsg = "No encontré ese contacto en tus chats recientes. ¿Me confirmas su nombre completo para buscarlo?"
-                    onClarificationNeeded(clarificationMsg)
-                    return
-                }
+            if (loopGuard.isStuck(screenState, action)) {
+                onClarificationNeeded("La pantalla no está respondiendo como esperaba. ¿Qué necesitas encontrar o hacer?")
+                return
             }
 
-            if (action is AgentAction.Scroll) {
-                consecutiveScrollCount++
-                if (consecutiveScrollCount >= 3) {
-                    Timber.w("SingleStepExecutor: bucle de desplazamientos detectado ($consecutiveScrollCount veces seguidas). Solicitando aclaración.")
-                    val clarificationMsg = "He explorado la pantalla pero no encontré lo que buscas. ¿Quieres que busque con otro nombre o término?"
-                    onClarificationNeeded(clarificationMsg)
+            val target = when (action) {
+                is AgentAction.TapElement -> screenState.resolveNode(action.elementId)
+                is AgentAction.TypeText -> screenState.resolveNode(action.elementId)
+                else -> null
+            }
+            val validation = ActionSandbox().validate(action, target, !screenState.fromAccessibilityTree)
+            when (validation) {
+                is ActionSandbox.ValidationResult.Rejected -> {
+                    previousActionSucceeded = false
+                    stepHistory.add("La acción fue rechazada: ${validation.reason}. Elige un control válido de esta pantalla.")
+                    continue
+                }
+                is ActionSandbox.ValidationResult.RequiresConfirmation -> {
+                    onClarificationNeeded("Esta acción necesita tu revisión. Puedes realizarla directamente en la aplicación y volver a pedirme ayuda.")
                     return
                 }
-            } else {
-                consecutiveScrollCount = 0
+                ActionSandbox.ValidationResult.Approved -> Unit
             }
 
             // 4. Acción física: activar TouchLock si no estaba activo
@@ -227,6 +225,8 @@ class SingleStepExecutor(private val llmGateway: LLMGateway) {
 
             // 5. Ejecución de la acción en pantalla
             val success = service.executeAction(action, screenState)
+            previousActionSucceeded = success
+            lastAction = if (success) action else null
             Timber.i("SingleStepExecutor: paso $currentStep — ejecución ${if (success) "exitosa" else "fallida"}")
 
             if (!success) {
@@ -256,16 +256,11 @@ class SingleStepExecutor(private val llmGateway: LLMGateway) {
                     if (label != null) "Toqué '$label' (${action.elementId})" else "Toqué el elemento ${action.elementId ?: "en coordenadas"}"
                 }
                 is AgentAction.TypeText -> "Escribí '${action.text}'"
-                is AgentAction.Scroll -> {
-                    if (consecutiveScrollCount >= 2) {
-                        "Desplacé la pantalla ${action.direction}. Si buscas a una persona, perfil, app o contenido, utiliza la lupa o botón de búsqueda."
-                    } else {
-                        "Desplacé la pantalla ${action.direction}"
-                    }
-                }
-                is AgentAction.GoBack -> "Retrocedí porque esa pantalla o chat no era el correcto. ¡ESTÁ TERMINANTEMENTE PROHIBIDO volver a abrir lo que acabas de descartar! Toca la lupa de búsqueda para escribir el nombre."
+                is AgentAction.Scroll -> "Desplacé la pantalla ${action.direction}"
+                is AgentAction.GoBack -> "Retrocedí una pantalla"
                 is AgentAction.DiagnoseAndLaunchApp -> "Abrí la aplicación ${action.appName}"
-                is AgentAction.ToggleSystemSetting -> "Cambié ajuste ${action.setting}"
+                is AgentAction.ToggleSystemSetting -> if (action.setting == SystemSetting.FLASHLIGHT)
+                    "Cambié la linterna" else "Abrí los ajustes de ${action.setting}; falta cambiar o verificar el interruptor solicitado"
                 is AgentAction.OpenNotifications -> "Abrí el panel de notificaciones"
                 is AgentAction.OpenQuickSettings -> "Abrí ajustes rápidos"
                 is AgentAction.GoHome -> "Fui al inicio"
@@ -274,10 +269,7 @@ class SingleStepExecutor(private val llmGateway: LLMGateway) {
             stepHistory.add(historyEntry)
         }
 
-        // Si se agotó el límite de pasos
-        val finalAction = lastAction ?: AgentAction.GoalReached("Tarea completada")
-        val isFinished = finalAction is AgentAction.GoalReached
-        onComplete(finalAction, isFinished)
+        onClarificationNeeded("No terminé la tarea en los pasos disponibles. ¿Puedes indicarme un objetivo más concreto?")
     }
 
     /**
@@ -299,69 +291,4 @@ class SingleStepExecutor(private val llmGateway: LLMGateway) {
         )
     }
 
-    /**
-     * Resuelve comandos directos y predecibles (abrir apps, linterna, ir al inicio, etc.)
-     * sin necesidad de consultar al LLM en la nube, garantizando respuesta instantánea (0ms)
-     * e inmunidad a fallos de red.
-     */
-    private fun resolveLocalFastPath(goal: String): AgentAction? {
-        val clean = goal.trim().lowercase()
-            .replace("á", "a").replace("é", "e").replace("í", "i").replace("ó", "o").replace("ú", "u")
-
-        // 1. Pantalla principal / Atrás
-        if (clean in listOf("inicio", "ir al inicio", "ve al inicio", "ir a inicio", "vete al inicio", "pantalla principal", "home", "ir a la pantalla principal", "vete al home")) {
-            return AgentAction.GoHome
-        }
-        if (clean in listOf("atras", "regresar", "volver", "ve atras", "dale atras")) {
-            return AgentAction.GoBack
-        }
-
-        // 2. Notificaciones / Ajustes rápidos
-        if (clean in listOf("notificaciones", "abre notificaciones", "abrir notificaciones", "abre las notificaciones", "baja las notificaciones", "panel de notificaciones")) {
-            return AgentAction.OpenNotifications
-        }
-        if (clean in listOf("ajustes rapidos", "abre ajustes rapidos", "abrir ajustes rapidos", "panel rapido")) {
-            return AgentAction.OpenQuickSettings
-        }
-
-        // 3. Linterna
-        if (clean.contains("linterna") || clean.contains("antorcha") || clean.contains("luz")) {
-            val isOff = clean.contains("apaga") || clean.contains("desactiva") || clean.contains("quitar")
-            val isOn = clean.contains("prende") || clean.contains("enciende") || clean.contains("activa") || clean.contains("pon") || clean.contains("abre")
-            if (isOff) return AgentAction.ToggleSystemSetting(SystemSetting.FLASHLIGHT, false)
-            if (isOn) return AgentAction.ToggleSystemSetting(SystemSetting.FLASHLIGHT, true)
-        }
-
-        // 4. Nombre directo de aplicación (ej: "whatsapp", "youtube", "la camara")
-        val directApps = setOf(
-            "whatsapp", "whats", "wasap", "guasap", "facebook", "feis", "face",
-            "instagram", "insta", "youtube", "yutu", "yutub", "tiktok", "spotify",
-            "netflix", "uber", "didi", "mercado libre", "mercadolibre", "amazon",
-            "gmail", "correo", "maps", "google maps", "google photos", "google fotos",
-            "photos", "fotos", "galeria", "chrome",
-            "calculadora", "camara", "ajustes", "configuracion", "telefono", "reloj", "contactos"
-        )
-        val candidateWithoutArticle = clean
-            .replace(Regex("^(el|la|los|las|un|una|mi)\\s+"), "")
-            .replace(Regex("^(app|aplicacion|programa)\\s+(de\\s+)?"), "")
-            .trim()
-
-        if (candidateWithoutArticle in directApps) {
-            return AgentAction.DiagnoseAndLaunchApp(appName = candidateWithoutArticle)
-        }
-
-        // 5. Apertura directa con verbos ("abre whatsapp", "abrir facebook", "pon youtube", "entra a ajustes", etc.)
-        val openMatch = Regex("^(abre|abrir|pon|poner|inicia|iniciar|lanza|lanzar|entra a|entrar a|open|launch)\\s+(el\\s+|la\\s+|los\\s+|las\\s+|mi\\s+)?(app\\s+de\\s+|aplicacion\\s+de\\s+)?([a-z0-9_\\s]+)$")
-            .find(clean)
-
-        if (openMatch != null) {
-            val rawTarget = openMatch.groupValues[4].trim()
-            // Evitamos falsos positivos para comandos compuestos (ej: "abre whatsapp y escribe hola")
-            if (!rawTarget.contains(" y ") && !rawTarget.contains(" para ") && !rawTarget.contains(" pero ") && rawTarget.split(" ").size <= 3) {
-                return AgentAction.DiagnoseAndLaunchApp(appName = rawTarget)
-            }
-        }
-
-        return null
-    }
 }
