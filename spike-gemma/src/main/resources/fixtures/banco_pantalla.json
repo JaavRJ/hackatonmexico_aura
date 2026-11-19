@@ -1,0 +1,1387 @@
+{
+ "activePackage": "mx.banco.demo",
+ "activeActivity": "mx.banco.demo.HomeActivity",
+ "nodes": [
+  {
+   "nodeId": "n0",
+   "text": null,
+   "contentDescription": "Menú",
+   "className": "ImageButton",
+   "viewIdResourceName": "mx.banco.demo:id/btn_menu",
+   "isClickable": true,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    0,
+    80,
+    500,
+    200
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "nodeId": "n1",
+   "text": "Banco Demo",
+   "contentDescription": null,
+   "className": "TextView",
+   "viewIdResourceName": "mx.banco.demo:id/toolbar_title",
+   "isClickable": false,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    150,
+    80,
+    650,
+    200
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    1,
+    1
+   ]
+  },
+  {
+   "nodeId": "n2",
+   "text": null,
+   "contentDescription": "Notificaciones, 3 nuevas",
+   "className": "ImageButton",
+   "viewIdResourceName": "mx.banco.demo:id/btn_notifications",
+   "isClickable": true,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    800,
+    80,
+    1300,
+    200
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    2,
+    2
+   ]
+  },
+  {
+   "nodeId": "n3",
+   "text": null,
+   "contentDescription": "Cerrar sesión",
+   "className": "ImageButton",
+   "viewIdResourceName": "mx.banco.demo:id/btn_logout",
+   "isClickable": true,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    900,
+    80,
+    1400,
+    200
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    3,
+    3
+   ]
+  },
+  {
+   "nodeId": "n4",
+   "text": "Hola, Roberto",
+   "contentDescription": null,
+   "className": "TextView",
+   "viewIdResourceName": "mx.banco.demo:id/greeting",
+   "isClickable": false,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    0,
+    220,
+    500,
+    340
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    4,
+    4
+   ]
+  },
+  {
+   "nodeId": "n5",
+   "text": "Cuenta de nómina ****4821",
+   "contentDescription": null,
+   "className": "TextView",
+   "viewIdResourceName": "mx.banco.demo:id/account_name",
+   "isClickable": false,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    0,
+    320,
+    500,
+    440
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    5,
+    5
+   ]
+  },
+  {
+   "nodeId": "n6",
+   "text": "Saldo disponible",
+   "contentDescription": null,
+   "className": "TextView",
+   "viewIdResourceName": "mx.banco.demo:id/balance_label",
+   "isClickable": false,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    0,
+    400,
+    500,
+    520
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    6,
+    6
+   ]
+  },
+  {
+   "nodeId": "n7",
+   "text": "$4,820.50",
+   "contentDescription": null,
+   "className": "TextView",
+   "viewIdResourceName": "mx.banco.demo:id/balance_amount",
+   "isClickable": false,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    0,
+    460,
+    500,
+    580
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    0,
+    7
+   ]
+  },
+  {
+   "nodeId": "n8",
+   "text": null,
+   "contentDescription": "Ocultar saldo",
+   "className": "ImageButton",
+   "viewIdResourceName": "mx.banco.demo:id/btn_toggle_balance",
+   "isClickable": true,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    800,
+    460,
+    1300,
+    580
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    1,
+    8
+   ]
+  },
+  {
+   "nodeId": "n9",
+   "text": "Última actualización: hoy 09:41",
+   "contentDescription": null,
+   "className": "TextView",
+   "viewIdResourceName": "mx.banco.demo:id/balance_updated",
+   "isClickable": false,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    0,
+    560,
+    500,
+    680
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    2,
+    9
+   ]
+  },
+  {
+   "nodeId": "n10",
+   "text": "Transferir",
+   "contentDescription": null,
+   "className": "Button",
+   "viewIdResourceName": "mx.banco.demo:id/btn_transfer",
+   "isClickable": true,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    0,
+    700,
+    500,
+    820
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    3,
+    10
+   ]
+  },
+  {
+   "nodeId": "n11",
+   "text": "Pagar servicios",
+   "contentDescription": null,
+   "className": "Button",
+   "viewIdResourceName": "mx.banco.demo:id/btn_pay_services",
+   "isClickable": true,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    300,
+    700,
+    800,
+    820
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    4,
+    11
+   ]
+  },
+  {
+   "nodeId": "n12",
+   "text": "Recargar saldo",
+   "contentDescription": null,
+   "className": "Button",
+   "viewIdResourceName": "mx.banco.demo:id/btn_topup",
+   "isClickable": true,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    600,
+    700,
+    1100,
+    820
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    5,
+    12
+   ]
+  },
+  {
+   "nodeId": "n13",
+   "text": "Retirar sin tarjeta",
+   "contentDescription": null,
+   "className": "Button",
+   "viewIdResourceName": "mx.banco.demo:id/btn_cardless",
+   "isClickable": true,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    0,
+    860,
+    500,
+    980
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    6,
+    13
+   ]
+  },
+  {
+   "nodeId": "n14",
+   "text": "Depositar cheque",
+   "contentDescription": null,
+   "className": "Button",
+   "viewIdResourceName": "mx.banco.demo:id/btn_deposit",
+   "isClickable": true,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    300,
+    860,
+    800,
+    980
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    0,
+    14
+   ]
+  },
+  {
+   "nodeId": "n15",
+   "text": "Mis tarjetas",
+   "contentDescription": null,
+   "className": "Button",
+   "viewIdResourceName": "mx.banco.demo:id/btn_cards",
+   "isClickable": true,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    600,
+    860,
+    1100,
+    980
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    1,
+    15
+   ]
+  },
+  {
+   "nodeId": "n16",
+   "text": "Inversiones",
+   "contentDescription": null,
+   "className": "Button",
+   "viewIdResourceName": "mx.banco.demo:id/btn_invest",
+   "isClickable": true,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    0,
+    1000,
+    500,
+    1120
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    2,
+    16
+   ]
+  },
+  {
+   "nodeId": "n17",
+   "text": "Seguros",
+   "contentDescription": null,
+   "className": "Button",
+   "viewIdResourceName": "mx.banco.demo:id/btn_insurance",
+   "isClickable": true,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    300,
+    1000,
+    800,
+    1120
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    3,
+    17
+   ]
+  },
+  {
+   "nodeId": "n18",
+   "text": "Préstamos",
+   "contentDescription": null,
+   "className": "Button",
+   "viewIdResourceName": "mx.banco.demo:id/btn_loans",
+   "isClickable": true,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    600,
+    1000,
+    1100,
+    1120
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    4,
+    18
+   ]
+  },
+  {
+   "nodeId": "n19",
+   "text": "Ofertas para ti",
+   "contentDescription": null,
+   "className": "TextView",
+   "viewIdResourceName": "mx.banco.demo:id/promo_header",
+   "isClickable": false,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    0,
+    1150,
+    500,
+    1270
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    5,
+    19
+   ]
+  },
+  {
+   "nodeId": "n20",
+   "text": "Crédito personal con tasa preferente del 14.9% anual",
+   "contentDescription": null,
+   "className": "TextView",
+   "viewIdResourceName": "mx.banco.demo:id/promo_text",
+   "isClickable": true,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    0,
+    1210,
+    500,
+    1330
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    6,
+    20
+   ]
+  },
+  {
+   "nodeId": "n21",
+   "text": "Conoce más",
+   "contentDescription": null,
+   "className": "Button",
+   "viewIdResourceName": "mx.banco.demo:id/promo_cta",
+   "isClickable": true,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    0,
+    1300,
+    500,
+    1420
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    0,
+    21
+   ]
+  },
+  {
+   "nodeId": "n22",
+   "text": "Anuncio",
+   "contentDescription": null,
+   "className": "TextView",
+   "viewIdResourceName": "mx.banco.demo:id/promo_tag",
+   "isClickable": false,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    800,
+    1190,
+    1300,
+    1310
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    1,
+    22
+   ]
+  },
+  {
+   "nodeId": "n23",
+   "text": "Últimos movimientos",
+   "contentDescription": null,
+   "className": "TextView",
+   "viewIdResourceName": "mx.banco.demo:id/movements_header",
+   "isClickable": false,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    0,
+    1450,
+    500,
+    1570
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    2,
+    23
+   ]
+  },
+  {
+   "nodeId": "n24",
+   "text": "Ver todos",
+   "contentDescription": null,
+   "className": "Button",
+   "viewIdResourceName": "mx.banco.demo:id/btn_see_all",
+   "isClickable": true,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    750,
+    1450,
+    1250,
+    1570
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    3,
+    24
+   ]
+  },
+  {
+   "nodeId": "n25",
+   "text": "Supermercado La Esquina",
+   "contentDescription": null,
+   "className": "ViewGroup",
+   "viewIdResourceName": "mx.banco.demo:id/mov_title",
+   "isClickable": true,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    0,
+    1560,
+    500,
+    1680
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    4,
+    25
+   ]
+  },
+  {
+   "nodeId": "n26",
+   "text": "-$612.30",
+   "contentDescription": null,
+   "className": "TextView",
+   "viewIdResourceName": "mx.banco.demo:id/mov_amount",
+   "isClickable": false,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    700,
+    1560,
+    1200,
+    1680
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    5,
+    26
+   ]
+  },
+  {
+   "nodeId": "n27",
+   "text": "Hoy",
+   "contentDescription": null,
+   "className": "TextView",
+   "viewIdResourceName": "mx.banco.demo:id/mov_date",
+   "isClickable": false,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    0,
+    1620,
+    500,
+    1740
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    6,
+    27
+   ]
+  },
+  {
+   "nodeId": "n28",
+   "text": "Depósito de nómina",
+   "contentDescription": null,
+   "className": "ViewGroup",
+   "viewIdResourceName": "mx.banco.demo:id/mov_title",
+   "isClickable": true,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    0,
+    1700,
+    500,
+    1820
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    0,
+    28
+   ]
+  },
+  {
+   "nodeId": "n29",
+   "text": "+$8,500.00",
+   "contentDescription": null,
+   "className": "TextView",
+   "viewIdResourceName": "mx.banco.demo:id/mov_amount",
+   "isClickable": false,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    700,
+    1700,
+    1200,
+    1820
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    1,
+    29
+   ]
+  },
+  {
+   "nodeId": "n30",
+   "text": "Ayer",
+   "contentDescription": null,
+   "className": "TextView",
+   "viewIdResourceName": "mx.banco.demo:id/mov_date",
+   "isClickable": false,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    0,
+    1760,
+    500,
+    1880
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    2,
+    30
+   ]
+  },
+  {
+   "nodeId": "n31",
+   "text": "Farmacia del Centro",
+   "contentDescription": null,
+   "className": "ViewGroup",
+   "viewIdResourceName": "mx.banco.demo:id/mov_title",
+   "isClickable": true,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    0,
+    1840,
+    500,
+    1960
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    3,
+    31
+   ]
+  },
+  {
+   "nodeId": "n32",
+   "text": "-$215.00",
+   "contentDescription": null,
+   "className": "TextView",
+   "viewIdResourceName": "mx.banco.demo:id/mov_amount",
+   "isClickable": false,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    700,
+    1840,
+    1200,
+    1960
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    4,
+    32
+   ]
+  },
+  {
+   "nodeId": "n33",
+   "text": "Ayer",
+   "contentDescription": null,
+   "className": "TextView",
+   "viewIdResourceName": "mx.banco.demo:id/mov_date",
+   "isClickable": false,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    0,
+    1900,
+    500,
+    2020
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    5,
+    33
+   ]
+  },
+  {
+   "nodeId": "n34",
+   "text": "CFE recibo de luz",
+   "contentDescription": null,
+   "className": "ViewGroup",
+   "viewIdResourceName": "mx.banco.demo:id/mov_title",
+   "isClickable": true,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    0,
+    1980,
+    500,
+    2100
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    6,
+    34
+   ]
+  },
+  {
+   "nodeId": "n35",
+   "text": "-$438.75",
+   "contentDescription": null,
+   "className": "TextView",
+   "viewIdResourceName": "mx.banco.demo:id/mov_amount",
+   "isClickable": false,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    700,
+    1980,
+    1200,
+    2100
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    0,
+    35
+   ]
+  },
+  {
+   "nodeId": "n36",
+   "text": "15 nov",
+   "contentDescription": null,
+   "className": "TextView",
+   "viewIdResourceName": "mx.banco.demo:id/mov_date",
+   "isClickable": false,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    0,
+    2040,
+    500,
+    2160
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    1,
+    36
+   ]
+  },
+  {
+   "nodeId": "n37",
+   "text": "Transferencia a Laura",
+   "contentDescription": null,
+   "className": "ViewGroup",
+   "viewIdResourceName": "mx.banco.demo:id/mov_title",
+   "isClickable": true,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    0,
+    2120,
+    500,
+    2240
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    2,
+    37
+   ]
+  },
+  {
+   "nodeId": "n38",
+   "text": "-$1,000.00",
+   "contentDescription": null,
+   "className": "TextView",
+   "viewIdResourceName": "mx.banco.demo:id/mov_amount",
+   "isClickable": false,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    700,
+    2120,
+    1200,
+    2240
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    3,
+    38
+   ]
+  },
+  {
+   "nodeId": "n39",
+   "text": "14 nov",
+   "contentDescription": null,
+   "className": "TextView",
+   "viewIdResourceName": "mx.banco.demo:id/mov_date",
+   "isClickable": false,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    0,
+    2180,
+    500,
+    2300
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    4,
+    39
+   ]
+  },
+  {
+   "nodeId": "n40",
+   "text": "Netflix",
+   "contentDescription": null,
+   "className": "ViewGroup",
+   "viewIdResourceName": "mx.banco.demo:id/mov_title",
+   "isClickable": true,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    0,
+    2260,
+    500,
+    2380
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    5,
+    40
+   ]
+  },
+  {
+   "nodeId": "n41",
+   "text": "-$219.00",
+   "contentDescription": null,
+   "className": "TextView",
+   "viewIdResourceName": "mx.banco.demo:id/mov_amount",
+   "isClickable": false,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    700,
+    2260,
+    1200,
+    2380
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    6,
+    41
+   ]
+  },
+  {
+   "nodeId": "n42",
+   "text": "12 nov",
+   "contentDescription": null,
+   "className": "TextView",
+   "viewIdResourceName": "mx.banco.demo:id/mov_date",
+   "isClickable": false,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    0,
+    2320,
+    500,
+    2440
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    0,
+    42
+   ]
+  },
+  {
+   "nodeId": "n43",
+   "text": null,
+   "contentDescription": "Inicio",
+   "className": "TabView",
+   "viewIdResourceName": "mx.banco.demo:id/tab_home",
+   "isClickable": true,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    0,
+    2300,
+    500,
+    2420
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    1,
+    43
+   ]
+  },
+  {
+   "nodeId": "n44",
+   "text": "Inicio",
+   "contentDescription": null,
+   "className": "TextView",
+   "viewIdResourceName": "mx.banco.demo:id/tab_home_label",
+   "isClickable": false,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    0,
+    2340,
+    500,
+    2460
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    2,
+    44
+   ]
+  },
+  {
+   "nodeId": "n45",
+   "text": null,
+   "contentDescription": "Pagos",
+   "className": "TabView",
+   "viewIdResourceName": "mx.banco.demo:id/tab_payments",
+   "isClickable": true,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    250,
+    2300,
+    750,
+    2420
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    3,
+    45
+   ]
+  },
+  {
+   "nodeId": "n46",
+   "text": "Pagos",
+   "contentDescription": null,
+   "className": "TextView",
+   "viewIdResourceName": "mx.banco.demo:id/tab_payments_label",
+   "isClickable": false,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    250,
+    2340,
+    750,
+    2460
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    4,
+    46
+   ]
+  },
+  {
+   "nodeId": "n47",
+   "text": null,
+   "contentDescription": "Chat con el banco",
+   "className": "TabView",
+   "viewIdResourceName": "mx.banco.demo:id/tab_support",
+   "isClickable": true,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    500,
+    2300,
+    1000,
+    2420
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    5,
+    47
+   ]
+  },
+  {
+   "nodeId": "n48",
+   "text": "Soporte",
+   "contentDescription": null,
+   "className": "TextView",
+   "viewIdResourceName": "mx.banco.demo:id/tab_support_label",
+   "isClickable": false,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    500,
+    2340,
+    1000,
+    2460
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    6,
+    48
+   ]
+  },
+  {
+   "nodeId": "n49",
+   "text": null,
+   "contentDescription": "Cajeros y sucursales",
+   "className": "TabView",
+   "viewIdResourceName": "mx.banco.demo:id/tab_branches",
+   "isClickable": true,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    750,
+    2300,
+    1250,
+    2420
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    0,
+    49
+   ]
+  },
+  {
+   "nodeId": "n50",
+   "text": "Sucursales",
+   "contentDescription": null,
+   "className": "TextView",
+   "viewIdResourceName": "mx.banco.demo:id/tab_branches_label",
+   "isClickable": false,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    750,
+    2340,
+    1250,
+    2460
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    1,
+    50
+   ]
+  },
+  {
+   "nodeId": "n51",
+   "text": "Términos y condiciones · Aviso de privacidad",
+   "contentDescription": null,
+   "className": "TextView",
+   "viewIdResourceName": "mx.banco.demo:id/footer_legal",
+   "isClickable": true,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    0,
+    2200,
+    500,
+    2320
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    2,
+    51
+   ]
+  },
+  {
+   "nodeId": "n52",
+   "text": null,
+   "contentDescription": null,
+   "className": "ScrollView",
+   "viewIdResourceName": "mx.banco.demo:id/main_scroll",
+   "isClickable": false,
+   "isEditable": false,
+   "isScrollable": true,
+   "isChecked": false,
+   "isEnabled": true,
+   "isFocused": false,
+   "bounds": [
+    0,
+    200,
+    500,
+    320
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    3,
+    52
+   ]
+  }
+ ],
+ "filteredCount": 37,
+ "fromAccessibilityTree": true,
+ "stateHash": "fixture-banco-demo"
+}
