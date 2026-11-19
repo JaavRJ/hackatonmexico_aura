@@ -104,7 +104,7 @@ Contratos (en `spike-gemma/.../core/Contratos.kt`, con pruebas JUnit):
 
 | Teléfono (modelo, RAM, Android) | Variante | Backend | Carga (ms) | PSS máx (MB) | intención p50/p90 (ms) | intención válidos | respuestas p50/p90 (ms) | respuestas válidos | pantalla p50/p90 (ms) | pantalla válidos | 1er token p50 (ms) | tok/s est. | Notas |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-|  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| POCO X5 Pro 5G (8 GB, Android 14, Snapdragon 778G) | E2B (archivo de AI Edge Gallery) | GPU | 14 116 | 1 746 | 4 028 / 5 851 | 15/15 JSON; intención correcta 10/15 (falla «mándale a Laura…») | 6 063 / 7 824 | 5/5 | 39 534 / 44 792 | 0/5 (opción con `nodo` no clicable n23) | 1 023 (cortas) · 6 897 (pantalla) | 7–10 | 18 nov 2026; CPU no corrido; emisiones del Flow son deltas (confirmado en logcat). CSV: `resultados_gemma.csv` |
 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
 

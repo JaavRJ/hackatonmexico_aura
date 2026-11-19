@@ -100,7 +100,7 @@ Ninguno de estos valores está medido todavía; los definitivos salen de la tabl
 
 | Teléfono / Android | Persona (lentes, luz) | FPS | Latencia media / p95 (ms) | Aciertos izq. | der. | tercero | Falsos positivos en 5 min | Temp. y batería tras 30 min | Notas |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-|  |  |  |  | /10 | /10 | /10 |  |  |  |
+| POCO X5 Pro 5G / Android 14 | Usuario del equipo, interior | ~16.5 (11–20) | ~45 / ~70 (picos de 200–600 ms) | 2 (sin conteo /10) | 1 (sin conteo /10) | 2 boca (sin conteo /10) | 1 en 1 min 46 s (prueba corta; en los primeros 20 s, con rostro detectado 79 %) | no medido | 18 nov 2026. Calibración: derecha 0.47, boca 0.17; izquierda y cejas quedaron en el valor por defecto; sin inversión de lados. Pausa funcionó. CSV: `resultados_gestos.csv` |
 |  |  |  |  | /10 | /10 | /10 |  |  |  |
 
 Criterio de la fase 6 (plan sección 9): falsos positivos < 1 por 5 min en reposo.
