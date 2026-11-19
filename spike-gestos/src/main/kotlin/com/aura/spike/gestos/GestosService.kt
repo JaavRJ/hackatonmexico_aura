@@ -46,12 +46,14 @@ class GestosService : LifecycleService() {
     private lateinit var csv: CsvResultados
 
     private val metricas = MetricasVentana(2_000)
-    private val eventos = AtomicInteger(0)
+    private val eventos = AtomicInteger(0) // solo gestos; la PAUSA va aparte
+    private val pausas = AtomicInteger(0)
+    private val cuadrosTotal = java.util.concurrent.atomic.AtomicLong(0)
+    private val cuadrosConRostro = java.util.concurrent.atomic.AtomicLong(0)
     private var inicioMs = 0L
     private var modoReposo = false
     private var ultimoGesto = "-"
     private var ultimoGestoAt = 0L
-    @Volatile private var ultimoTsClasif = 0L
     private var detenido = false
 
     private val tickMuestra = object : Runnable {
@@ -63,6 +65,7 @@ class GestosService : LifecycleService() {
             csv.fila(
                 "muestra", modoTexto(), fps = fps, latMediaMs = metricas.latenciaMedia(),
                 latP95Ms = metricas.latenciaP95(), eventos = eventos.get(), duracionS = dur,
+                pctConRostro = pctRostro(), descartados = descartados(), pausas = pausas.get(),
             )
             actualizarOverlay()
             main.postDelayed(this, 5_000)
@@ -114,6 +117,14 @@ class GestosService : LifecycleService() {
         if (modoReposo) main.postDelayed(finReposo, DURACION_REPOSO_MS)
         return START_NOT_STICKY
     }
+
+    private fun pctRostro(): Float {
+        val t = cuadrosTotal.get()
+        return if (t == 0L) 0f else cuadrosConRostro.get() * 100f / t
+    }
+
+    /** Cuadros enviados a MediaPipe que no devolvieron resultado (descartados por estar ocupado). */
+    private fun descartados(): Long = ((detector?.cuadrosEnviados?.get() ?: 0L) - cuadrosTotal.get()).coerceAtLeast(0)
 
     private fun modoTexto() = if (modoReposo) "reposo" else "normal"
 
@@ -168,8 +179,20 @@ class GestosService : LifecycleService() {
         val ahora = SystemClock.uptimeMillis()
         metricas.registrarCuadro(ahora)
         metricas.registrarLatencia(ahora, r.latenciaMs)
-        ultimoTsClasif = r.tsMs
+        cuadrosTotal.incrementAndGet()
+        if (!r.blend.isNullOrEmpty()) cuadrosConRostro.incrementAndGet()
         val ev = clasificador.procesar(r.blend, r.tsMs) ?: return
+        if (ev == EventoGesto.PAUSA) {
+            // La pausa no es un falso positivo en reposo: se cuenta aparte.
+            val np = pausas.incrementAndGet()
+            csv.fila("pausa", modoTexto(), gesto = ev.name, duracionS = (ahora - inicioMs) / 1000f, pausas = np)
+            main.post {
+                ultimoGesto = simbolo(ev)
+                ultimoGestoAt = SystemClock.uptimeMillis()
+                actualizarOverlay()
+            }
+            return
+        }
         val n = eventos.incrementAndGet()
         val dur = (ahora - inicioMs) / 1000f
         Log.i(TAG, "EVENTO $ev (total=$n, ${"%.1f".format(dur)} s)")
@@ -177,6 +200,7 @@ class GestosService : LifecycleService() {
             "evento", modoTexto(), gesto = ev.name, fps = metricas.fps(ahora),
             latMediaMs = metricas.latenciaMedia(), latP95Ms = metricas.latenciaP95(),
             eventos = n, eventosPorMin = if (dur > 0) n * 60f / dur else 0f, duracionS = dur,
+            pctConRostro = pctRostro(), descartados = descartados(), pausas = pausas.get(),
         )
         main.post {
             ultimoGesto = simbolo(ev)
@@ -252,7 +276,8 @@ class GestosService : LifecycleService() {
             csv.fila(
                 "resumen", modoTexto(), fps = metricas.fps(ahora), latMediaMs = metricas.latenciaMedia(),
                 latP95Ms = metricas.latenciaP95(), eventos = n, eventosPorMin = if (dur > 0) n * 60f / dur else 0f,
-                duracionS = dur, falsosPositivos = if (modoReposo) n else -1, notas = motivo,
+                duracionS = dur, falsosPositivos = if (modoReposo) n else -1,
+                pctConRostro = pctRostro(), descartados = descartados(), pausas = pausas.get(), notas = motivo,
             )
         }
         quitarOverlay()

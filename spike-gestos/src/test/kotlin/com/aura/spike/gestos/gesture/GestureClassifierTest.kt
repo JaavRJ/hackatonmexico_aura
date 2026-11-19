@@ -143,7 +143,8 @@ class GestureClassifierTest {
         val ev = mutableListOf<EventoGesto>()
         var t = 0L
         while (t < 400) { c.procesar(miraIzq, t)?.let { ev += it }; t += paso }
-        c.procesar(null, t); t += paso
+        val finHueco = t + 300 // 300 ms sin rostro: mayor que la tolerancia a huecos
+        while (t < finHueco) { c.procesar(null, t); t += paso }
         val fin = t + 400
         while (t < fin) { c.procesar(miraIzq, t)?.let { ev += it }; t += paso }
         assertTrue(ev.isEmpty())
@@ -168,5 +169,39 @@ class GestureClassifierTest {
             t += paso; i++
         }
         assertEquals(listOf(EventoGesto.IZQUIERDA), ev)
+    }
+
+    @Test
+    fun `histeresis impide repetir cuando el puntaje oscila cerca del umbral`() {
+        // Umbral 0.45: 0.50 / 0.44 / 0.50. El 0.44 no baja de 0.8 * umbral, asi que no rearma.
+        val c = GestureClassifier(ConfigGestos(sostenMs = 300, refractarioMs = 100))
+        val alto = reposo + mapOf("eyeLookOutLeft" to 0.5f, "eyeLookInRight" to 0.5f)
+        val casi = reposo + mapOf("eyeLookOutLeft" to 0.44f, "eyeLookInRight" to 0.44f)
+        val ev = mutableListOf<EventoGesto>()
+        var t = 0L
+        var i = 0
+        while (t < 4_000) {
+            val cuadro = if ((i / 3) % 2 == 0) alto else casi
+            c.procesar(cuadro, t)?.let { ev += it }
+            t += paso; i++
+        }
+        assertEquals(1, ev.size)
+    }
+
+    @Test
+    fun `soltar por debajo de la histeresis rearma`() {
+        val c = GestureClassifier(ConfigGestos(sostenMs = 300, refractarioMs = 100))
+        val primero = alimentar(c, miraIzq, 0, 600)
+        alimentar(c, reposo, 600, 300)
+        val segundo = alimentar(c, miraIzq, 900, 600)
+        assertEquals(1, primero.size)
+        assertEquals(1, segundo.size)
+    }
+
+    @Test
+    fun `un cuadro sobre el umbral y el siguiente 700 ms despues no disparan`() {
+        val c = GestureClassifier()
+        assertEquals(null, c.procesar(miraIzq, 0))
+        assertEquals(null, c.procesar(miraIzq, 700))
     }
 }

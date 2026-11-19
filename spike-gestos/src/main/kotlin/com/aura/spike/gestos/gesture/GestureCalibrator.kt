@@ -51,30 +51,38 @@ class GestureCalibrator(
     private val umbralMaximo: Float = 0.95f,
     /** Percentil de los cuadros de cada repeticion que se toma como valor del gesto (ignora el arranque). */
     private val percentilRepeticion: Float = 75f,
+    /** Cuadros con los ojos cerrados (puntaje >= este valor) se descartan: la mirada no es fiable. */
+    private val umbralOjosCerrados: Float = ConfigGestos().umbralOjosCerrados,
 ) {
     fun calibrar(
         reposo: List<Map<String, Float>>,
-        repeticiones: Map<Rasgo, List<List<Map<String, Float>>>>,
+        repeticionesCrudas: Map<Rasgo, List<List<Map<String, Float>>>>,
     ): ResultadoCalibracion {
+        val abiertos = { f: Map<String, Float> -> Puntajes.ojosCerrados(f) < umbralOjosCerrados }
+        val reposoLimpio = reposo.filter(abiertos)
+        val repeticiones = repeticionesCrudas.mapValues { (_, reps) -> reps.map { it.filter(abiertos) } }
+        // La inversion se decide primero para que los puntajes de mirada usen el lado correcto.
+        val invertir = sugerirInversion(repeticiones)
         val resultados = mutableMapOf<Rasgo, ResultadoRasgo>()
         for (rasgo in Rasgo.values()) {
             val reps = repeticiones[rasgo].orEmpty().filter { it.isNotEmpty() }
-            resultados[rasgo] = calibrarRasgo(rasgo, reposo, reps)
+            resultados[rasgo] = calibrarRasgo(rasgo, reposoLimpio, reps, invertir)
         }
-        return ResultadoCalibracion(resultados, sugerirInversion(repeticiones))
+        return ResultadoCalibracion(resultados, invertir)
     }
 
     private fun calibrarRasgo(
         rasgo: Rasgo,
         reposo: List<Map<String, Float>>,
         reps: List<List<Map<String, Float>>>,
+        invertir: Boolean,
     ): ResultadoRasgo {
         if (reposo.isEmpty() || reps.isEmpty()) {
             return ResultadoRasgo(rasgo, 0f, 0f, 0f, false, "Faltan muestras")
         }
-        val p95 = Estadistica.percentil(reposo.map { Puntajes.deRasgo(rasgo, it) }, 95f)
+        val p95 = Estadistica.percentil(reposo.map { Puntajes.deRasgo(rasgo, it, invertir) }, 95f)
         val picos = reps.map { rep ->
-            Estadistica.percentil(rep.map { Puntajes.deRasgo(rasgo, it) }, percentilRepeticion)
+            Estadistica.percentil(rep.map { Puntajes.deRasgo(rasgo, it, invertir) }, percentilRepeticion)
         }
         val mediana = Estadistica.mediana(picos)
         val umbral = (p95 + mediana) / 2f

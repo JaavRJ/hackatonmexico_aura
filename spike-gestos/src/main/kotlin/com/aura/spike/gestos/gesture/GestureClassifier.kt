@@ -31,7 +31,8 @@ class GestureClassifier(var config: ConfigGestos = ConfigGestos()) {
     /** Procesa un cuadro. [blend] nulo o vacio significa sin rostro. Devuelve el evento o null. */
     fun procesar(blend: Map<String, Float>?, tsMs: Long): EventoGesto? {
         if (blend.isNullOrEmpty()) {
-            candidato = null
+            // Sin rostro: se tolera un hueco corto; uno largo lo detecta la regla de continuidad abajo.
+            if (candidato != null && tsMs - ultimoVistoCandidato > config.toleranciaHuecoMs) candidato = null
             inicioCierre = null
             pausaYaEmitida = false
             return null
@@ -63,11 +64,11 @@ class GestureClassifier(var config: ConfigGestos = ConfigGestos()) {
         // --- Gestos: el de mayor puntaje relativo a su umbral ---
         val activo = elegirActivo(blend, cfg)
         if (activo == null) {
-            armado = true
+            if (maxRelativo(blend, cfg) < cfg.histeresisRearme) armado = true
             if (candidato != null && tsMs - ultimoVistoCandidato > cfg.toleranciaHuecoMs) candidato = null
             return null
         }
-        if (activo != candidato) {
+        if (activo != candidato || tsMs - ultimoVistoCandidato > cfg.toleranciaHuecoMs) {
             candidato = activo
             inicioCandidato = tsMs
         }
@@ -81,6 +82,13 @@ class GestureClassifier(var config: ConfigGestos = ConfigGestos()) {
         }
         return null
     }
+
+    /** Mayor puntaje relativo (puntaje / umbral) entre los tres gestos. */
+    private fun maxRelativo(blend: Map<String, Float>, cfg: ConfigGestos): Float = maxOf(
+        Puntajes.miradaIzquierda(blend, cfg.invertirLados) / cfg.umbralIzquierda,
+        Puntajes.miradaDerecha(blend, cfg.invertirLados) / cfg.umbralDerecha,
+        Puntajes.deRasgo(cfg.terceroEs, blend) / cfg.umbralDe(cfg.terceroEs),
+    )
 
     private fun elegirActivo(blend: Map<String, Float>, cfg: ConfigGestos): EventoGesto? {
         var mejor: EventoGesto? = null

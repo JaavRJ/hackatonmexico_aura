@@ -47,6 +47,13 @@ class DetectorCara(
     @Volatile
     private var ultimoTs = -1L
 
+    /** Se activa en detener(); evita crear el landmarker si el listener de CameraX llega tarde. */
+    @Volatile
+    private var cerrado = false
+
+    /** Cuadros enviados a MediaPipe (para estimar los descartados por estar ocupado). */
+    val cuadrosEnviados = java.util.concurrent.atomic.AtomicLong(0)
+
     private fun crearLandmarker(): FaceLandmarker {
         val base = BaseOptions.builder().setModelAssetPath("face_landmarker.task").build()
         val opciones = FaceLandmarker.FaceLandmarkerOptions.builder()
@@ -73,6 +80,7 @@ class DetectorCara(
     fun iniciar(owner: LifecycleOwner, alListo: (Throwable?) -> Unit = {}) {
         val futuro = ProcessCameraProvider.getInstance(appContext)
         futuro.addListener({
+            if (cerrado) return@addListener
             try {
                 if (landmarker == null) landmarker = crearLandmarker()
                 val p = futuro.get()
@@ -114,6 +122,7 @@ class DetectorCara(
             if (ts <= ultimoTs) ts = ultimoTs + 1
             ultimoTs = ts
             lm.detectAsync(BitmapImageBuilder(rotado).build(), ts)
+            cuadrosEnviados.incrementAndGet()
         } catch (t: Throwable) {
             Log.e(TAG, "Fallo al analizar cuadro", t)
         } finally {
@@ -123,6 +132,7 @@ class DetectorCara(
 
     /** Libera camara y modelo. */
     fun detener() {
+        cerrado = true
         try {
             analisis?.clearAnalyzer()
             provider?.unbindAll()

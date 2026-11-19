@@ -61,21 +61,32 @@ class CsvResultados(ctx: Context) {
         eventosPorMin: Float = 0f,
         duracionS: Float = 0f,
         falsosPositivos: Int = -1,
+        pctConRostro: Float = -1f,
+        descartados: Long = -1,
+        pausas: Int = 0,
         notas: String = "",
     ) {
         try {
             if (!archivo.exists() || archivo.length() == 0L) {
                 archivo.writeText(
-                    "fecha,tipo,modo,gesto,fps,lat_media_ms,lat_p95_ms,eventos,eventos_por_min,duracion_s,falsos_positivos,notas\n",
+                    "fecha,tipo,modo,gesto,fps,lat_media_ms,lat_p95_ms,eventos,eventos_por_min,duracion_s," +
+                        "falsos_positivos,pct_cuadros_con_rostro,cuadros_descartados,pausas,notas\n",
                 )
             }
-            val linea = "${fecha.format(Date())},$tipo,$modo,$gesto,%.1f,%.1f,%.1f,$eventos,%.2f,%.1f,$falsosPositivos,${notas.replace(',', ';').replace("%", "%%")}\n"
-                .format(Locale.US, fps, latMediaMs, latP95Ms, eventosPorMin, duracionS)
+            val num = String.format(
+                Locale.US, "%.1f,%.1f,%.1f,%d,%.2f,%.1f,%d,%.1f,%d,%d",
+                fps, latMediaMs, latP95Ms, eventos, eventosPorMin, duracionS, falsosPositivos, pctConRostro, descartados, pausas,
+            )
+            val linea = listOf(csv(fecha.format(Date())), csv(tipo), csv(modo), csv(gesto)).joinToString(",") +
+                ",$num,${csv(notas)}\n"
             archivo.appendText(linea)
         } catch (t: Throwable) {
             android.util.Log.e(TAG, "No se pudo escribir el CSV", t)
         }
     }
+
+    /** Entrecomillado RFC 4180: comillas dobles, y las comillas internas se duplican. */
+    private fun csv(t: String) = "\"" + t.replace("\"", "\"\"") + "\""
 
     val ruta: String get() = archivo.absolutePath
 }

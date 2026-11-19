@@ -11,7 +11,7 @@ Estado: **código compilado y probado con pruebas unitarias; NO medido en teléf
 | --- | --- | --- |
 | Dependencia MediaPipe | `com.google.mediapipe:tasks-vision`. La guía oficial usa `latest.release`. El metadato del repositorio Maven de Google lista `1.2.3` como última (nov 2026). **El spike fija `0.10.26.1`** (línea 0.10.x estable, probada con AGP 8.2.2) y no la 1.x, que no se probó. | [Guía Android](https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker/android); metadatos: `dl.google.com/dl/android/maven2/com/google/mediapipe/tasks-vision/maven-metadata.xml` |
 | Modelo | `https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task` (3,76 MB; es un zip con detector, landmarks y `face_blendshapes.tflite`). SHA-256 del archivo incluido: `64184e22...c9ff`. | [Guía Face Landmarker](https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker) |
-| Modo LIVE_STREAM | `RunningMode.LIVE_STREAM`, `setOutputFaceBlendshapes(true)`, `setNumFaces(1)`, `setResultListener` obligatorio; `detectAsync(MPImage, timestampMs)` con marca de tiempo en ms y estrictamente creciente. La tarea descarta cuadros cuando está ocupada. | [Guía Android](https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker/android) |
+| Modo LIVE_STREAM | `RunningMode.LIVE_STREAM`, `setOutputFaceBlendshapes(true)`, `setNumFaces(1)`, `setResultListener` obligatorio; `detectAsync(MPImage, timestampMs)` con marca de tiempo en ms. La tarea descarta cuadros cuando está ocupada. *(Que las marcas deban ser estrictamente crecientes es **inferido**: no está documentado para LIVE_STREAM en las páginas consultadas; el spike las fuerza crecientes por prudencia.)* | [Guía Android](https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker/android) |
 | Blendshapes | 52 coeficientes por cara. La página oficial solo cita como ejemplo `browDownLeft/Right`, `browInnerUp`, `jawOpen`, `eyeBlinkRight`. | [Guía Face Landmarker](https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker) |
 | Izquierda/derecha | Los `*Left`/`*Right` describen **la cara del sujeto**, no la del espectador. «Una imagen reflejada horizontalmente invierte estos resultados.» | Misma guía |
 | CameraX | La versión estable más reciente según la página de releases es 1.7.0 (nov 2026); no pude confirmar su compatibilidad con compileSdk 35/AGP 8.2.2, y el mismo texto menciona que `camera-compose` exige compileSdk 37 y AGP 9.2. **El spike usa `1.4.2`** (existe en Maven de Google; serie con compileSdk 35). `ImageProxy.toBitmap()` y `ResolutionSelector` están disponibles desde 1.3. | [Releases CameraX](https://developer.android.com/jetpack/androidx/releases/camera) |
@@ -70,6 +70,14 @@ Con los ojos cerrados no se evalúa ningún gesto: los blendshapes de mirada no 
 | Tolerancia a huecos | 150 ms | No reiniciar el sostén por un cuadro ruidoso |
 | Calibración | umbral = (p95 reposo + mediana del pico de cada gesto) / 2; distinguible si la separación es ≥ 0,15 y las 3 repeticiones superan el umbral | Reposo 5 s; cada repetición toma el percentil 75 de sus cuadros |
 
+**Qué mide la latencia.** Es solo la inferencia de MediaPipe: desde que se envía el cuadro con `detectAsync` hasta que llega el resultado al listener. No incluye la captura de la cámara ni la conversión del cuadro previas al envío, ni el tiempo de sostén (600 ms por defecto) ni el refractario; la demora real captura→evento es mayor.
+
+**Qué hace `PAUSA`.** Es un gesto de alternancia: ojos cerrados 2 s pausan la detección y repetirlo la reanuda (el clasificador expone `pausado`). En el CSV se registra como `tipo=pausa`, en la columna `pausas`, y no cuenta como falso positivo en modo reposo.
+
+**Histéresis y huecos.** Tras disparar, el gesto solo se rearma si todos los puntajes bajan de 0,8 × umbral (`histeresisRearme`); huecos (incluido «sin rostro») de más de 150 ms reinician el sostén. La calibración descarta cuadros con ojos cerrados y decide la inversión de lados antes de calcular los umbrales.
+
+**Columnas del CSV.** Texto entrecomillado según RFC 4180. Se añaden `pct_cuadros_con_rostro`, `cuadros_descartados` (enviados a MediaPipe sin resultado; no incluye los que CameraX descarta antes con `KEEP_ONLY_LATEST`) y `pausas`.
+
 Ninguno de estos valores está medido todavía; los definitivos salen de la tabla de la sección 7.
 
 ## 5. Cómo probar en el teléfono
@@ -82,7 +90,7 @@ Ninguno de estos valores está medido todavía; los definitivos salen de la tabl
 6. Probar pausa (ojos cerrados 2 s) y reanudar.
 7. **Modo reposo**: «Modo reposo 5 min». Hablar, leer, mirar la pantalla y parpadear con normalidad, sin hacer gestos intencionales. Al terminar el servicio escribe el resumen; los `evento` de ese periodo son falsos positivos.
 8. Probar también con la pantalla bloqueada o apagada y con la app en segundo plano ≥ 10 min (batería y temperatura).
-9. Recuperar resultados: `adb pull /sdcard/Android/data/com.aura.spike.gestos/files/resultados_gestos.csv`. Columnas: `fecha,tipo,modo,gesto,fps,lat_media_ms,lat_p95_ms,eventos,eventos_por_min,duracion_s,falsos_positivos,notas`; `tipo` = `inicio`, `muestra` (cada 5 s), `evento`, `resumen`, `error`.
+9. Recuperar resultados: `adb pull /sdcard/Android/data/com.aura.spike.gestos/files/resultados_gestos.csv`. Columnas: `fecha,tipo,modo,gesto,fps,lat_media_ms,lat_p95_ms,eventos,eventos_por_min,duracion_s,falsos_positivos,pct_cuadros_con_rostro,cuadros_descartados,pausas,notas`; `tipo` = `inicio`, `muestra` (cada 5 s), `evento`, `pausa`, `resumen`, `error`.
 
 ## 6. Pruebas automáticas
 

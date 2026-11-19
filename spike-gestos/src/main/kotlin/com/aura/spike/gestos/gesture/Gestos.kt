@@ -73,6 +73,8 @@ data class ConfigGestos(
     /** Huecos de datos mas cortos que esto no reinician el sosten (perdida de un cuadro). */
     val toleranciaHuecoMs: Long = 150,
     val invertirLados: Boolean = false,
+    /** Histeresis: tras disparar, solo se rearma si todos los puntajes bajan de esta fraccion del umbral. */
+    val histeresisRearme: Float = 0.8f,
 ) {
     fun umbralDe(r: Rasgo): Float = when (r) {
         Rasgo.MIRADA_IZQUIERDA -> umbralIzquierda

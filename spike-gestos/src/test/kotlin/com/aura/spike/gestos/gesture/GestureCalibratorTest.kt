@@ -112,4 +112,39 @@ class GestureCalibratorTest {
         // Mucho despues, la ventana queda vacia.
         assertEquals(0f, m.fps(10_000), 0.001f)
     }
+
+    @Test
+    fun `con lados invertidos la mirada sigue siendo distinguible con umbral calibrado`() {
+        val reps = mapOf(
+            Rasgo.MIRADA_IZQUIERDA to List(3) { repeticion(der, 0.8f) },
+            Rasgo.MIRADA_DERECHA to List(3) { repeticion(izq, 0.8f) },
+        )
+        val res = GestureCalibrator().calibrar(reposo(), reps)
+        assertTrue(res.sugiereInvertirLados)
+        for (r in listOf(Rasgo.MIRADA_IZQUIERDA, Rasgo.MIRADA_DERECHA)) {
+            val x = res.rasgos.getValue(r)
+            assertTrue(x.distinguible, "${r.name}: ${x.motivo}")
+            // p95 de reposo 0.05 y gesto 0.8: punto medio 0.425, no el umbral por defecto 0.45.
+            assertEquals(0.425f, x.umbral, 0.01f)
+        }
+        val cfg = res.aConfig()
+        assertEquals(0.425f, cfg.umbralIzquierda, 0.01f)
+        assertTrue(cfg.invertirLados)
+    }
+
+    @Test
+    fun `los cuadros con ojos cerrados se excluyen de reposo y repeticiones`() {
+        val cerrado = cuadro(
+            "eyeBlinkLeft" to 0.9f, "eyeBlinkRight" to 0.9f,
+            "eyeLookOutLeft" to 0.9f, "eyeLookInRight" to 0.9f, "jawOpen" to 0.9f, "browInnerUp" to 0.9f,
+        )
+        // Reposo con parpadeos contaminados (puntajes altos de mirada con el ojo cerrado).
+        val reposoSucio = reposo() + List(30) { cerrado }
+        val repsBoca = List(3) { repeticion(listOf("jawOpen"), 0.9f) + List(10) { cerrado.plus("jawOpen" to 0.0f) } }
+        val res = GestureCalibrator().calibrar(reposoSucio, mapOf(Rasgo.BOCA to repsBoca))
+        val boca = res.rasgos.getValue(Rasgo.BOCA)
+        assertTrue(boca.distinguible, boca.motivo)
+        assertEquals(0.05f, boca.p95Reposo, 0.01f)
+        assertEquals(0.9f, boca.medianaGesto, 0.01f)
+    }
 }
