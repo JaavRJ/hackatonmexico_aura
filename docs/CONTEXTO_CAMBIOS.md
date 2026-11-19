@@ -123,3 +123,18 @@ No hubo un dispositivo/emulador conectado (`adb devices` vacío), ni claves loca
 - [Groq: herramientas y argumentos estructurados](https://console.groq.com/docs/tool-use/overview).
 - [Groq: modelos retirados y reemplazos](https://console.groq.com/docs/deprecations). Los Llama mencionados en comentarios antiguos no son una opción predeterminada adecuada para cuentas estándar en esta fecha.
 - [Gemini: modelos publicados](https://ai.google.dev/gemini-api/docs/models) y [compatibilidad HTTP](https://ai.google.dev/gemini-api/docs/openai). Los nombres Gemini del último commit sí aparecen en el catálogo; no se los trató como modelos inexistentes.
+
+## Actualización de la cadena de compilación
+
+Versiones (antes → después), verificadas en fuentes oficiales el 2026-11-18:
+
+| Componente | Antes | Después | Fuente |
+|---|---|---|---|
+| AGP | 8.2.2 | 8.13.2 (última 8.13.x estable) | [Google Maven](https://dl.google.com/dl/android/maven2/com/android/tools/build/gradle/maven-metadata.xml); requisitos en [notas de AGP](https://developer.android.com/build/releases/gradle-plugin) |
+| Gradle | 8.11.1 | 8.14.7 (última 8.x; AGP 8.13 pide mínimo 8.13) | [services.gradle.org](https://services.gradle.org/versions/all), con `distributionSha256Sum` oficial |
+| Kotlin | 2.0.21 | 2.4.21 (última 2.4.x estable; AGP 8.5.2 a 9.3.1, Gradle 7.6.3 a 9.7.0) | [Kotlin Gradle](https://kotlinlang.org/docs/gradle-configure-project.html), [soporte AGP](https://developer.android.com/build/kotlin-support) |
+| kotlinx-coroutines | 1.9.0 | 1.11.0 (la que exige LiteRT-LM 0.19.1) | metadatos de `litertlm-android` |
+
+Se quitó: `android.suppressUnsupportedCompileSdk=35` (AGP 8.13 soporta hasta API 36), `-Xskip-metadata-version-check` en `:spike-gemma`, y los bloques `kotlinOptions { jvmTarget }`, reemplazados por `kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_11) } }` en los tres módulos (el target sigue siendo 11).
+
+JDK de Gradle: Gradle 8.14 corre con JDK 17 a 24; el soporte de JDK 25 llega con Gradle 9.1 ([compatibilidad](https://docs.gradle.org/current/userguide/compatibility.html)). El JBR 25 de Android Studio 2026.2 por defecto **no sirve** para este proyecto. En Android Studio: Settings > Build, Execution, Deployment > Build Tools > Gradle > «Gradle JDK» y elegir un JDK 17 o 21 (por ejemplo `jbr-17`, o un JDK instalado). En línea de comandos, usar JDK 17 o 21 en `JAVA_HOME`. No se versiona ninguna ruta local de JDK.
