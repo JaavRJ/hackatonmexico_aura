@@ -16,6 +16,7 @@ junitPlatform = "1.11.3"
 mediapipeTasksVision = "0.10.26.1"
 camerax = "1.4.2"
 lifecycleService = "2.8.7"
+litertlm = "0.19.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -38,6 +39,7 @@ mockk = { group = "io.mockk", name = "mockk", version.ref = "mockk" }
 
 org-json = { group = "org.json", name = "json", version.ref = "orgJson" }
 okhttp-mockwebserver = { group = "com.squareup.okhttp3", name = "mockwebserver", version.ref = "okhttp" }
+litertlm-android = { group = "com.google.ai.edge.litertlm", name = "litertlm-android", version.ref = "litertlm" }
 junit-platform-launcher = { group = "org.junit.platform", name = "junit-platform-launcher", version.ref = "junitPlatform" }
 androidx-camera-core = { group = "androidx.camera", name = "camera-core", version.ref = "camerax" }
 androidx-camera-camera2 = { group = "androidx.camera", name = "camera-camera2", version.ref = "camerax" }

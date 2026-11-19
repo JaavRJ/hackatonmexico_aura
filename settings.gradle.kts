@@ -21,3 +21,4 @@ dependencyResolutionManagement {
 rootProject.name = "aura-mvp"
 include(":app")
 include(":spike-gestos")
+include(":spike-gemma")
