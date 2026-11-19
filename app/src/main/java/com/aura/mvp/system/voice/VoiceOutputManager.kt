@@ -171,7 +171,7 @@ class VoiceOutputManager(context: Context) : TextToSpeech.OnInitListener {
         isSpeaking = false
         activeOnDone = null
         try {
-            tts?.stop()
+            if (isInitialized) tts?.stop()
             if (wasSpeaking) {
                 Timber.d("VoiceOutputManager: habla interrumpida")
             }

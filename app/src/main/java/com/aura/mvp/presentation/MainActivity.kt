@@ -1,5 +1,6 @@
 package com.aura.mvp.presentation
 
+import androidx.activity.compose.BackHandler
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -52,13 +53,20 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MainScreen() {
     val context = LocalContext.current
+    var section by remember { mutableStateOf("inicio") }
+    BackHandler(enabled = section != "inicio") { section = "inicio" }
+    if (section != "inicio") {
+        AssistantOptions(help = section == "ayuda", onBack = { section = "inicio" })
+        return
+    }
     var accessibilityReady by remember { mutableStateOf(AuraAccessibilityService.instance != null) }
     var overlayReady by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
     var microphoneReady by remember { mutableStateOf(false) }
     var diagnostics by remember { mutableStateOf<String?>(null) }
-    fun openAssistant() {
+    fun openAssistant(goal: String? = null) {
         context.startService(Intent(context, ConserjeAndroidService::class.java).apply {
             action = ConserjeAndroidService.ACTION_OPEN_ASSISTANT
+            if (goal != null) putExtra(ConserjeAndroidService.EXTRA_GOAL, goal)
         })
     }
     val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -131,18 +139,25 @@ fun MainScreen() {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Puedes decirme…", style = MaterialTheme.typography.titleMedium)
                 listOf("Abre WhatsApp", "Busca videos de cocina en YouTube", "Enciende la linterna").forEach { example ->
-                    Surface(shape = RoundedCornerShape(18.dp), color = colors.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
-                        Text("“$example”", modifier = Modifier.padding(18.dp), style = MaterialTheme.typography.bodyLarge)
+                    OutlinedButton(onClick = { openAssistant(example) }, enabled = accessibilityReady && overlayReady,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 68.dp), shape = RoundedCornerShape(18.dp)) {
+                        Text(example, modifier = Modifier.padding(8.dp), style = MaterialTheme.typography.bodyLarge)
                     }
                 }
             }
+            OutlinedButton(onClick = { section = "configuracion" }, modifier = Modifier.fillMaxWidth().heightIn(min = 68.dp)) {
+                Text("Configurar AURA")
+            }
+            OutlinedButton(onClick = { section = "ayuda" }, modifier = Modifier.fillMaxWidth().heightIn(min = 68.dp)) {
+                Text("Ayuda y cómo usar AURA")
+            }
             Text("Cuando AURA esté trabajando, puedes tocar Cancelar para recuperar el control.",
                 style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-            Text("Si tu app de banco pide desactivar AURA, puedes hacerlo en Administrar ayuda y volver a activarla al terminar.",
+            Text("Si tu app de banco pide desactivar AURA, puedes hacerlo en Administrar Ayuda en tus aplicaciones y volver a activarla al terminar.",
                 style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
-                Text("Administrar ayuda de AURA")
+                modifier = Modifier.fillMaxWidth().heightIn(min = 68.dp)) {
+                Text("Administrar Ayuda en tus aplicaciones")
             }
             if (BuildConfig.DEBUG) {
                 TextButton(onClick = {

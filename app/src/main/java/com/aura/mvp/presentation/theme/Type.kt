@@ -10,7 +10,7 @@ val Typography = Typography(
     titleLarge = TextStyle(fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 36.sp),
     titleMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 21.sp, lineHeight = 29.sp),
     bodyLarge = TextStyle(fontSize = 20.sp, lineHeight = 29.sp),
-    bodyMedium = TextStyle(fontSize = 18.sp, lineHeight = 26.sp),
-    bodySmall = TextStyle(fontSize = 15.sp, lineHeight = 23.sp),
-    labelLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 18.sp, lineHeight = 26.sp)
+    bodyMedium = TextStyle(fontSize = 20.sp, lineHeight = 29.sp),
+    bodySmall = TextStyle(fontSize = 20.sp, lineHeight = 28.sp),
+    labelLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 29.sp)
 )

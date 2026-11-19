@@ -37,6 +37,9 @@ class ActionSandbox {
     private val sensitivePatterns: List<SensitivePattern> = listOf(
         // Payments
         SensitivePattern("pagar", "payment"),
+        SensitivePattern("comprar", "payment"),
+        SensitivePattern("compra", "payment"),
+        SensitivePattern("buy", "payment"),
         SensitivePattern("confirmar compra", "payment"),
         SensitivePattern("enviar dinero", "payment"),
         SensitivePattern("transferir", "payment"),
@@ -49,6 +52,9 @@ class ActionSandbox {
         // Deletion
         SensitivePattern("eliminar cuenta", "deletion"),
         SensitivePattern("borrar", "deletion"),
+        SensitivePattern("eliminar", "deletion"),
+        SensitivePattern("desinstalar", "deletion"),
+        SensitivePattern("uninstall", "deletion"),
         SensitivePattern("eliminar permanentemente", "deletion"),
         SensitivePattern("delete", "deletion"),
         SensitivePattern("remove account", "deletion"),
@@ -62,6 +68,7 @@ class ActionSandbox {
 
         // Permissions
         SensitivePattern("permitir acceso", "permission"),
+        SensitivePattern("permitir", "permission"),
         SensitivePattern("compartir ubicacion", "permission"),
         SensitivePattern("compartir ubicación", "permission")
     )
@@ -79,6 +86,10 @@ class ActionSandbox {
         targetNode: ScreenNode? = null,
         usedVisionFallback: Boolean = false
     ): ValidationResult {
+        if (action is AgentAction.TapElement && !usedVisionFallback &&
+            (action.x != null || action.y != null)) {
+            return ValidationResult.Rejected("Selecciona un control verificable de la pantalla")
+        }
         if (action is AgentAction.TapElement || action is AgentAction.TypeText) {
             if (targetNode == null && !usedVisionFallback) {
                 return ValidationResult.Rejected("No se encontró el elemento solicitado")
@@ -127,6 +138,10 @@ class ActionSandbox {
             node.text?.let { append(it.lowercase()) }
             append(" ")
             node.contentDescription?.let { append(it.lowercase()) }
+            append(" ")
+            node.viewIdResourceName?.substringAfter(":id/")?.let {
+                append(it.replace(Regex("([a-z])([A-Z])"), "$1 $2").lowercase().replace('_', ' '))
+            }
         }
 
         return sensitivePatterns.firstOrNull { pattern ->

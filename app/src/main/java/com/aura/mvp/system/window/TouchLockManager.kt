@@ -2,7 +2,6 @@ package com.aura.mvp.system.window
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -16,6 +15,8 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.TextView
+import com.aura.mvp.presentation.AuraTexts
+import com.aura.mvp.presentation.theme.AuraPalette
 import timber.log.Timber
 
 /**
@@ -43,7 +44,9 @@ class TouchLockManager(private val context: Context) {
     private var statusTextView: TextView? = null
     private var cancelButton: TextView? = null
     private var onCancelCallback: (() -> Unit)? = null
-    private var currentStatusMessage: String = "AURA trabajando... por favor espera"
+    private var syntheticGestureActive = false
+    private var suspendedLayout: WindowManager.LayoutParams? = null
+    private var currentStatusMessage: String = AuraTexts.WORKING
 
     @Volatile
     var isLocked: Boolean = false
@@ -96,7 +99,7 @@ class TouchLockManager(private val context: Context) {
      * @return true if overlay successfully added.
      */
     fun lockTouches(
-        statusMessage: String = "AURA trabajando... por favor espera",
+        statusMessage: String = AuraTexts.WORKING,
         onCancel: (() -> Unit)? = null
     ): Boolean {
         if (!hasOverlayPermission()) {
@@ -175,6 +178,8 @@ class TouchLockManager(private val context: Context) {
                 onCancelCallback = null
                 isLocked = false
                 emergencyTapCount = 0
+                syntheticGestureActive = false
+                suspendedLayout = null
                 Timber.i("TouchLockManager: screen UNLOCKED — Frame 4 overlay removed")
             }
         }
@@ -190,18 +195,22 @@ class TouchLockManager(private val context: Context) {
     fun setPassthrough(enabled: Boolean) {
         runOnMain {
             val view = overlayView ?: return@runOnMain
-            if (!view.isAttachedToWindow) return@runOnMain
-            val params = view.layoutParams as? WindowManager.LayoutParams ?: return@runOnMain
-            if (enabled) {
-                params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-            } else {
-                params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-            }
+            syntheticGestureActive = enabled
+            cancelButton?.isEnabled = !enabled
             try {
-                windowManager.updateViewLayout(view, params)
-                Timber.d("TouchLockManager: setPassthrough($enabled)")
-            } catch (e: Exception) {
-                Timber.e(e, "TouchLockManager: failed to update passthrough flag")
+                if (enabled && view.isAttachedToWindow) {
+                    // Remove the input window, rather than relying on an asynchronous flag update.
+                    suspendedLayout = view.layoutParams as? WindowManager.LayoutParams
+                    windowManager.removeViewImmediate(view)
+                } else if (!enabled && isLockRequested && !view.isAttachedToWindow) {
+                    val params = suspendedLayout ?: return@runOnMain
+                    windowManager.addView(view, params)
+                    suspendedLayout = null
+                }
+                Timber.d("TouchLockManager: synthetic gesture passthrough=$enabled")
+            } catch (error: Exception) {
+                Timber.e(error, "TouchLockManager: failed to change gesture passthrough")
+                throw error // Do not inject while the blocking window may still be attached.
             }
         }
     }
@@ -217,80 +226,69 @@ class TouchLockManager(private val context: Context) {
     }
 
     private fun createOverlayView(): FrameLayout {
-        // Custom FrameLayout that routes touches:
-        // - Touches on children (like the Cancel button) are handled normally
-        // - Touches elsewhere on screen are consumed (locking the device)
         val root = object : FrameLayout(context) {
             override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-                if (ev.action == MotionEvent.ACTION_DOWN) {
-                    handleEmergencyTap(ev.rawX, ev.rawY)
-                }
-                val handledByChild = super.dispatchTouchEvent(ev)
-                if (handledByChild) {
-                    return true
-                }
-                return true // Consume touch: underlying views receive nothing
+                if (syntheticGestureActive) return true
+                if (ev.action == MotionEvent.ACTION_DOWN) handleEmergencyTap(ev.rawX, ev.rawY)
+                super.dispatchTouchEvent(ev)
+                return true
             }
         }.apply {
-            // Visual feedback: 8dp cyan border around entire screen (Aura glow - Frame 4)
-            val borderDrawable = GradientDrawable().apply {
-                setColor(Color.argb(20, 0, 229, 255)) // Subtle transparent cyan tint
-                setStroke(dpToPx(8), Color.rgb(0, 229, 255)) // 8dp vibrant cyan border
+            background = GradientDrawable().apply {
+                val primary = AuraPalette.scheme(context).primary
+                setColor(AuraPalette.withAlpha(primary, 12))
+                setStroke(dpToPx(4), primary)
             }
-            background = borderDrawable
+            // Keep both controls outside status/navigation bars on every screen size.
+            setOnApplyWindowInsetsListener { view, insets ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars())
+                    view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                } else {
+                    @Suppress("DEPRECATION")
+                    view.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop,
+                        insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+                }
+                insets
+            }
         }
-
-        // Frame 4 top banner container (single unified pill)
-        val bannerContainer = android.widget.LinearLayout(context).apply {
+        val card = android.widget.LinearLayout(context).apply {
             orientation = android.widget.LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            val bannerBackground = GradientDrawable().apply {
-                setColor(Color.rgb(10, 25, 47)) // Deep Navy (Aura Dark Theme)
-                setStroke(dpToPx(2), Color.rgb(0, 229, 255))
-                cornerRadius = dpToPx(24).toFloat()
+            setPadding(dpToPx(14), dpToPx(8), dpToPx(8), dpToPx(8))
+            background = GradientDrawable().apply {
+                setColor(AuraPalette.withAlpha(AuraPalette.INFO, 205))
+                cornerRadius = dpToPx(20).toFloat()
             }
-            background = bannerBackground
-            setPadding(dpToPx(16), dpToPx(8), dpToPx(16), dpToPx(8))
         }
-
-        val iconView = TextView(context).apply {
-            text = "⚙️ "
-            textSize = 15f
-            gravity = Gravity.CENTER
-        }
-        bannerContainer.addView(iconView)
-
         statusTextView = TextView(context).apply {
-            setTextColor(Color.WHITE)
-            textSize = 15f
             text = currentStatusMessage
-            gravity = Gravity.CENTER_VERTICAL
+            textSize = 18f
+            setTextColor(AuraPalette.ON_SEMANTIC)
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
-        bannerContainer.addView(statusTextView)
-
-        cancelButton = TextView(context).apply {
-            text = " (× Cancelar)"
-            setTextColor(Color.rgb(128, 222, 234)) // Cyan accent
-            textSize = 14f
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dpToPx(8), dpToPx(4), dpToPx(4), dpToPx(4))
-            isClickable = true
-            setOnClickListener {
-                Timber.i("TouchLockManager: cancel button clicked")
-                onCancelCallback?.invoke()
-            }
+        card.addView(statusTextView, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
+        cancelButton = android.widget.Button(context).apply {
+            text = AuraTexts.CANCEL
+            contentDescription = AuraTexts.CANCEL_TASK
+            textSize = 18f
+            setMinHeight(dpToPx(64))
+            setAllCaps(false)
+            setTextColor(AuraPalette.ON_SEMANTIC)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(AuraPalette.CANCEL)
+            setPadding(dpToPx(12), dpToPx(8), dpToPx(12), dpToPx(8))
+            setOnClickListener { if (!syntheticGestureActive) onCancelCallback?.invoke() }
         }
-        bannerContainer.addView(cancelButton)
-
-        val bannerParams = FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            FrameLayout.LayoutParams.WRAP_CONTENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            topMargin = dpToPx(48) // Below status bar
-        }
-        root.addView(bannerContainer, bannerParams)
-
+        card.addView(cancelButton, android.widget.LinearLayout.LayoutParams(-2, -2).apply {
+            leftMargin = dpToPx(10)
+        })
+        root.addView(card, FrameLayout.LayoutParams(-1, -2).apply {
+            gravity = Gravity.TOP
+            leftMargin = dpToPx(12)
+            rightMargin = dpToPx(12)
+            topMargin = dpToPx(80)
+        })
+        root.requestApplyInsets()
         return root
     }
 
@@ -309,6 +307,8 @@ class TouchLockManager(private val context: Context) {
             Timber.d("TouchLockManager: emergency tap $emergencyTapCount/5")
             if (emergencyTapCount >= 5) {
                 Timber.w("TouchLockManager: EMERGENCY UNLOCK triggered by user")
+                val cancel = onCancelCallback
+                cancel?.invoke()
                 unlockTouches()
             }
         }

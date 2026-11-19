@@ -4,7 +4,8 @@ import com.aura.mvp.orchestration.agent.AgentAction
 import com.aura.mvp.orchestration.agent.LLMGateway
 import com.aura.mvp.orchestration.agent.SystemSetting
 import com.aura.mvp.orchestration.agent.ActionSandbox
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.TimeoutCancellationException
 import com.aura.mvp.system.accessibility.AuraAccessibilityService
 import com.aura.mvp.system.accessibility.ScreenState
 import com.aura.mvp.system.accessibility.resolveNode
@@ -39,14 +40,12 @@ class SingleStepExecutor(private val llmGateway: LLMGateway) {
         onBeforeActionExecution: (action: AgentAction) -> Unit,
         onStepStatus: ((status: String) -> Unit)? = null,
         onComplete: (action: AgentAction, success: Boolean) -> Unit,
-        onError: (reason: String) -> Unit
+        onError: (reason: String) -> Unit,
+        turbo: Boolean = false,
+        onConfirmation: suspend (String) -> Boolean = { false }
     ) {
-        val finished = withTimeoutOrNull(120_000L) {
-            processGoalWithinDeadline(goal, onClarificationNeeded, onBeforeActionExecution,
-                onStepStatus, onComplete, onError)
-            true
-        }
-        if (finished == null) onError("La tarea está tardando demasiado. Intenta una instrucción más breve.")
+        processGoalWithinDeadline(goal, onClarificationNeeded, onBeforeActionExecution,
+            onStepStatus, onComplete, onError, turbo, onConfirmation)
     }
 
     private suspend fun processGoalWithinDeadline(
@@ -55,12 +54,14 @@ class SingleStepExecutor(private val llmGateway: LLMGateway) {
         onBeforeActionExecution: (AgentAction) -> Unit,
         onStepStatus: ((String) -> Unit)?,
         onComplete: (AgentAction, Boolean) -> Unit,
-        onError: (String) -> Unit
+        onError: (String) -> Unit,
+        turbo: Boolean,
+        onConfirmation: suspend (String) -> Boolean
     ) {
         val service = AuraAccessibilityService.instance
         if (service == null) {
             Timber.w("SingleStepExecutor: servicio de accesibilidad no disponible")
-            onError("El Servicio de Accesibilidad de AURA no está activo.")
+            onError("Activa «Ayuda en tus aplicaciones» desde el inicio de AURA.")
             return
         }
 
@@ -76,7 +77,8 @@ class SingleStepExecutor(private val llmGateway: LLMGateway) {
             Timber.i("SingleStepExecutor: fast-path resuelto localmente: ${fastPathAction::class.simpleName}")
             onBeforeActionExecution(fastPathAction)
             kotlinx.coroutines.delay(100L)
-            val success = service.executeAction(fastPathAction, null)
+            val dispatched = service.executeAction(fastPathAction, null)
+            val success = service.awaitPendingGesture() ?: dispatched
             if (fastPathAction is AgentAction.DiagnoseAndLaunchApp) {
                 kotlinx.coroutines.delay(800L)
             } else {
@@ -89,14 +91,23 @@ class SingleStepExecutor(private val llmGateway: LLMGateway) {
         // ── Perception-Action Loop (Multi-paso) ─────────────────────────────────
         val stepHistory = mutableListOf<String>()
         val maxSteps = 12
+        var deadlineNanos = System.nanoTime() + 120_000_000_000L
         var currentStep = 0
         var isTouchLockActive = false
         var lastAction: AgentAction? = null
         var lastForegroundPackage: String? = null
         val loopGuard = NavigationLoopGuard()
         var previousActionSucceeded = true
+        val attemptedCommits = mutableSetOf<List<String>>()
+        var lastWrittenAction: AgentAction.TypeText? = null
+        var failedTextWrite: AgentAction.TypeText? = null
 
         while (currentStep < maxSteps) {
+            currentCoroutineContext().ensureActive()
+            if (System.nanoTime() >= deadlineNanos) {
+                onError("La tarea está tardando demasiado. Intenta una petición más breve.")
+                return
+            }
             currentStep++
 
             // 1. Percepción: espera dinámica a que la pantalla esté lista con nodos interactivos
@@ -130,18 +141,22 @@ class SingleStepExecutor(private val llmGateway: LLMGateway) {
                 }
             }
 
+            onStepStatus?.invoke("Buscando el siguiente paso…")
+
             // 2. Decisión (LLM)
             val action = try {
-                llmGateway.decideNextStep(
-                    goal = goal,
-                    screenState = screenState,
-                    stepHistory = stepHistory
-                )
+                withTimeout(((deadlineNanos - System.nanoTime()) / 1_000_000).coerceAtLeast(1)) {
+                    llmGateway.decideNextStep(goal = goal, screenState = screenState, stepHistory = stepHistory)
+                }
+            } catch (e: TimeoutCancellationException) {
+                currentCoroutineContext().ensureActive()
+                onError("La tarea está tardando demasiado. Intenta una petición más breve.")
+                return
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Timber.e(e, "SingleStepExecutor: error consultando el LLM en paso $currentStep")
-                onError("No se pudo contactar al asistente. Verifica tu conexión a internet.")
+                onError("AURA no pudo conectarse. Verifica tu conexión a internet.")
                 return
             }
 
@@ -150,7 +165,7 @@ class SingleStepExecutor(private val llmGateway: LLMGateway) {
 
             if (action == null) {
                 Timber.w("SingleStepExecutor: el LLM no devolvió una acción válida en paso $currentStep")
-                onError("El asistente no entendió la instrucción. Intenta decirla de otra forma.")
+                onError("AURA no entendió tu petición. Intenta decirla de otra forma.")
                 return
             }
 
@@ -174,16 +189,23 @@ class SingleStepExecutor(private val llmGateway: LLMGateway) {
                 return
             }
 
-            if (loopGuard.isStuck(screenState, action)) {
-                onClarificationNeeded("La pantalla no está respondiendo como esperaba. ¿Qué necesitas encontrar o hacer?")
-                return
-            }
-
             val target = when (action) {
                 is AgentAction.TapElement -> screenState.resolveNode(action.elementId)
                 is AgentAction.TypeText -> screenState.resolveNode(action.elementId)
                 else -> null
             }
+            if (failedTextWrite != null && action is AgentAction.TapElement && target?.isEditable != true) {
+                val control = "${target?.text.orEmpty()} ${target?.contentDescription.orEmpty()} ${target?.viewIdResourceName.orEmpty()}".lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+                if (Regex("\\b(buscar|search|enviar|send|submit)\\b").containsMatchIn(control)) {
+                    onError("No pude escribir el texto. Detuve la tarea para no buscar ni enviar con el campo vacío.")
+                    return
+                }
+            }
+            if (loopGuard.isStuck(screenState, action)) {
+                onClarificationNeeded("La pantalla no está respondiendo como esperaba. ¿Qué necesitas encontrar o hacer?")
+                return
+            }
+
             val validation = ActionSandbox().validate(action, target, !screenState.fromAccessibilityTree)
             when (validation) {
                 is ActionSandbox.ValidationResult.Rejected -> {
@@ -192,10 +214,38 @@ class SingleStepExecutor(private val llmGateway: LLMGateway) {
                     continue
                 }
                 is ActionSandbox.ValidationResult.RequiresConfirmation -> {
-                    onClarificationNeeded("Esta acción necesita tu revisión. Puedes realizarla directamente en la aplicación y volver a pedirme ayuda.")
-                    return
+                    // The explicit authorization below is required even in turbo mode.
+                    Unit
                 }
                 ActionSandbox.ValidationResult.Approved -> Unit
+            }
+
+            val isCommit = FinalActionPolicy.isCommit(action, target, lastWrittenAction ?: lastAction) ||
+                validation is ActionSandbox.ValidationResult.RequiresConfirmation
+            val commitKey = FinalActionPolicy.commitKey(action, target, screenState)
+            if (isCommit && commitKey in attemptedCommits) {
+                onError("La acción final ya se intentó. Revisa la aplicación antes de volver a enviarla.")
+                return
+            }
+            if (FinalActionPolicy.requiresReview(action, target, lastWrittenAction ?: lastAction, turbo, validation)) {
+                val review = ConfirmationQuestion.describe(target, screenState)
+                val reviewStarted = System.nanoTime()
+                val result = ConfirmationGate.review(screenState, review, onConfirmation) { service.captureScreenState() }
+                // Reading/review time does not consume the navigation budget.
+                deadlineNanos += System.nanoTime() - reviewStarted
+                when (result) {
+                    ConfirmationGate.Result.CANCELLED -> {
+                        onError("Acción cancelada. Puedes corregir el borrador en la aplicación o hacer otra petición.")
+                        return
+                    }
+                    ConfirmationGate.Result.SCREEN_CHANGED -> {
+                        onError("La pantalla cambió. Revisa el borrador y vuelve a hacer tu petición; no ejecuté la acción final.")
+                        return
+                    }
+                    ConfirmationGate.Result.APPROVED -> Unit
+                }
+                // Confirmation UI temporarily replaces the touch lock.
+                isTouchLockActive = false
             }
 
             // 4. Acción física: activar TouchLock si no estaba activo
@@ -207,24 +257,46 @@ class SingleStepExecutor(private val llmGateway: LLMGateway) {
 
             // Notificar estado al banner de TouchLock
             val statusMsg = when (action) {
-                is AgentAction.DiagnoseAndLaunchApp -> "Abriendo ${action.appName.replaceFirstChar { it.uppercase() }}..."
+                is AgentAction.DiagnoseAndLaunchApp -> "Abriendo la aplicación…"
                 is AgentAction.TapElement -> {
-                    val label = screenState.resolveNode(action.elementId)?.let { it.text ?: it.contentDescription }
-                    if (label != null) "Tocando '$label'..." else "Tocando pantalla..."
+                    "Avanzando en la aplicación…"
                 }
-                is AgentAction.TypeText -> "Escribiendo texto..."
-                is AgentAction.Scroll -> "Desplazando pantalla..."
-                is AgentAction.GoBack -> "Regresando..."
-                is AgentAction.ToggleSystemSetting -> "Ajustando ${action.setting}..."
-                is AgentAction.OpenNotifications -> "Abriendo notificaciones..."
-                is AgentAction.OpenQuickSettings -> "Abriendo ajustes..."
-                is AgentAction.GoHome -> "Yendo al inicio..."
-                else -> "Trabajando en eso..."
+                is AgentAction.TypeText -> "Escribiendo texto…"
+                is AgentAction.Scroll -> "Desplazando la pantalla…"
+                is AgentAction.GoBack -> "Regresando…"
+                is AgentAction.ToggleSystemSetting -> "Ajustando el teléfono…"
+                is AgentAction.OpenNotifications -> "Abriendo notificaciones…"
+                is AgentAction.OpenQuickSettings -> "Abriendo ajustes…"
+                is AgentAction.GoHome -> "Yendo al inicio…"
+                else -> "Trabajando en eso…"
             }
             onStepStatus?.invoke(statusMsg)
 
+            // Recheck the reviewed context after the lock transition, immediately before committing.
+            if (isCommit && !FinalActionPolicy.sameReviewScreen(screenState, service.captureScreenState())) {
+                onError("La pantalla cambió antes de la acción final. Revisa la aplicación; no la ejecuté.")
+                return
+            }
             // 5. Ejecución de la acción en pantalla
-            val success = service.executeAction(action, screenState)
+            val success = try {
+                val dispatched = service.executeAction(action, screenState)
+                service.awaitPendingGesture() ?: dispatched
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: RuntimeException) {
+                // Accessibility tree can mutate under us; treat as a failed step and re-observe.
+                Timber.w(e, "SingleStepExecutor: excepción al ejecutar ${action::class.simpleName}")
+                false
+            }
+            if (isCommit) {
+                attemptedCommits.add(commitKey)
+                if (!success) {
+                    onError("No pude verificar la acción final. Revisa la aplicación antes de intentarlo otra vez.")
+                    return
+                }
+            }
+            if (action is AgentAction.TypeText) failedTextWrite = if (success) null else action
+            if (success && action is AgentAction.TypeText) lastWrittenAction = action
             previousActionSucceeded = success
             lastAction = if (success) action else null
             Timber.i("SingleStepExecutor: paso $currentStep — ejecución ${if (success) "exitosa" else "fallida"}")
@@ -235,7 +307,9 @@ class SingleStepExecutor(private val llmGateway: LLMGateway) {
                     onComplete(action, false)
                     return
                 }
-                stepHistory.add("Intenté realizar ${action::class.simpleName}, pero no tuvo efecto. Prueba seleccionando otro elemento.")
+                stepHistory.add(if (action is AgentAction.TypeText)
+                    "No se pudo escribir el texto. NO pulses Buscar ni Enviar. Primero enfoca de nuevo el campo correcto y reintenta escribir; el campo todavía no contiene la petición."
+                    else "Intenté realizar ${action::class.simpleName}, pero no tuvo efecto. Prueba seleccionando otro elemento.")
                 kotlinx.coroutines.delay(400L)
                 continue
             }
@@ -269,7 +343,7 @@ class SingleStepExecutor(private val llmGateway: LLMGateway) {
             stepHistory.add(historyEntry)
         }
 
-        onClarificationNeeded("No terminé la tarea en los pasos disponibles. ¿Puedes indicarme un objetivo más concreto?")
+        onClarificationNeeded("No terminé la tarea en los pasos disponibles. ¿Puedes hacer una petición más concreta?")
     }
 
     /**

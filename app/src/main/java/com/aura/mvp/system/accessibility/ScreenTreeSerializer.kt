@@ -153,7 +153,10 @@ class ScreenTreeSerializer {
 
             // If this node is clickable and has no interactive children,
             // we have already consumed its text. We can skip duplicate child nodes.
-            if ((node.isClickable || node.isEditable) && !hasInteractiveDescendants(node)) {
+            val resource = node.viewIdResourceName.orEmpty()
+            val contactRow = resource.contains("row") && (resource.contains("contact") || resource.contains("conversation"))
+            // Keep the actual contact-name child, not only the combined row label/message preview.
+            if ((node.isClickable || node.isEditable) && !contactRow && !hasInteractiveDescendants(node)) {
                 return traversedCount
             }
         }

@@ -4,6 +4,10 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
 import android.graphics.Rect
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
@@ -297,7 +301,9 @@ class AuraAccessibilityService : AccessibilityService() {
         val arguments = android.os.Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
         }
-        return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments)
+        val applied = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments)
+        if (!applied) Timber.w("typeText: ACTION_SET_TEXT rejected; field=%s focused=%s", node.viewIdResourceName, node.isFocused)
+        return applied
     }
 
     /**
@@ -356,66 +362,68 @@ class AuraAccessibilityService : AccessibilityService() {
      * Injects a physical tap gesture at the specified screen coordinates.
      * Essential for vision-based fallback or when accessibility nodes don't respond to ACTION_CLICK.
      */
-    fun dispatchTap(x: Float, y: Float, durationMs: Long = 80L): Boolean {
-        TouchLockManager.activeInstance?.setPassthrough(true)
+    private class PendingGesture(
+        val result: CompletableDeferred<Boolean>,
+        val lock: TouchLockManager?,
+        val start: Runnable
+    )
+    private var pendingGesture: PendingGesture? = null
 
-        val path = android.graphics.Path().apply {
-            moveTo(x, y)
+    /** The navigation loop waits for completion, not merely dispatchGesture acceptance. */
+    suspend fun awaitPendingGesture(): Boolean? {
+        val pending = pendingGesture ?: return null
+        return try {
+            withTimeoutOrNull(3_000L) { pending.result.await() } ?: false
+        } finally {
+            mainHandler.removeCallbacks(pending.start)
+            if (!pending.result.isCompleted) pending.result.cancel()
+            runCatching { pending.lock?.setPassthrough(false) }
+            if (pendingGesture === pending) pendingGesture = null
         }
-        val stroke = android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, durationMs)
-        val gesture = android.accessibilityservice.GestureDescription.Builder()
-            .addStroke(stroke)
-            .build()
-
-        Timber.d("dispatchTap at ($x, $y)")
-        val accepted = dispatchGesture(gesture, object : GestureResultCallback() {
-            override fun onCompleted(gestureDescription: android.accessibilityservice.GestureDescription?) {
-                Timber.d("dispatchTap: gesture completed at ($x, $y)")
-                TouchLockManager.activeInstance?.setPassthrough(false)
-            }
-            override fun onCancelled(gestureDescription: android.accessibilityservice.GestureDescription?) {
-                Timber.w("dispatchTap: gesture cancelled at ($x, $y)")
-                TouchLockManager.activeInstance?.setPassthrough(false)
-            }
-        }, null)
-        if (!accepted) TouchLockManager.activeInstance?.setPassthrough(false)
-        return accepted
     }
 
-    /**
-     * Injects a swipe gesture on screen from (startX, startY) to (endX, endY).
-     */
-    fun dispatchSwipe(
-        startX: Float,
-        startY: Float,
-        endX: Float,
-        endY: Float,
-        durationMs: Long = 300L
-    ): Boolean {
-        TouchLockManager.activeInstance?.setPassthrough(true)
-
-        val path = android.graphics.Path().apply {
-            moveTo(startX, startY)
-            lineTo(endX, endY)
+    private fun submitGesture(gesture: GestureDescription): Boolean {
+        if (pendingGesture != null) return false
+        val lock = TouchLockManager.activeInstance
+        val result = CompletableDeferred<Boolean>()
+        try { lock?.setPassthrough(true) }
+        catch (error: Exception) { return false }
+        fun complete(success: Boolean) {
+            if (result.isCompleted) return
+            runCatching { lock?.setPassthrough(false) }
+            result.complete(success)
         }
-        val stroke = android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, durationMs)
-        val gesture = android.accessibilityservice.GestureDescription.Builder()
-            .addStroke(stroke)
-            .build()
+        val start = Runnable {
+            if (result.isCompleted) return@Runnable
+            if (isSuspended) { complete(false); return@Runnable }
+            try {
+                val accepted = dispatchGesture(gesture, object : GestureResultCallback() {
+                    override fun onCompleted(description: GestureDescription?) { complete(true) }
+                    override fun onCancelled(description: GestureDescription?) { complete(false) }
+                }, mainHandler)
+                if (!accepted) complete(false)
+            } catch (error: Exception) {
+                Timber.w(error, "Gesture dispatch failed")
+                complete(false)
+            }
+        }
+        pendingGesture = PendingGesture(result, lock, start)
+        // Give WindowManager time to withdraw the overlay's input surface before injecting.
+        mainHandler.postDelayed(start, 120L)
+        return true
+    }
 
-        Timber.d("dispatchSwipe from ($startX, $startY) to ($endX, $endY)")
-        val accepted = dispatchGesture(gesture, object : GestureResultCallback() {
-            override fun onCompleted(gestureDescription: android.accessibilityservice.GestureDescription?) {
-                Timber.d("dispatchSwipe: gesture completed")
-                TouchLockManager.activeInstance?.setPassthrough(false)
-            }
-            override fun onCancelled(gestureDescription: android.accessibilityservice.GestureDescription?) {
-                Timber.w("dispatchSwipe: gesture cancelled")
-                TouchLockManager.activeInstance?.setPassthrough(false)
-            }
-        }, null)
-        if (!accepted) TouchLockManager.activeInstance?.setPassthrough(false)
-        return accepted
+    fun dispatchTap(x: Float, y: Float, durationMs: Long = 80L): Boolean {
+        val path = Path().apply { moveTo(x, y) }
+        Timber.d("dispatchTap at ($x, $y)")
+        return submitGesture(GestureDescription.Builder().addStroke(
+            GestureDescription.StrokeDescription(path, 0, durationMs)).build())
+    }
+
+    fun dispatchSwipe(startX: Float, startY: Float, endX: Float, endY: Float, durationMs: Long = 300L): Boolean {
+        val path = Path().apply { moveTo(startX, startY); lineTo(endX, endY) }
+        return submitGesture(GestureDescription.Builder().addStroke(
+            GestureDescription.StrokeDescription(path, 0, durationMs)).build())
     }
 
     /**
@@ -533,18 +541,39 @@ class AuraAccessibilityService : AccessibilityService() {
             val root = roots.firstOrNull {
                 it.windowId == target.windowId && it.packageName?.toString() == expectedPackage
             } ?: return null
-            var current = AccessibilityNodeInfo.obtain(root)
-            for (index in target.treePath) {
-                val child = current.getChild(index)
-                current.recycle()
-                if (child == null) return null
-                current = child
+            var current: AccessibilityNodeInfo? = AccessibilityNodeInfo.obtain(root)
+            try {
+                for (index in target.treePath) {
+                    val parent = current ?: return null
+                    // The tree may have shrunk since the snapshot was taken.
+                    if (index < 0 || index >= parent.childCount) {
+                        Timber.w("resolveLiveNode: stale path index=$index childCount=${parent.childCount}")
+                        return null
+                    }
+                    val child = parent.getChild(index)
+                    current = null
+                    parent.recycle()
+                    current = child ?: return null
+                }
+                val node = current ?: return null
+                val fresh = ScreenTreeSerializer().serialize(node).nodes.firstOrNull()
+                if (fresh != null && target.matchesControl(fresh)) {
+                    current = null // ownership transferred to caller
+                    return node
+                }
+                Timber.w("resolveLiveNode: target identity changed; resource=%s editable=%s boundsChanged=%s", target.viewIdResourceName,
+                    target.isEditable, fresh?.bounds != target.bounds)
+                return null
+            } catch (e: IndexOutOfBoundsException) {
+                // childCount can still change between the check and getChild() (race with the UI thread).
+                Timber.w(e, "resolveLiveNode: view tree changed during resolution")
+                return null
+            } catch (e: IllegalStateException) {
+                Timber.w(e, "resolveLiveNode: node no longer valid")
+                return null
+            } finally {
+                current?.recycle()
             }
-            val fresh = ScreenTreeSerializer().serialize(current).nodes.firstOrNull()
-            val matches = fresh != null && target.matchesControl(fresh)
-            if (matches) return current
-            current.recycle()
-            return null
         } finally { roots.forEach { it.recycle() } }
     }
 }

@@ -80,11 +80,11 @@ class LLMGateway(
         2. BÚSQUEDA DIRECTA (Personas, perfiles, videos, canales, apps, música):
            - Si el elemento ya está visible en la pantalla actual: tócalo con tap_element.
            - Si NO está visible a simple vista: NO hagas scroll continuo a ciegas en el muro o feed. Toca el botón o pestaña de búsqueda (lupa / "Buscar" / [tocable]) con tap_element.
-           - En cuanto tengas un buscador o campo [editable] activo: escribe el nombre o término DIRECTAMENTE con type_text.
+           - Identifica un campo de BÚSQUEDA por su etiqueta o recurso antes de escribir el nombre. Un compositor de mensajes NO es un buscador.
            - En los resultados: toca el perfil, elemento o contacto correcto con tap_element.
 
         3. MENSAJERÍA SEGURA (WhatsApp, SMS, etc.):
-           - Antes de escribir o enviar, VERIFICA el nombre del contacto en la barra superior. Si es el chat de otra persona, sal con go_back.
+           - Selecciona al destinatario indicado en la petición y redacta el contenido solicitado.
            - Redacta el mensaje en primera persona de forma limpia ("Dile a X que ya voy" -> "Ya voy").
            - Tras presionar Enviar, verifica en una nueva pantalla que el mensaje aparece en el chat correcto y el campo de escritura quedó vacío. No vuelvas a enviar el mismo mensaje.
 
