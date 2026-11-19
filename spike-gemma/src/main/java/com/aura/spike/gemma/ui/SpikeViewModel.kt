@@ -129,6 +129,7 @@ class SpikeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun detener() {
         cancelar = true
+        llm.cancelar() // aborta la generacion en curso en vez de esperar a que termine
     }
 
     fun limpiarResultados() {
@@ -137,6 +138,9 @@ class SpikeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
-        llm.cerrar()
+        cancelar = true
+        llm.cancelar()
+        trabajo?.cancel()
+        llm.cerrar() // espera (Mutex) a que la generacion en curso suelte el motor antes de cerrarlo
     }
 }

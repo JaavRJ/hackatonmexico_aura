@@ -131,6 +131,45 @@ class ContratosTest {
     }
 
     @Test
+    fun `valor parcial o en nodo equivocado se rechaza y el exacto pasa`() {
+        for (malo in listOf("4", "\$48", "\$4,820.5")) {
+            val v = Contratos.validarPantallaSimple(pantallaValida.replace("\$4,820.50", malo), pantalla)
+            assertFalse(v.valido, "debia rechazar $malo")
+        }
+        // valor correcto pero citando otro nodo (n9 es "Ultima actualizacion")
+        val otroNodo = pantallaValida.replace("\"nodo\":\"n7\"", "\"nodo\":\"n9\"")
+        assertFalse(Contratos.validarPantallaSimple(otroNodo, pantalla).valido)
+        // nodo omitido en datos
+        val sinNodo = pantallaValida.replace(",\"nodo\":\"n7\"", "")
+        assertFalse(Contratos.validarPantallaSimple(sinNodo, pantalla).valido)
+        assertTrue(Contratos.validarPantallaSimple(pantallaValida, pantalla).valido)
+    }
+
+    @Test
+    fun `valor como token delimitado dentro del mismo nodo pasa`() {
+        // n9 = "Última actualización: hoy 09:41": "hoy" es token; normaliza mayusculas y espacios
+        val nodo = pantalla.nodo("n9")!!
+        assertTrue(Contratos.valorEnNodo("  HOY ", nodo))
+        assertFalse(Contratos.valorEnNodo("ho", nodo))
+    }
+
+    @Test
+    fun `nodo repetido entre opciones se rechaza`() {
+        val repetido = pantallaValida.replace("\"nodo\":\"n15\"", "\"nodo\":\"n10\"")
+        val v = Contratos.validarPantallaSimple(repetido, pantalla)
+        assertFalse(v.valido)
+        assertTrue(v.errores.any { it.contains("repetido") })
+    }
+
+    @Test
+    fun `opcion que cita un nodo clicable deshabilitado se rechaza`() {
+        assertTrue(pantalla.nodo("n53")!!.isClickable)
+        val v = Contratos.validarPantallaSimple(pantallaValida.replace("\"nodo\":\"n15\"", "\"nodo\":\"n53\""), pantalla)
+        assertFalse(v.valido)
+        assertTrue(v.errores.any { it.contains("deshabilitado") })
+    }
+
+    @Test
     fun `nodo inexistente o no clicable se rechaza`() {
         val inexistente = pantallaValida.replace("\"n15\"", "\"n999\"")
         assertTrue(Contratos.validarPantallaSimple(inexistente, pantalla).errores.any { it.contains("inexistente") })

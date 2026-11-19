@@ -8,6 +8,7 @@ import com.aura.spike.gemma.core.CsvResultados
 import com.aura.spike.gemma.core.FilaResultado
 import com.aura.spike.gemma.core.Pantalla
 import com.aura.spike.gemma.core.PantallaFixture
+import kotlinx.coroutines.CancellationException
 import java.io.File
 
 const val TAG = "AuraSpikeGemma"
@@ -54,6 +55,8 @@ class SpikeRunner(private val context: Context, private val llm: LocalLlm) {
                 if (cancelado()) return filas
                 val fila = try {
                     val g = llm.generar(caso.sistema, caso.usuario)
+                    // Si se pidio detener durante la generacion, la salida esta truncada: no se registra.
+                    if (cancelado()) return filas
                     val validacion = caso.validar(g.texto)
                     Log.d(TAG, "[$benchmark/${caso.nombre}#$i] salida=${g.texto.take(300)}")
                     FilaResultado(
@@ -72,6 +75,8 @@ class SpikeRunner(private val context: Context, private val llm: LocalLlm) {
                         detalleValidacion = validacion.detalle(),
                         error = null
                     )
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     Log.e(TAG, "[$benchmark/${caso.nombre}#$i] fallo", e)
                     FilaResultado(

@@ -96,6 +96,20 @@ object Contratos {
         return Validacion(errores.isEmpty(), errores)
     }
 
+    private fun normalizar(t: String): String = t.trim().lowercase().replace(Regex("\\s+"), " ")
+
+    /**
+     * El valor debe ser el texto completo del nodo (text o contentDescription) o un token delimitado por
+     * espacios dentro de el, tras normalizar espacios y mayusculas. Una subcadena ("4" en "$4,820.50") no basta.
+     */
+    internal fun valorEnNodo(valor: String, nodo: NodoPantalla): Boolean {
+        val v = normalizar(valor)
+        if (v.isEmpty()) return false
+        return listOfNotNull(nodo.text, nodo.contentDescription).any { texto ->
+            " ${normalizar(texto)} ".contains(" $v ")
+        }
+    }
+
     // ── c) simplificar_pantalla (present_simple_screen, seccion 3 del plan) ──
 
     private val PALABRAS_SENSIBLES = listOf(
@@ -106,10 +120,11 @@ object Contratos {
     /**
      * Contrato `present_simple_screen`:
      * - `titulo` texto; `pregunta_guiada` texto.
-     * - `datos`: lista de {etiqueta, valor, nodo?}; cada `valor` debe aparecer textualmente en la pantalla
-     *   (el modelo no puede inventar un saldo) y, si hay `nodo`, debe existir.
+     * - `datos`: lista de {etiqueta, valor, nodo}; el `nodo` es obligatorio y existir, y el `valor` debe ser el
+     *   texto completo de ESE nodo o un token delimitado por espacios dentro de el (no una subcadena);
+     *   asi el modelo no puede inventar un saldo.
      * - `opciones`: de 3 a 5, cada una {texto, objetivo, nodo, sensible:boolean}; `nodo` debe existir en
-     *   la pantalla y ser clicable y habilitado.
+     *   la pantalla, ser clicable y habilitado, y no repetirse entre opciones.
      * Las opciones con palabras de dinero/borrado que el modelo no marco como `sensible` solo se anotan
      * en las notas (no invalidan), porque la politica final la aplica `ActionSandbox`.
      */
@@ -119,7 +134,6 @@ object Contratos {
         if (obj["titulo"].cadenaNoVacia() == null) errores += "falta titulo"
         if (obj["pregunta_guiada"].cadenaNoVacia() == null) errores += "falta pregunta_guiada"
 
-        val visibles = pantalla.textosVisibles()
         val datos = obj["datos"] as? JsonArray
         if (datos == null) {
             errores += "falta arreglo datos"
@@ -132,13 +146,15 @@ object Contratos {
                 }
                 if (d["etiqueta"].cadenaNoVacia() == null) errores += "datos[$i] sin etiqueta"
                 val valor = d["valor"].cadenaNoVacia()
-                if (valor == null) {
-                    errores += "datos[$i] sin valor"
-                } else if (visibles.none { it.contains(valor.trim().lowercase()) }) {
-                    errores += "datos[$i] valor inventado (no aparece en pantalla): $valor"
+                val nodoId = d["nodo"].cadenaNoVacia()
+                val nodo = nodoId?.let { pantalla.nodo(it) }
+                when {
+                    valor == null -> errores += "datos[$i] sin valor"
+                    nodoId == null -> errores += "datos[$i] sin nodo (se exige para comprobar el valor)"
+                    nodo == null -> errores += "datos[$i] nodo inexistente: $nodoId"
+                    !valorEnNodo(valor, nodo) ->
+                        errores += "datos[$i] valor inventado (el nodo $nodoId no lo contiene): $valor"
                 }
-                val nodo = d["nodo"].cadenaNoVacia()
-                if (nodo != null && pantalla.nodo(nodo) == null) errores += "datos[$i] nodo inexistente: $nodo"
             }
         }
 
@@ -151,6 +167,7 @@ object Contratos {
                 errores += "opciones debe tener $MIN_OPCIONES a $MAX_OPCIONES elementos y tiene ${opciones.size}"
             }
             var sensiblesOmitidos = 0
+            val nodosUsados = mutableSetOf<String>()
             opciones.forEachIndexed { i, el ->
                 val o = el as? JsonObject
                 if (o == null) {
@@ -167,6 +184,7 @@ object Contratos {
                     errores += "opciones[$i] sin nodo"
                 } else {
                     val nodo = pantalla.nodo(nodoId)
+                    if (!nodosUsados.add(nodoId)) errores += "opciones[$i] nodo repetido: $nodoId"
                     when {
                         nodo == null -> errores += "opciones[$i] nodo inexistente: $nodoId"
                         !nodo.isClickable -> errores += "opciones[$i] nodo no clicable: $nodoId"

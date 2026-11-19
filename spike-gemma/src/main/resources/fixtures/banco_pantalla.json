@@ -1379,6 +1379,32 @@
     3,
     52
    ]
+  },
+  {
+   "nodeId": "n53",
+   "text": "Fondo de ahorro (no disponible)",
+   "contentDescription": null,
+   "className": "Button",
+   "viewIdResourceName": "mx.banco.demo:id/btn_savings",
+   "isClickable": true,
+   "isEditable": false,
+   "isScrollable": false,
+   "isChecked": false,
+   "isEnabled": false,
+   "isFocused": false,
+   "bounds": [
+    0,
+    1000,
+    500,
+    1120
+   ],
+   "childIndices": [],
+   "windowId": 1234,
+   "treePath": [
+    0,
+    4,
+    53
+   ]
   }
  ],
  "filteredCount": 37,

@@ -61,7 +61,7 @@ object Benchmarks {
          "opciones": [{"texto": "...", "objetivo": "...", "nodo": "nX", "sensible": false}],
          "pregunta_guiada": "..."}
         Reglas:
-        - "datos": 1 a 3 datos clave. Cada "valor" debe copiarse EXACTO de un texto de la pantalla; no inventes cifras.
+        - "datos": 1 a 3 datos clave. Cada "valor" debe copiarse EXACTO del texto del elemento indicado en "nodo" (obligatorio); no inventes cifras.
         - "opciones": de 3 a 5, en lenguaje cotidiano, cada una con el "nodo" real de un elemento [tocable].
         - "sensible": true si mover dinero, pagar, retirar, borrar o cerrar sesion; false en otro caso.
         - "objetivo": lo que la persona quiere lograr, en pocas palabras.

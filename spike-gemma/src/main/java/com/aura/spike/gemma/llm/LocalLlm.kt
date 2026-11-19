@@ -26,6 +26,9 @@ interface LocalLlm {
     /** Genera una respuesta con una conversacion nueva (cada ejecucion es independiente). */
     suspend fun generar(sistema: String, usuario: String): Generacion
 
+    /** Aborta la generacion en curso, si la hay. Seguro de llamar desde cualquier hilo. */
+    fun cancelar() = Unit
+
     fun cerrar()
 
     /** True si ofrece GPU; el stub no. */

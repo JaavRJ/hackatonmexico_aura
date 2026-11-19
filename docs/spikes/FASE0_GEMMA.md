@@ -90,13 +90,15 @@ Requisitos: teléfono Android 9+ (API 28) con depuración USB, `adb`, ~4 GB libr
    El CSV se reescribe al terminar cada corrida con **todas** las filas acumuladas; "Limpiar" las borra. Cambia de backend o variante entre corridas y renombra el CSV antes.
 6. **Registrar** el resumen en la tabla de la sección 5 (p50/p90 de latencia, validez, PSS, tiempo de carga) y adjunta el CSV a `docs/spikes/`.
 
+**Diferencias con el plan:** el validador es más estricto que la sección 3 del plan: cualquier opción inválida invalida toda la respuesta (el plan solo descarta esa opción), exige `nodo` en cada opción y en cada dato, y rechaza nodos repetidos. Sirve para medir la calidad del modelo; en producción se podrá filtrar opción por opción. Además, `pss_mb` es una muestra tomada al terminar cada ejecución, no el pico de memoria.
+
 Qué mide cada fila del CSV: `carga_ms`, `primer_token_ms`, `latencia_total_ms`, `tokens_por_s_est`, `pss_mb` (PSS total del proceso, incluye memoria nativa del modelo),
 `json_valido` según el contrato (ver abajo) y `detalle_validacion` (por ejemplo `correcto=true`, `sensibles_sin_marcar=1`, o el motivo del fallo).
 
 Contratos (en `spike-gemma/.../core/Contratos.kt`, con pruebas JUnit):
 - `clasificar_intencion`: `{"intencion": abrir_app|enviar_mensaje|buscar|otro, "app": texto|null, "parametros": {…}}`. Se anota además si la intención/app es la esperada.
 - `respuestas_sugeridas`: `{"respuestas": [exactamente 3 textos, no vacíos, distintos, ≤ 100 caracteres]}`.
-- `simplificar_pantalla`: contrato `present_simple_screen` de la sección 3 del plan: `titulo`, `datos[{etiqueta,valor,nodo?}]`, `opciones` (3–5, cada una con `texto`, `objetivo`, `nodo`, `sensible` booleano), `pregunta_guiada`. Se rechaza todo `nodo` que no exista, no sea clicable o esté deshabilitado, y todo `valor` que no aparezca en la pantalla. El fixture (`src/main/resources/fixtures/banco_pantalla.json`, 53 nodos, app bancaria ficticia) tiene el formato de `ScreenState` y se muestra al modelo con el mismo formato de texto compacto de `LLMGateway`.
+- `simplificar_pantalla`: contrato `present_simple_screen` de la sección 3 del plan: `titulo`, `datos[{etiqueta,valor,nodo?}]`, `opciones` (3–5, cada una con `texto`, `objetivo`, `nodo`, `sensible` booleano), `pregunta_guiada`. Se rechaza todo `nodo` que no exista, no sea clicable, esté deshabilitado o se repita entre opciones, y todo `valor` que no sea el texto completo (o un token separado por espacios) del nodo que cita en `datos[].nodo` (obligatorio; una subcadena como "4" en "$4,820.50" no vale). El fixture (`src/main/resources/fixtures/banco_pantalla.json`, 54 nodos, app bancaria ficticia) tiene el formato de `ScreenState` y se muestra al modelo con el mismo formato de texto compacto de `LLMGateway`.
 
 ## 5. Resultados (a completar con teléfono real)
 
