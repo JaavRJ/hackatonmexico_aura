@@ -425,7 +425,8 @@ Esta no es una decision de alcance de producto, es una **restriccion real de pla
 
 Detalle completo en [docs/PLAN_MODOS_AURA.md](docs/PLAN_MODOS_AURA.md).
 
-- [ ] Spikes: Gemma 4 E2B local (LiteRT-LM) y Face Landmarker con camara en primer plano
+- [x] Spikes: Gemma 4 E2B local (LiteRT-LM) y Face Landmarker con camara en primer plano (medidos en POCO X5 Pro)
+- [x] Cadena de compilacion: AGP 8.13.2, Gradle 8.14.7, Kotlin 2.4.21
 - [ ] Arquitectura: `AuraEngine` + `InteractionMode` + `ModelRouter` (Normal sigue igual)
 - [ ] Gemma 4 en el telefono con respaldo en la nube
 - [ ] Rutinas aprendidas: repetir tareas resueltas sin releer toda la pantalla

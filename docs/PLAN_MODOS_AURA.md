@@ -1,8 +1,26 @@
 # Plan: AURA con modos (Simple y Neuro-Switch), Gemma 4 local y rutinas aprendidas
 
-Fecha: 18 de noviembre de 2026.
+Creado: 18 de noviembre de 2026. Última actualización: 2 de diciembre de 2026.
 Rama: `feat/modos-aura` (sale de `fix/resultados-interfaz`, commit `ce8a24c`).
 Origen: *Proyecto 2: Definición de propuestas con Design Thinking* (AURA Lab, IHC 6BM2).
+
+## 0. Estado actual (2 dic 2026)
+
+| Fase | Estado | Evidencia |
+| --- | --- | --- |
+| 0. Spikes | **Hecha con pendientes menores** (ver §13) | `docs/spikes/FASE0_*.md`, CSV en `docs/spikes/`, commits `868c736` y `325ed69` |
+| Cadena de compilación | **Hecha** | AGP 8.13.2, Gradle 8.14.7, Kotlin 2.4.21 (`86bdbdd`) |
+| 1. Arquitectura | **Lista para arrancar** (tareas detalladas en §12) | — |
+| 2 a 7 | Pendientes | — |
+
+Decisiones tomadas con los datos de la Fase 0:
+
+1. **Gemma 4 E2B** es el modelo local por defecto. E4B queda sin medir (en el POCO X5 Pro no hubo espacio para descargarlo completo).
+2. **Lo local solo hace tareas cortas** (intención y respuestas sugeridas). **Simplificar pantallas va a la nube** hasta que una versión ajustada del prompt baje de 8 s con ≥ 90 % de JSON válido en el teléfono.
+3. **Gestos viables:** ~16 FPS y ~45 ms por cuadro en gama media; el umbral de falsos positivos se confirma con la prueba completa de 5 min (§13).
+4. Los dos spikes se quedan en el repo como banco de pruebas; no se integran tal cual en `:app` (su lógica pura sí se reutiliza en las Fases 2 y 6).
+
+Entorno: Android Studio 2026.2 con **Gradle JDK = 17** (`C:\Program Files\Java\jdk-17`); los `jbr-*` de Studio son JDK 25 y Gradle 8.14 no corre con él.
 
 ## 1. Objetivo
 
@@ -19,7 +37,7 @@ Además, en este upgrade:
 - **Gemma 4 local** como modelo en el teléfono, con la nube como respaldo.
 - **Rutinas aprendidas** ("skills"): repetir una tarea ya resuelta sin volver a razonar toda la pantalla.
 - **Respuestas sugeridas** (idea 2 de Dylan): proponer 3 respuestas completas a un mensaje recibido.
-- Un cambio de arquitectura para que todo lo anterior encaje (sección 7).
+- Un cambio de arquitectura para que todo lo anterior encaje (sección 8).
 
 Fuera de alcance: ECO (es hardware y un proyecto aparte), detector de fraude, aviso a familiar y gesto de auxilio. Quedan anotados en el Roadmap.
 
@@ -110,21 +128,31 @@ Cuando la pantalla es un chat (WhatsApp, Telegram, SMS) y el último mensaje es 
 
 ### Elección
 
-- **Gemma 4 E2B** (variante «efectiva» de ~2B pensada para móvil) como modelo local predeterminado; **E4B** opcional en teléfonos con ≥ 8 GB de RAM.
-- Runtime: **LiteRT-LM** (sucesor de MediaPipe LLM Inference) con el modelo en formato `.litertlm`, aceleración GPU y respaldo CPU.
-- Descarga del modelo la primera vez (no va dentro del APK; pesa del orden de 1.5–3 GB según cuantización), con pantalla de progreso y opción «solo con Wi-Fi».
+- **Gemma 4 E2B** como modelo local predeterminado; **E4B** opcional en teléfonos con ≥ 8 GB de RAM, solo si mejora claramente la calidad (sin medir aún).
+- Runtime: **LiteRT-LM** `com.google.ai.edge.litertlm:litertlm-android:0.19.1` (Google Maven, Apache-2.0), backend GPU con respaldo CPU.
+- Artefacto: `gemma-4-E2B-it.litertlm` (2 588 147 712 bytes) del repo `litert-community/gemma-4-E2B-it-litert-lm` en Hugging Face; licencia Apache-2.0, descarga sin token. Es el mismo archivo que baja Google AI Edge Gallery.
+- El modelo no va en el APK: se descarga la primera vez con progreso y opción «solo con Wi-Fi», y se comprueba su tamaño/hash antes de usarlo.
+- Android no permite leer la carpeta `Android/data` de otra app (p. ej. la de AI Edge Gallery), así que AURA debe descargar su propia copia.
 
-> **Por verificar en la Fase 0** (la búsqueda web se interrumpió durante la redacción): nombre exacto del artefacto en Hugging Face / Kaggle, tamaño, RAM mínima, soporte de *function calling* o salida JSON restringida en LiteRT-LM, y licencia de uso de Gemma 4.
+### Resultados medidos (POCO X5 Pro 5G, 8 GB, Android 14, GPU, 18 nov 2026)
+
+| Tarea | p50 | p90 | JSON válido | Lectura |
+| --- | --- | --- | --- | --- |
+| Clasificar intención | 4.0 s | 5.9 s | 15/15 (correcta 10/15) | Viable; falla en «mándale a Laura…» |
+| 3 respuestas sugeridas | 6.1 s | 7.8 s | 5/5 | Viable |
+| Simplificar pantalla (54 nodos) | 39.5 s | 44.8 s | 0/5 | No viable local: elige una etiqueta (`n23`) en vez del botón |
+
+Carga del modelo 14 s, memoria ~1.7 GB, primera palabra ~1 s en tareas cortas. Detalle en `docs/spikes/FASE0_GEMMA.md`.
 
 ### Qué hace el modelo local y qué la nube (`ModelRouter`)
 
 | Tarea | Local (Gemma 4) | Nube (Gemini/Groq) |
 | --- | --- | --- |
-| Clasificar la intención (`classifyIntent`) | Sí | Respaldo |
+| Clasificar la intención (`classifyIntent`) | Sí (con ejemplos de «mándale a…» en el prompt) | Respaldo |
 | Respuestas sugeridas | Sí | Respaldo |
-| Simplificar una pantalla (Simple / 3 opciones) | Sí, con pantallas ≤ 60 nodos | Pantallas grandes o si la validación falla |
-| Navegación multi-paso en apps desconocidas | Primer intento | Si el local se equivoca 2 veces o no hay rutina |
-| Sin conexión | Todo lo anterior | — |
+| Simplificar una pantalla (Simple / 3 opciones) | No por ahora (40 s, 0/5 válidos); se reevalúa con prompt ajustado | **Principal**, con caché por pantalla |
+| Navegación multi-paso en apps desconocidas | No | **Principal**, o rutina si existe |
+| Sin conexión | Intención, respuestas, rutinas y comandos locales | — |
 
 Reglas: salida en JSON validada con el mismo `ActionResponseParser`; si el JSON es inválido o apunta a un nodo inexistente, reintenta una vez y luego sube a la nube. Preferencia del usuario: «Solo en el teléfono» (privacidad total) / «Teléfono y nube» (predeterminado).
 
@@ -206,7 +234,7 @@ Puntos concretos:
 
 | Fase | Contenido | Criterio de terminado |
 | --- | --- | --- |
-| 0. Spikes (1 semana) | Gemma 4 E2B con LiteRT-LM en un teléfono real: latencia, RAM, JSON válido. Face Landmarker + CameraX en servicio de primer plano sobre otra app. | Tabla de mediciones en `docs/`; decisión E2B/E4B y umbrales iniciales de gestos. |
+| 0. Spikes (1 semana) ✅ | Gemma 4 E2B con LiteRT-LM en un teléfono real: latencia, RAM, JSON válido. Face Landmarker + CameraX en servicio de primer plano sobre otra app. | Tabla de mediciones en `docs/`; decisión E2B/E4B y umbrales iniciales de gestos. |
 | 1. Arquitectura | `AuraEngine`, `EngineState`, `InteractionMode`, `ModelRouter`, `LanguageModel`; `NormalMode` envuelve el comportamiento actual. Pantalla estable por eventos. | El modo Normal se comporta igual que hoy; pruebas actuales en verde; pruebas nuevas del motor con fakes. |
 | 2. Gemma local | `GemmaLocalModel`, descarga del modelo, preferencia local/nube, enrutamiento de `classifyIntent`. | «Abre WhatsApp» y clasificación de intención funcionan en modo avión. |
 | 3. Rutinas | `RoutineRecorder`, `RoutineRunner`, almacenamiento, rutinas semilla, caída al ciclo normal, pantalla de gestión. | Segunda ejecución de «mándale a X por WhatsApp» sin llamadas al modelo en pasos coincidentes; prueba con pantalla cambiada que cae al ciclo y se recupera. |
@@ -215,9 +243,7 @@ Puntos concretos:
 | 6. Neuro-Switch | Servicio de cámara, calibración, clasificador con sostén y refractario, overlay de 3 tarjetas, confirmación por gesto, pausa. | Responder un WhatsApp con 1 gesto (+1 de confirmación); falsos positivos < 1 por 5 min en reposo durante la prueba. |
 | 7. Selector de modo y validación | Onboarding «¿Cómo quieres usar AURA?», cambio de modo en Configuración, pruebas con usuarios (siguientes pasos del PDF). | Pruebas con 2–3 adultos mayores (Simple) y una persona con discapacidad motriz o simulación (Neuro-Switch); hallazgos en `docs/`. |
 
-**Estado de la Fase 0 (18 nov 2026):** código integrado en `feat/modos-aura` (`868c736`) tras una ronda de revisión por rama. Módulos `:spike-gemma` y `:spike-gestos` compilan; 29 y 26 pruebas en verde; `:app` sigue en verde (43). Hallazgos en `docs/spikes/FASE0_GEMMA.md` y `docs/spikes/FASE0_GESTOS.md`. **Pendiente:** correr ambos spikes en un teléfono real y llenar sus tablas de resultados. **Decisión para la Fase 1/2:** LiteRT-LM 0.19.1 exige Kotlin ≥ 2.3 (trae 2.4); el proyecto usa 2.0.21. Recomendación: subir Kotlin, el plugin de Compose y AGP en una tarea aparte antes de integrar Gemma en `:app`, en lugar de extender `-Xskip-metadata-version-check`. Requisito previo: el equipo usa Android Studio 2023.1 (Hedgehog), que solo soporta hasta AGP 8.2; por eso el proyecto bajó de AGP 8.7.3 a 8.2.2 y necesita `android.suppressUnsupportedCompileSdk=35`. Kotlin 2.4 exige AGP ≥ 8.5.2. Ruta propuesta: actualizar Android Studio a la estable actual → AGP 8.13.x + Gradle 8.13 + Kotlin 2.4 (plugin de Compose igual) → quitar el `suppressUnsupportedCompileSdk`. AGP 9 (Kotlin integrado, DSL nuevo) queda como migración aparte.
-
-**Hecho (18 nov 2026, `86bdbdd`):** AGP 8.13.2, Gradle 8.14.7 y Kotlin 2.4.21, coroutines 1.11.0; sin `suppressUnsupportedCompileSdk` ni `-Xskip-metadata-version-check`. Revisión aprobada sin hallazgos; 43 + 26 + 29 pruebas en verde. En Android Studio 2026.2 el *Gradle JDK* debe ser 17 o 21 (Gradle 8.14 no corre con JDK 25).
+El estado de cada fase y las decisiones tomadas están en la §0; la Fase 1 lista para ejecutar, en la §12.
 
 Orden recomendado: 0 → 1 → 2 → 3 → 4 → 5 → 6 → 7. Las fases 4 y 6 pueden ir en paralelo una vez terminada la 1 (tocan archivos distintos).
 
@@ -262,12 +288,17 @@ Reparto sugerido por fase:
 | 6 | Cámara + calibración · Clasificador · Overlay de 3 tarjetas | Falsos positivos · Accesibilidad |
 | 7 | Selector de modo y onboarding | Usabilidad |
 
-## 10. Dependencias nuevas (a confirmar versiones en Fase 0)
+## 10. Dependencias (versiones probadas en la Fase 0)
 
-- `com.google.ai.edge.litertlm` (LiteRT-LM para Android) o el runtime equivalente que publique Google para Gemma 4.
-- `com.google.mediapipe:tasks-vision` (Face Landmarker) + modelo `face_landmarker.task` en `assets/`.
-- `androidx.camera:camera-camera2`, `camera-lifecycle`.
-- `androidx.room` (rutinas y caché de pantallas).
+| Dependencia | Versión | Fase | Nota |
+| --- | --- | --- | --- |
+| AGP / Gradle / Kotlin | 8.13.2 / 8.14.7 / 2.4.21 | Hecho | Gradle JDK 17 o 21 |
+| `kotlinx-coroutines` | 1.11.0 | Hecho | La exige LiteRT-LM |
+| `com.google.ai.edge.litertlm:litertlm-android` | 0.19.1 | 2 | Trae `.so` arm64-v8a y x86_64 |
+| `com.google.mediapipe:tasks-vision` + `face_landmarker.task` | 0.10.26.1 | 6 | Existe 1.2.3; probar al integrar |
+| `androidx.camera:*` | 1.4.2 | 6 | Existe 1.7.0; probar al integrar |
+| `androidx.lifecycle:lifecycle-service` | 2.8.7 | 1 | Para el `ComposeView` del overlay |
+| `androidx.room` | por elegir | 3 | Rutinas y caché de pantallas |
 - Permisos: `CAMERA`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_CAMERA`, `POST_NOTIFICATIONS`.
 
 ## 11. Métricas
@@ -277,3 +308,105 @@ Reparto sugerido por fase:
 - Porcentaje de pasos resueltos por rutina vs. por modelo; latencia por paso local vs. nube.
 - Tarjetas descartadas por validación (modelo apuntando a nodos inexistentes).
 - Falsos positivos de gestos por minuto en reposo.
+
+## 12. Fase 1 lista para ejecutar: arquitectura del motor
+
+**Objetivo:** separar el motor de la presentación sin cambiar lo que la persona ve en el modo Normal. Al terminar, el overlay ya no llama a `SingleStepExecutor` directamente: habla con `AuraEngine` mediante eventos y observa su estado. Es la base sobre la que se enchufan los modos Simple y Neuro-Switch.
+
+Punto de partida en el código:
+
+- `ConserjeOverlayService` (1 336 líneas) crea `SingleStepExecutor(LLMGateway())` y le pasa callbacks (`onClarificationNeeded`, `onBeforeActionExecution`, `onStepStatus`, `onComplete`, `onError`, `onConfirmation`).
+- `SingleStepExecutor` espera pantallas con pausas fijas (`delay` de 100 a 800 ms en 9 puntos).
+- `FSMController` y `AuraState` existen pero el flujo real no los usa.
+
+### 12.1 Paso previo del orquestador: contratos (sin workers)
+
+El orquestador escribe y commitea primero estas interfaces en `app/src/main/java/com/aura/mvp/engine/contracts/`, sin implementación, para que los workers trabajen en paralelo sin chocar:
+
+```kotlin
+sealed interface EngineState {           // lo que los modos dibujan
+    data object Idle : EngineState
+    data class Thinking(val goal: String, val step: Int, val maxSteps: Int) : EngineState
+    data class Acting(val description: String, val step: Int) : EngineState
+    data class NeedsClarification(val question: String) : EngineState
+    data class NeedsConfirmation(val id: String, val question: String) : EngineState
+    data class Done(val summary: String, val success: Boolean) : EngineState
+    data class Failed(val reason: String) : EngineState
+}
+
+sealed interface EngineEvent {           // lo que los modos envían
+    data class Goal(val text: String, val forceReview: Boolean = false) : EngineEvent
+    data class Answer(val text: String) : EngineEvent
+    data class Confirm(val id: String, val approved: Boolean) : EngineEvent
+    data object Cancel : EngineEvent
+}
+
+interface AuraEngine {
+    val state: StateFlow<EngineState>
+    fun send(event: EngineEvent)
+}
+
+interface InteractionMode {              // Normal hoy; Simple y Neuro-Switch después
+    val id: String
+    fun attach(engine: AuraEngine, host: OverlayHost)
+    fun detach()
+}
+
+interface LanguageModel {                // una por proveedor
+    val name: String
+    val isLocal: Boolean
+    suspend fun decideNextStep(request: StepRequest): AgentAction
+    suspend fun classifyIntent(transcript: String): IntentType
+}
+
+interface ScreenStabilizer {             // reemplaza las pausas fijas
+    suspend fun awaitStable(quietMs: Long = 300, timeoutMs: Long = 3_000): Boolean
+}
+```
+
+También decide `AuraContainer` (inyección manual, sin Hilt) con las instancias compartidas.
+
+### 12.2 Tareas para workers
+
+**Ola A (en paralelo; archivos disjuntos):**
+
+| Tarea | Archivos que toca | Qué entrega | Criterio de aceptación |
+| --- | --- | --- | --- |
+| **A1. ModelRouter** | `orchestration/agent/LLMGateway.kt` → dividir en `engine/model/GeminiModel.kt`, `GroqModel.kt`, `PromptBuilder.kt`, `ModelRouter.kt`; `LLMGatewayTest.kt` | Implementaciones de `LanguageModel` con el transporte HTTP actual; `ModelRouter` con la política de §6 (de momento solo nube; Gemma se enchufa en la Fase 2) | Mismas peticiones HTTP y fallback que hoy (pruebas existentes de `LLMGatewayTest` y `ActionResponseParserTest` pasan sin cambiar su intención); pruebas nuevas del router con modelos falsos |
+| **A2. Pantalla estable** | `system/accessibility/AuraAccessibilityService.kt` (solo exponer eventos), nuevo `engine/screen/AccessibilityScreenStabilizer.kt` | `ScreenStabilizer` basado en `TYPE_WINDOW_CONTENT_CHANGED` / `TYPE_WINDOW_STATE_CHANGED` con ventana de silencio y tiempo máximo | Pruebas con reloj virtual: estable tras 300 ms sin eventos; timeout devuelve `false`; eventos continuos no bloquean más del timeout |
+| **A3. Motor** | nuevo `engine/DefaultAuraEngine.kt`, `engine/fsm/*` (reemplaza el uso de `FSMController`/`AuraState`) | `AuraEngine` que envuelve `SingleStepExecutor`: traduce sus callbacks a `EngineState`, suspende en `NeedsConfirmation` hasta recibir `Confirm`, respeta `Cancel` en cualquier estado | Pruebas con `FakeLanguageModel` y un ejecutor falso: secuencia de estados para éxito, aclaración, confirmación aprobada/rechazada, cancelación a mitad de paso, error de red; ninguna tarea arranca después de `Cancel` |
+
+**Ola B (después de integrar A; secuencial porque comparten archivos):**
+
+| Tarea | Archivos que toca | Qué entrega | Criterio de aceptación |
+| --- | --- | --- | --- |
+| **B1. Ejecutor con pantalla estable** | `orchestration/SingleStepExecutor.kt` | Sustituir las pausas fijas por `ScreenStabilizer.awaitStable()` (con la pausa vieja como mínimo de seguridad donde el gesto lo requiera) | Pruebas de regresión de navegación en verde; ninguna `delay` fija mayor a 150 ms sin justificar en comentario |
+| **B2. NormalMode + overlay** | `system/window/ConserjeOverlayService.kt`, nuevo `modes/normal/NormalMode.kt`, nuevo `ui/overlay/OverlayHost.kt` | El overlay deja de crear `SingleStepExecutor`; `NormalMode` envía eventos y dibuja según `EngineState`. `OverlayHost` monta un `ComposeView` en `TYPE_ACCESSIBILITY_OVERLAY` con su propio `LifecycleOwner`/`SavedStateRegistryOwner`; se migran a Compose solo la **confirmación** y el **banner de resultado** | Comportamiento visible idéntico (textos de `AuraTexts`, tamaños, colores, Confirmar verde / Cancelar rojo); el resto de las Views se migra en las Fases 4 y 6 |
+
+### 12.3 Revisión e integración
+
+- Cada tarea: 1 worker (Sonnet) en su worktree creado desde `feat/modos-aura` → 1 reviewer (Sonnet) de correctitud. B2 lleva además un reviewer de **regresión y accesibilidad** (TalkBack, tamaños, contraste).
+- El orquestador integra A1–A3, corre todo (`:app` + spikes) y luego lanza B1 y B2 en ese orden.
+- **Puerta con el usuario al cerrar la fase:** prueba manual en el POCO X5 Pro con la lista de 10 pasos de `docs/CONTEXTO_CAMBIOS.md` («Prueba manual sugerida»). Si algo del modo Normal cambió, la fase no se cierra.
+
+### 12.4 Definición de terminado de la Fase 1
+
+- `ConserjeOverlayService` ya no referencia `SingleStepExecutor` ni `LLMGateway`.
+- `FSMController` antiguo eliminado o envuelto; un solo flujo de estados (`EngineState`).
+- 43 pruebas actuales de `:app` en verde + pruebas nuevas del motor, router y estabilizador; lint sin errores nuevos.
+- Prueba manual de 10 pasos en teléfono sin diferencias visibles respecto a `325ed69`.
+- `docs/CONTEXTO_CAMBIOS.md` con una sección corta de la Fase 1.
+
+Estimación: 1 a 1.5 semanas, de ellas la Ola B es la más riesgosa (B2 toca el archivo más grande del proyecto).
+
+## 13. Pendientes abiertos
+
+| Pendiente | Responsable | Bloquea |
+| --- | --- | --- |
+| Correr el spike de Gemma en **CPU** y anotar en `FASE0_GEMMA.md` | Usuario (teléfono) + orquestador (CSV) | Nada; informa la Fase 2 |
+| Medir **E4B** (requiere ~3.7 GB libres; el teléfono tiene ~4.5 GB) | Usuario | Nada; decisión opcional E2B/E4B |
+| Prueba completa de **gestos**: 10 intentos por gesto y 5 min de reposo | Usuario | Fase 6 (criterio < 1 falso positivo / 5 min) |
+| Probar el **prompt de simplificar pantalla** solo con nodos clicables y respuesta corta | Worker en `:spike-gemma` | Decidir si Simple puede ser local (Fase 4) |
+| **Regresar E2B a AI Edge Gallery** (está movido a la carpeta del spike con permiso `664`) | Orquestador por `adb` | Nada; Gallery no puede usar E2B mientras tanto |
+| Borrar restos de `.claude/worktrees/upgrade-toolchain` (archivos bloqueados por un daemon) | Orquestador | Nada |
+| Ejemplos de «mándale a…» en el prompt de intención (falló 5/5) | Fase 2 | — |
