@@ -2,4 +2,12 @@
     <string name="app_name">AURA</string>
     <color name="ic_launcher_background">#0D1B2A</color>
     <string name="accessibility_service_description">AURA Accessibility Service for intelligent orchestration.</string>
+    <string name="model_download_channel_name">Descarga del ayudante sin internet</string>
+    <string name="model_download_title">AURA: ayudante sin internet</string>
+    <string name="model_download_starting">Preparando la descarga…</string>
+    <string name="model_download_progress">Descargando… %1$d %%</string>
+    <string name="model_download_verifying">Comprobando el archivo…</string>
+    <string name="model_download_cancel">Cancelar</string>
+    <string name="model_download_done">Listo. Ya puedes usar AURA sin internet.</string>
+    <string name="model_download_paused">Descarga en pausa. Ábrela de nuevo para continuar.</string>
 </resources>
