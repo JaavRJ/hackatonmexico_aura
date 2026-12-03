@@ -206,7 +206,7 @@ class ContratosTest {
     fun `los casos de benchmark validan con el mismo contrato`() {
         val caso = Benchmarks.casoSimplificar(pantalla)
         assertTrue(caso.validar(pantallaValida).valido)
-        assertEquals(3, Benchmarks.casosIntencion().size)
+        assertEquals(15, Benchmarks.casosIntencion().size)
         assertTrue(Benchmarks.casoRespuestas().usuario.contains("¿Como sigues hoy?"))
     }
 }

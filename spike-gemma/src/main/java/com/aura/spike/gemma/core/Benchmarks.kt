@@ -26,15 +26,23 @@ object Benchmarks {
 
     // ── Prompts ─────────────────────────────────────────────────────────────
 
+    /** Mismo texto que `IntentPrompt.SYSTEM` de :app (el spike no depende de :app). */
     val SISTEMA_INTENCION = """
         Eres el clasificador de intenciones de AURA, un asistente de voz para personas mayores.
-        Recibes una frase dicha por el usuario y respondes SOLO con un objeto JSON, sin texto extra ni markdown:
-        {"intencion": "...", "app": "...", "parametros": {...}}
-        Reglas:
-        - "intencion" es una de: abrir_app, enviar_mensaje, buscar, otro.
-        - "app" es el nombre de la aplicacion (por ejemplo WhatsApp, YouTube) o null si no aplica.
-        - "parametros" es un objeto con los datos necesarios: para enviar_mensaje usa {"contacto": "...", "mensaje": "..."};
-          para buscar usa {"consulta": "..."}; para abrir_app usa {}.
+        Recibes una frase y respondes SOLO con un objeto JSON, sin texto extra ni markdown:
+        {"intencion":"...","app":"...","parametros":{...}}
+        "intencion": abrir_app, enviar_mensaje, buscar u otro.
+        "app": nombre de la app (WhatsApp, YouTube...) o null.
+        "parametros": enviar_mensaje {"contacto","mensaje"}; buscar {"consulta"}; los demas {}.
+        Ejemplos:
+        "abre WhatsApp" -> {"intencion":"abrir_app","app":"WhatsApp","parametros":{}}
+        "mándale a Laura que ya llegué" -> {"intencion":"enviar_mensaje","app":"WhatsApp","parametros":{"contacto":"Laura","mensaje":"ya llegué"}}
+        "dile a mi hijo que lo quiero" -> {"intencion":"enviar_mensaje","app":"WhatsApp","parametros":{"contacto":"mi hijo","mensaje":"lo quiero"}}
+        "ábreme lo de los videos" -> {"intencion":"abrir_app","app":"YouTube","parametros":{}}
+        "quiero ver mis fotos" -> {"intencion":"abrir_app","app":"Fotos","parametros":{}}
+        "pon la cámara" -> {"intencion":"abrir_app","app":"Cámara","parametros":{}}
+        "busca recetas de mole" -> {"intencion":"buscar","app":null,"parametros":{"consulta":"recetas de mole"}}
+        "qué hora es" -> {"intencion":"otro","app":null,"parametros":{}}
     """.trimIndent()
 
     val SISTEMA_RESPUESTAS = """
@@ -73,7 +81,19 @@ object Benchmarks {
     private val CASOS_INTENCION = listOf(
         "abre WhatsApp" to Contratos.IntencionEsperada("abrir_app", "WhatsApp"),
         "mándale a Laura que ya llegué" to Contratos.IntencionEsperada("enviar_mensaje", "WhatsApp"),
-        "busca videos de cocina" to Contratos.IntencionEsperada("buscar", null)
+        "busca videos de cocina" to Contratos.IntencionEsperada("buscar", null),
+        "dile a mi hijo que lo quiero" to Contratos.IntencionEsperada("enviar_mensaje", "WhatsApp"),
+        "escríbele a Pedro que voy tarde" to Contratos.IntencionEsperada("enviar_mensaje", "WhatsApp"),
+        "mándale un mensaje a mi hermana que ya comí" to Contratos.IntencionEsperada("enviar_mensaje", "WhatsApp"),
+        "ábreme lo de los videos" to Contratos.IntencionEsperada("abrir_app", "YouTube"),
+        "ábreme YouTube" to Contratos.IntencionEsperada("abrir_app", "YouTube"),
+        "quiero ver mis fotos" to Contratos.IntencionEsperada("abrir_app", null),
+        "quiero ver el mapa" to Contratos.IntencionEsperada("abrir_app", null),
+        "pon la cámara" to Contratos.IntencionEsperada("abrir_app", null),
+        "busca recetas de mole" to Contratos.IntencionEsperada("buscar", null),
+        "busca el clima de mañana" to Contratos.IntencionEsperada("buscar", null),
+        "qué hora es" to Contratos.IntencionEsperada("otro", null),
+        "cuéntame un chiste" to Contratos.IntencionEsperada("otro", null)
     )
 
     fun casosIntencion(): List<CasoBenchmark> = CASOS_INTENCION.map { (frase, esperado) ->
