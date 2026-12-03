@@ -1,6 +1,7 @@
 package com.aura.mvp.system.settings
 
 import android.content.Context
+import com.aura.mvp.engine.contracts.ModelPreference
 
 /** Persistent choices shared by the activity and the floating assistant. */
 class AssistantPreferences(context: Context) {
@@ -17,4 +18,13 @@ class AssistantPreferences(context: Context) {
     var silenceSeconds: Int
         get() = store.getInt("silence_seconds", 5).coerceIn(3, 10)
         set(value) { store.edit().putInt("silence_seconds", value.coerceIn(3, 10)).apply() }
+    /** Dónde se entienden las peticiones (Fase 2). Se guarda por nombre; un valor desconocido vuelve al predeterminado. */
+    var modelPreference: ModelPreference
+        get() = ModelPreference.entries.firstOrNull { it.name == store.getString("model_preference", null) }
+            ?: ModelPreference.LOCAL_AND_CLOUD
+        set(value) { store.edit().putString("model_preference", value.name).apply() }
+    /** Descargar el modelo local solo con Wi-Fi (predeterminado: sí). */
+    var wifiOnlyDownload: Boolean
+        get() = store.getBoolean("wifi_only_download", true)
+        set(value) { store.edit().putBoolean("wifi_only_download", value).apply() }
 }
