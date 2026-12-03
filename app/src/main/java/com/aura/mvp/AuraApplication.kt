@@ -12,6 +12,7 @@ class AuraApplication : Application() {
         // Solo en debug: los logs pueden incluir lo que dice la persona o lo que hay en su pantalla.
         if (BuildConfig.DEBUG) Timber.plant(Timber.DebugTree())
         Timber.d("AURA Application Started")
+        com.aura.mvp.engine.AuraContainer.init(this)
 
         // Arranca el FAB "Conserje" si el permiso de overlay ya está concedido.
         // Si no hay permiso, MainActivity guía al usuario para obtenerlo.

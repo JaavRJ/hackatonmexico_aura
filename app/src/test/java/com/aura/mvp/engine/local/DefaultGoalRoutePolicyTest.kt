@@ -63,7 +63,7 @@ class DefaultGoalRoutePolicyTest {
     }
 
     @Test fun `offline con modelo y OPEN_APP abre la app`() = runTest {
-        for (st in listOf(LocalModelStatus.Downloaded, ready, LocalModelStatus.Loading)) {
+        for (st in listOf(LocalModelStatus.Downloaded, LocalModelStatus.Verifying, ready, LocalModelStatus.Loading)) {
             val h = H(status = st, result = ParsedIntent(IntentKind.OPEN_APP, app = "  WhatsApp "))
             assertEquals(
                 GoalRoute.Local(AgentAction.DiagnoseAndLaunchApp("WhatsApp"), GoalRoute.Source.LOCAL_MODEL),

@@ -46,7 +46,8 @@ class DefaultGoalRoutePolicy(
         val offline = !online
         setOffline(offline)
         val available = when (modelStatus()) {
-            LocalModelStatus.Downloaded, LocalModelStatus.Loading, is LocalModelStatus.Ready -> true
+            // Verifying: ensureLoaded() espera a que termine la comprobación inicial y luego carga.
+            LocalModelStatus.Downloaded, LocalModelStatus.Verifying, LocalModelStatus.Loading, is LocalModelStatus.Ready -> true
             LocalModelStatus.NotDownloaded, is LocalModelStatus.Downloading, is LocalModelStatus.Failed -> false
         }
         if (!available) return GoalRoute.Unavailable(AuraTexts.offlineSimpleOnly(offline))
