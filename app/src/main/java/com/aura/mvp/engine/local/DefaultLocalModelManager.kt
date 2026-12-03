@@ -23,7 +23,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.io.File
-import java.io.IOException
 
 /** Resultado de verificar el archivo: se guarda para no recalcular 2.6 GB en cada arranque. */
 data class VerifiedRecord(val sizeBytes: Long, val lastModified: Long, val sha256: String)
@@ -43,6 +42,8 @@ fun interface DownloadServiceLauncher {
  * Dueño único del archivo del modelo y del runtime.
  *
  * Decisiones:
+ * - [ensureLoaded] espera a la verificación inicial del arranque, pero devuelve false durante la
+ *   verificación final de una descarga (estado `Verifying` con descarga en curso).
  * - Con un archivo del tamaño correcto al arrancar (p. ej. copiado con `adb push`) el estado es
  *   [LocalModelStatus.Verifying] hasta confirmar el SHA-256 (o el registro guardado). [ensureLoaded] espera
  *   a esa verificación y [startDownload] no hace nada mientras dura.
@@ -120,7 +121,7 @@ class DefaultLocalModelManager(
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (e: IOException) {
+        } catch (e: Exception) {
             Timber.w(e, "LocalModelManager: no se pudo comprobar el archivo")
             _status.value = LocalModelStatus.Failed("No se pudo comprobar el archivo", true)
         }
@@ -161,6 +162,12 @@ class DefaultLocalModelManager(
     private suspend fun runDownload(wifiOnly: Boolean, token: Any) {
         try {
             doDownload(wifiOnly, token)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            // El scope no tiene handler: ninguna excepción debe escapar.
+            Timber.e(t, "LocalModelManager: error inesperado en la descarga")
+            setIfCurrent(token) { LocalModelStatus.Failed("La descarga falló. Puedes reintentar.", true) }
         } finally {
             synchronized(lock) { if (currentToken === token) currentToken = null }
         }
@@ -180,8 +187,12 @@ class DefaultLocalModelManager(
         when (result) {
             is DownloadResult.Done -> {
                 val file = result.file
-                store.write(VerifiedRecord(file.length(), file.lastModified(), spec.sha256))
-                setIfCurrent(token) { LocalModelStatus.Downloaded }
+                synchronized(lock) {
+                    if (currentToken === token) {
+                        store.write(VerifiedRecord(file.length(), file.lastModified(), spec.sha256))
+                        _status.value = LocalModelStatus.Downloaded
+                    }
+                }
             }
             is DownloadResult.Failed -> setIfCurrent(token) { LocalModelStatus.Failed(result.reason, result.retryable) }
         }
@@ -205,6 +216,7 @@ class DefaultLocalModelManager(
             download = downloadJob
             currentToken = null
             download?.cancel()
+            verifyJob?.cancel()
             // Estado inmediato para la interfaz; la limpieza real sigue en segundo plano.
             if (_status.value is LocalModelStatus.Downloading || _status.value == LocalModelStatus.Verifying) {
                 _status.value = LocalModelStatus.NotDownloaded

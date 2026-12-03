@@ -395,9 +395,12 @@ class DefaultLocalModelManagerTest {
             awaitProgress(m)
             m.cancelDownload()
             assertEquals(LocalModelStatus.NotDownloaded, m.status.value)
-            kotlinx.coroutines.delay(600)
+            kotlinx.coroutines.delay(300)
+            val frozen = File(dir, "m.bin.part").length()
+            kotlinx.coroutines.delay(1500)
             assertEquals(LocalModelStatus.NotDownloaded, m.status.value)
             assertTrue(File(dir, "m.bin.part").exists())
+            assertEquals(frozen, File(dir, "m.bin.part").length())
             assertFalse(File(dir, "m.bin").exists())
             scope.cancel()
         }
@@ -414,7 +417,70 @@ class DefaultLocalModelManagerTest {
             kotlinx.coroutines.withTimeout(10_000) { while (File(dir, "m.bin.part").exists()) kotlinx.coroutines.delay(20) }
             kotlinx.coroutines.delay(300)
             assertEquals(LocalModelStatus.NotDownloaded, m.status.value)
+            assertFalse(File(dir, "m.bin").exists())
             scope.cancel()
         }
+    }
+
+    @Test fun `cancelar y volver a empezar completa bien y el job viejo no escribe estado`() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody(Buffer().write(data)).throttleBody(5_000, 100, java.util.concurrent.TimeUnit.MILLISECONDS))
+            val n = 20_000
+            server.enqueue(
+                MockResponse().setResponseCode(206).setHeader("Content-Range", "bytes $n-${data.size - 1}/${data.size}")
+                    .setBody(Buffer().write(data.copyOfRange(n, data.size)))
+            )
+            val scope = kotlinx.coroutines.CoroutineScope(Dispatchers.IO + kotlinx.coroutines.SupervisorJob())
+            val m = slowManager(server, scope)
+            m.startDownload(true)
+            awaitProgress(m)
+            m.cancelDownload()
+            // Para que la reanudación pida un Range conocido, se fija el .part a un tamaño exacto tras detenerse.
+            kotlinx.coroutines.delay(400)
+            File(dir, "m.bin.part").writeBytes(data.copyOf(n))
+            m.startDownload(true)
+            kotlinx.coroutines.withTimeout(10_000) {
+                m.status.first { it == LocalModelStatus.Downloaded || it is LocalModelStatus.Failed }
+            }
+            assertEquals(LocalModelStatus.Downloaded, m.status.value)
+            assertTrue(File(dir, "m.bin").readBytes().contentEquals(data))
+            scope.cancel()
+        }
+    }
+
+    @Test fun `deleteModel durante Verifying cancela la verificacion y borra`() = runTest {
+        placeModel()
+        val gate = CompletableDeferred<Unit>()
+        val m = DefaultLocalModelManager(
+            spec = spec, dir = dir, llmFactory = { FakeLocalLlm() }, downloader = ModelDownloader(reserveBytes = 0L),
+            store = MemoryStore(), sha256 = { gate.await(); ModelFileVerifier.sha256(it) }, isUnmetered = { true },
+            freeBytes = { Long.MAX_VALUE / 2 }, serviceLauncher = { }, scope = this,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+        assertEquals(LocalModelStatus.Verifying, m.status.value)
+        m.deleteModel()
+        advanceUntilIdle()
+        assertEquals(LocalModelStatus.NotDownloaded, m.status.value)
+        assertFalse(File(dir, "m.bin").exists())
+    }
+
+    @Test fun `ensureLoaded espera a la verificacion inicial`() = runTest {
+        placeModel()
+        val gate = CompletableDeferred<Unit>()
+        val llm = FakeLocalLlm()
+        val m = DefaultLocalModelManager(
+            spec = spec, dir = dir, llmFactory = { llm }, downloader = ModelDownloader(reserveBytes = 0L),
+            store = MemoryStore(), sha256 = { gate.await(); ModelFileVerifier.sha256(it) }, isUnmetered = { true },
+            freeBytes = { Long.MAX_VALUE / 2 }, serviceLauncher = { }, scope = this,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+        val load = async { m.ensureLoaded() }
+        advanceUntilIdle()
+        assertFalse(load.isCompleted)
+        assertTrue(llm.loads.isEmpty())
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertTrue(load.await())
+        assertEquals(1, llm.loads.size)
     }
 }
