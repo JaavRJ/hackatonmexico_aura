@@ -115,8 +115,19 @@ class ReplyCoordinator(
     fun start() {
         if (collectors != null) return
         collectors = scope.launch {
-            launch { source.chats.collect { onChat(it) } }
-            launch { source.dismissed.collect { onDismissed(it) } }
+            launch { source.chats.collect { guarded("onChat") { onChat(it) } } }
+            launch { source.dismissed.collect { guarded("onDismissed") { onDismissed(it) } } }
+        }
+    }
+
+    /** Una excepción en el manejo de un evento no debe matar el proceso ni detener la recolección. */
+    private inline fun guarded(what: String, block: () -> Unit) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.e("Respuestas: falló %s (%s)", what, e::class.simpleName)
         }
     }
 
@@ -207,10 +218,16 @@ class ReplyCoordinator(
             while (true) {
                 delay(pollMs)
                 if (current !== s) return@launch
-                if (s.phase != Phase.SENDING && !canShow(s.chat)) {
-                    Timber.d("Respuestas: se cierra la tarjeta (reglas)")
-                    close()
-                    return@launch
+                try {
+                    if (s.phase != Phase.SENDING && !canShow(s.chat)) {
+                        Timber.d("Respuestas: se cierra la tarjeta (reglas)")
+                        close()
+                        return@launch
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Timber.e("Respuestas: falló la revisión de reglas (%s)", e::class.simpleName)
                 }
             }
         }

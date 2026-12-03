@@ -63,10 +63,11 @@ class ReplyCoordinatorTest {
         var foreground: String? = "com.instagram.android"
         var busy = false
         var turbo = false
+        var explodeOnce = false
         val accepted = mutableListOf<String>()
         val coordinator = ReplyCoordinator(
             source, suggester, sender, card, dialogs, scope,
-            enabled = { enabled }, suspended = { suspended }, foregroundPackage = { foreground },
+            enabled = { enabled }, suspended = { suspended }, foregroundPackage = { if (explodeOnce) { explodeOnce = false; error("boom") } else foreground },
             engineBusy = { busy }, turbo = { turbo }, onChatAccepted = { accepted += it.key },
             clock = { scope.testScheduler.currentTime }
         )
@@ -490,5 +491,17 @@ class ReplyCoordinatorTest {
         assertEquals(listOf("a"), r2.accepted)
         assertFalse(r2.coordinator.isActive)
         r.coordinator.stop(); r2.coordinator.stop()
+    }
+
+    @Test
+    fun `una excepcion al evaluar un chat no detiene la recoleccion`() = runTest {
+        val r = rig()
+        r.explodeOnce = true
+        r.send(sampleChat(key = "uno")); runCurrent()
+        assertFalse(r.coordinator.isActive)
+        r.send(sampleChat(key = "dos")); runCurrent()
+        assertTrue(r.coordinator.isActive)
+        assertEquals("dos", r.last!!.chat.key)
+        r.coordinator.stop()
     }
 }

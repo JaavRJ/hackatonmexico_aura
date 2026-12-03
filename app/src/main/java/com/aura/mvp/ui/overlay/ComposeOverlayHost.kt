@@ -166,7 +166,8 @@ class ComposeOverlayHost(
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            y = dp(28)
+            // Bajo el heads-up de WhatsApp (~5 s) para que no tape la tarjeta.
+            y = dp(112)
         }
         replyCard.show(params, afterShown = { it.announceForAccessibility(ReplyCardModel.announcement(state)) }) {
             val s = replyState

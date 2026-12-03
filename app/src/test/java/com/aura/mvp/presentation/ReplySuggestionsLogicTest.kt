@@ -32,7 +32,7 @@ class ReplySuggestionsLogicTest {
     @Test fun `la privacidad es honesta y usa los nombres de la pantalla del ayudante`() {
         val all = ReplySuggestionsTexts.PRIVACY_READ + ReplySuggestionsTexts.PRIVACY_WHERE +
             ReplySuggestionsTexts.PRIVACY_SEND + ReplySuggestionsTexts.APPS
-        listOf("WhatsApp", "Telegram", "Mensajes", "grupos", "ayudante sin internet", "por internet",
+        listOf("WhatsApp", "Telegram", "Mensajes", "grupos", "Sin internet", "por internet", "más rápido",
             "nunca sale", "hasta que tú eliges").forEach { assertTrue(all.contains(it), it) }
         assertTrue(ReplySuggestionsTexts.PRIVACY_WHERE.contains("«${LocalModelTexts.CLOUD_AND_PHONE}»"))
         assertTrue(ReplySuggestionsTexts.PRIVACY_WHERE.contains("«${LocalModelTexts.PHONE_ONLY}»"))
