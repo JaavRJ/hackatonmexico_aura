@@ -138,3 +138,11 @@ Versiones (antes → después), verificadas en fuentes oficiales el 2026-11-18:
 Se quitó: `android.suppressUnsupportedCompileSdk=35` (AGP 8.13 soporta hasta API 36), `-Xskip-metadata-version-check` en `:spike-gemma`, y los bloques `kotlinOptions { jvmTarget }`, reemplazados por `kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_11) } }` en los tres módulos (el target sigue siendo 11).
 
 JDK de Gradle: Gradle 8.14 corre con JDK 17 a 24; el soporte de JDK 25 llega con Gradle 9.1 ([compatibilidad](https://docs.gradle.org/current/userguide/compatibility.html)). El JBR 25 de Android Studio 2026.2 por defecto **no sirve** para este proyecto. En Android Studio: Settings > Build, Execution, Deployment > Build Tools > Gradle > «Gradle JDK» y elegir un JDK 17 o 21 (por ejemplo `jbr-17`, o un JDK instalado). En línea de comandos, usar JDK 17 o 21 en `JAVA_HOME`. No se versiona ninguna ruta local de JDK.
+
+## Fase 1: motor separado de la presentación (2 dic 2026)
+
+- El overlay ya no llama al ejecutor: `NormalMode` envía `EngineEvent` (`Goal`, `Answer`, `Confirm`, `Cancel`) a `AuraEngine` (`DefaultAuraEngine`) y dibuja según `EngineState`. `AuraContainer` arma las instancias (inyección manual).
+- Modelos: `LLMGateway` es una fachada sobre `ModelRouter` (Gemini y Groq como `LanguageModel`, mismo fallback y mismas peticiones HTTP).
+- Esperas: el ejecutor espera a que la pantalla deje de cambiar (`ScreenStabilizer`) en lugar de pausas fijas de 250–800 ms.
+- La confirmación de acción sensible y el banner de resultado se dibujan con Compose (`ComposeOverlayHost`) con los mismos textos, colores y tamaños; el resto sigue en Views hasta las Fases 4 y 6.
+- Detalle y diferencias aceptadas: `docs/PLAN_MODOS_AURA.md` §12.2.1 y §12.2.2.

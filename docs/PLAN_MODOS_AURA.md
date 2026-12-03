@@ -10,7 +10,7 @@ Origen: *Proyecto 2: Definición de propuestas con Design Thinking* (AURA Lab, I
 | --- | --- | --- |
 | 0. Spikes | **Hecha con pendientes menores** (ver §13) | `docs/spikes/FASE0_*.md`, CSV en `docs/spikes/`, commits `868c736` y `325ed69` |
 | Cadena de compilación | **Hecha** | AGP 8.13.2, Gradle 8.14.7, Kotlin 2.4.21 (`86bdbdd`) |
-| 1. Arquitectura | **Ola A integrada; falta Ola B** (B1 y B2, §12) | Contratos `befc6fc`; merges `a540f51` (A2), `fa2ee9e` (A3), `95349ee` (A1); 77 pruebas de `:app` en verde |
+| 1. Arquitectura | **Olas A y B integradas; falta la prueba manual en el teléfono** (§12.4) | Contratos `befc6fc`; merges `a540f51` (A2), `fa2ee9e` (A3), `95349ee` (A1), `2c7a2fd` (B1), B2 (ver §12.2.2); 118 pruebas de `:app` en verde |
 | 2 a 7 | Pendientes | — |
 
 Decisiones tomadas con los datos de la Fase 0:
@@ -413,6 +413,24 @@ Hallazgos que pasan a la Ola B:
 - **B2:** `Acting.description` arranca con `AuraTexts.WORKING`; el texto por acción llega por `onStatus`. La regla de aclaración ya vive en `ClarificationContext.combine`; quitar la copia del overlay.
 - **Regla del harness:** cada reviewer confirma en los XML que el número de pruebas ejecutadas coincide con los `@Test` (JUnit 5 ignora en silencio los que no devuelven `Unit`).
 
+### 12.2.2 Resultado de la Ola B (2 dic 2026)
+
+| Tarea | Revisión | Vueltas | Qué quedó |
+| --- | --- | --- | --- |
+| B1 Ejecutor con pantalla estable | Aprobada; timeouts bajados por el orquestador | 1 (constantes) | `PostActionSettler` (quietud 250–300 ms; tope 1.2 s por acción, 3 s al abrir app); `ScreenStabilizer.runAndAwaitStable` se suscribe antes del gesto; solo quedan `delay` de 100 ms (pintar TouchLock) y el sondeo de 250 ms; 8 pruebas |
+| B2 NormalMode + overlay | Correctitud: aprobada. Regresión/accesibilidad: aprobada | 1 (hallazgos menores) | `AuraContainer`, `NormalMode`, `NormalPresentation`, `NormalSurface`, `ComposeOverlayHost` + `OverlayLifecycleOwner`; confirmación y banner en Compose con valores idénticos; overlay de 1 336 a ~1 100 líneas sin `SingleStepExecutor` ni `LLMGateway`; 33 pruebas |
+
+Integrado: 118 pruebas de `:app`, 29 de `:spike-gemma` y 26 de `:spike-gestos` en verde (por variante); lint 0 errores (44 warnings, sin cambio).
+
+Diferencias de comportamiento aceptadas (revisadas):
+
+- Tras aprobar una confirmación, el bloqueo táctil vuelve de inmediato con «Trabajando en eso…» (antes la pantalla quedaba libre hasta la siguiente acción).
+- La respuesta a una aclaración no repite la elección de app de mensajería ni la revisión previa; el `turbo` es el de la petición original.
+- Las ventanas Compose usan `TYPE_APPLICATION_OVERLAY`, igual que las Views que reemplazan (el contexto no es el del `AccessibilityService`); el tipo es configurable en `ComposeOverlayHost`.
+- Con video o animación continua cada acción espera hasta 1.2 s (antes 0.4–0.5 s fijos); con pantalla quieta, menos que antes.
+
+Qué revisar en el teléfono además de la lista de 10 pasos: medida de la ventana Compose sin parpadeo; TalkBack lee el banner una sola vez y alcanza Confirmar → Cancelar; ripple al pulsar; `fontScale` 1.4 y 2.0; modo oscuro de la tarjeta; tiempos en apps con video.
+
 ### 12.3 Revisión e integración
 
 - Cada tarea: 1 worker (Sonnet) en su worktree creado desde `feat/modos-aura` → 1 reviewer (Sonnet) de correctitud. B2 lleva además un reviewer de **regresión y accesibilidad** (TalkBack, tamaños, contraste).
@@ -438,5 +456,5 @@ Estimación: 1 a 1.5 semanas, de ellas la Ola B es la más riesgosa (B2 toca el 
 | Prueba completa de **gestos**: 10 intentos por gesto y 5 min de reposo | Usuario | Fase 6 (criterio < 1 falso positivo / 5 min) |
 | Probar el **prompt de simplificar pantalla** solo con nodos clicables y respuesta corta | Worker en `:spike-gemma` | Decidir si Simple puede ser local (Fase 4) |
 | **Regresar E2B a AI Edge Gallery** (está movido a la carpeta del spike con permiso `664`) | Orquestador por `adb` | Nada; Gallery no puede usar E2B mientras tanto |
-| Borrar restos de `.claude/worktrees/upgrade-toolchain` y `a3-motor` (archivos bloqueados por el daemon de Gradle; requiere `gradlew --stop` y permiso del usuario) | Usuario u orquestador con permiso | Nada |
+| Borrar restos de `.claude/worktrees/upgrade-toolchain`, `a3-motor` y `b1-ejecutor` (este último por «Filename too long»; `git config core.longpaths true` o borrar desde PowerShell con `\?\`) (archivos bloqueados por el daemon de Gradle; requiere `gradlew --stop` y permiso del usuario) | Usuario u orquestador con permiso | Nada |
 | Ejemplos de «mándale a…» en el prompt de intención (falló 5/5) | Fase 2 | — |

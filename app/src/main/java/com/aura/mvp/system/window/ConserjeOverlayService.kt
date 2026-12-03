@@ -83,7 +83,7 @@ class ConserjeOverlayService(private val context: Context) : NormalSurface {
     )
 
     init {
-        // Construir el motor crea LLMGateway y compañía: un fallo ahí no debe tumbar el servicio.
+        // Construir el motor crea el gateway del modelo y compañía: un fallo ahí no debe tumbar el servicio.
         try {
             normalMode.attach(AuraContainer.engine, composeHost)
         } catch (e: Exception) {
