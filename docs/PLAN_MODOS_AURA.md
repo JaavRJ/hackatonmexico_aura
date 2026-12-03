@@ -1,6 +1,8 @@
 # Plan: AURA con modos (Simple y Neuro-Switch), Gemma 4 local y rutinas aprendidas
 
-Creado: 18 de noviembre de 2026. Última actualización: 2 de diciembre de 2026.
+Creado: 18 de noviembre de 2026. Última actualización: 3 de diciembre de 2026.
+
+> **¿Eres del equipo y vienes a trabajar?** Ve directo a la **§16** (cómo arrancar, cómo tomar una tarea y el tablero de tareas libres). Lo demás es contexto y el historial de lo que ya se hizo.
 Rama: `feat/modos-aura` (sale de `fix/resultados-interfaz`, commit `ce8a24c`).
 Origen: *Proyecto 2: Definición de propuestas con Design Thinking* (AURA Lab, IHC 6BM2).
 
@@ -13,7 +15,11 @@ Origen: *Proyecto 2: Definición de propuestas con Design Thinking* (AURA Lab, I
 | 1. Arquitectura | **Olas A y B integradas; falta la prueba manual en el teléfono** (§12.4) | Contratos `befc6fc`; merges `a540f51` (A2), `fa2ee9e` (A3), `95349ee` (A1), `2c7a2fd` (B1), B2 (ver §12.2.2); 118 pruebas de `:app` en verde |
 | 2. Gemma local | **Olas A y B integradas; falta la prueba en el teléfono** (§14.3) | Contratos `1e9b447`; merges A3 `f1beebc`, A1 `1fa83cc`, A2 `5a168b3`, B2 `e0b6b9d`, B1 `e4f7deb`; 228 pruebas de `:app` en verde |
 | 5. Respuestas sugeridas | **Olas A y B integradas, con búsqueda de bugs; instalada en el POCO. Falta la prueba en el teléfono** (§15.4) | Contratos `49329ab`; merges A2 `ef4827d`, A3 `d3e7490`, A1 `2613169`, B2 `63bf035`, B1 `aeb05b5`, arreglos `5339fae`; 334 pruebas de `:app` en verde |
-| 3, 4, 6, 7 | Pendientes | — |
+| 3. Rutinas | **Desglosada en tareas para el equipo** (§16.4) | — |
+| 4. Modo Simple | **Desglosada en tareas para el equipo** (§16.5) | — |
+| 6. Neuro-Switch | **Desglosada en tareas para el equipo** (§16.6) | Base en `spike-gestos/` (clasificador y calibrador ya probados en JVM) |
+| 7. Selector de modo y validación | **Desglosada** (§16.7); va al final | — |
+| Pruebas en el teléfono de las Fases 1, 2 y 5 | **Pendientes; son las tareas más urgentes** (§16.3) | — |
 
 Decisiones tomadas con los datos de la Fase 0:
 
@@ -459,7 +465,8 @@ Estimación: 1 a 1.5 semanas, de ellas la Ola B es la más riesgosa (B2 toca el 
 | Probar el **prompt de simplificar pantalla** solo con nodos clicables y respuesta corta | Worker en `:spike-gemma` | Decidir si Simple puede ser local (Fase 4) |
 | ~~Regresar E2B a AI Edge Gallery~~ Ya no aplica: el 2 dic 2026 el archivo se movió por adb a AURA y el `mv` entre carpetas de apps (copia + borrado en FUSE) lo truncó a 2.2 GB por falta de espacio. Se renombró a `.part` en `com.aura.mvp/files/models/` para que la descarga reanudable de AURA complete los ~377 MB y verifique el SHA-256. El spike y Gallery quedan sin E2B; para medir las 15 frases, copiar el archivo de AURA a la carpeta del spike (copiar, verificar y solo después borrar; el teléfono tiene ~2.4 GB libres) | Usuario + orquestador | Medición del spike |
 | Borrar restos de `.claude/worktrees/` (`upgrade-toolchain`, `a3-motor`, `b1-ejecutor`, `b2-normal-mode`): unos bloqueados por el daemon de Gradle (`gradlew --stop`), otros por «Filename too long» (`git config core.longpaths true` y volver a borrar) | Usuario u orquestador con permiso | Nada |
-| Ejemplos de «mándale a…» en el prompt de intención (falló 5/5) | Fase 2, tarea A1 (§14.2) | — |
+| ~~Ejemplos de «mándale a…» en el prompt de intención (falló 5/5)~~ Hecho en la Fase 2 (`IntentPrompt`, 8 ejemplos); falta medirlo en el teléfono (T-02) | — | — |
+| Ramas viejas ya integradas (`f5/*`, `fase1/*`, `chore/upgrade-toolchain`, `spike/*`) y worktrees en `.claude/worktrees/` | Ver T-00 (§16.3) | Nada, pero confunden al equipo |
 
 ## 14. Fase 2 lista para ejecutar: Gemma local
 
@@ -648,3 +655,127 @@ Sin verificar (solo compila y pasa pruebas JVM): todo lo que depende de WhatsApp
 5. Ensayo: con Instagram abierto, que alguien mande un WhatsApp **individual** (no grupo) → tarjeta → elegir → «Enviar» → comprobar que llegó. Repetir «Con mi voz» y «Ahora no».
 6. Opcional: probar en modo avión con el ayudante descargado (la primera vez tarda ~20–35 s).
 
+
+## 16. Trabajo para el equipo (desde el 3 dic 2026)
+
+Hasta aquí el plan lo ejecutó un orquestador con agentes (§9.1). Desde ahora lo trabajan personas del equipo, así que esta sección dice cómo arrancar, cómo tomar una tarea sin chocar con otro y qué tareas están libres. Las reglas del harness siguen valiendo: **una tarea = sus propios archivos, contrato antes que código y nada terminado sin evidencia**.
+
+### 16.1 Arrancar (una vez por persona)
+
+1. Clonar y cambiarse a la rama de trabajo: `git fetch origin && git switch feat/modos-aura`. (Si no aparece en `origin`, falta T-00.)
+2. Android Studio 2026.2 → Settings → Build Tools → Gradle → **Gradle JDK = 17** (`C:\Program Files\Java\jdk-17` o equivalente). Con el JBR 25 de Studio, Gradle 8.14 no arranca.
+3. Copiar `local.properties.example` a `local.properties`, poner `sdk.dir` y al menos una clave (`GROQ_API_KEY` o `GEMINI_API_KEY`). **Nunca se commitea** (ya está en `.gitignore`). Pidan las claves por privado, no por el grupo.
+4. Comprobar que todo está en verde antes de tocar nada:
+   ```
+   ./gradlew :app:testDebugUnitTest :spike-gemma:testDebugUnitTest :spike-gestos:testDebugUnitTest lint
+   ```
+   Hoy: 334 pruebas de `:app`, 29 de `:spike-gemma`, 26 de `:spike-gestos`, lint 0 errores.
+5. Para probar en teléfono: activar el servicio de accesibilidad de AURA, «Mostrar sobre otras apps» y, para la Fase 5, «Acceso a notificaciones» (pasos de HyperOS en §15.4). El modelo Gemma no se descarga en cada prueba: se copia con `adb` (§14.2.2).
+
+Para entender el código en 15 minutos: §2 (qué había), §8 (arquitectura nueva), `engine/contracts/` (todas las interfaces) y `engine/AuraContainer.kt` (cómo se conectan).
+
+### 16.2 Cómo tomar y entregar una tarea
+
+1. **Apartarla:** poner tu nombre en la columna «Quién» del tablero (§16.3–16.7) en un commit pequeño a `feat/modos-aura`, o avisar en el grupo. Una persona por tarea.
+2. **Rama propia** desde la punta de `feat/modos-aura`: `fase3/t31-recorder`, `fase4/t42-catalogo`… (minúsculas, sin acentos).
+3. **Solo los archivos de tu tarea.** Si necesitas cambiar un contrato (`engine/contracts/`) o un archivo compartido (lista abajo), avisa primero: lo cambia una sola persona en un commit aparte y los demás hacen `rebase`.
+4. **Pruebas con los falsos** de `app/src/test/.../engine/fakes/` (no hace falta teléfono para la lógica). Cuidado: JUnit 5 ignora en silencio un `@Test` que no devuelve `Unit` (p. ej. `= runTest { … }` sin tipo): revisa que el número de pruebas ejecutadas subió.
+5. **Pull request contra `feat/modos-aura`** (no contra `main`) con: qué hace, cómo se probó (comando y número de pruebas), capturas si hay interfaz y qué falta probar en teléfono.
+6. **Revisión por otra persona** con la lista de §16.8. Máximo 2 vueltas; si no se ponen de acuerdo, decide quien coordina.
+7. Integra quien coordina (merge sin squash, como el historial actual) y anota el resultado en la sección de la fase, como en §12.2.1.
+
+**Archivos compartidos (un dueño a la vez, cambios chicos y avisados):** `engine/AuraContainer.kt`, `system/window/ConserjeOverlayService.kt` (1 458 líneas), `AndroidManifest.xml`, `system/settings/AssistantPreferences.kt`, `presentation/MainActivity.kt`, `presentation/AuraTexts.kt`, `gradle/libs.versions.toml`, `app/build.gradle.kts`, `engine/contracts/*`.
+
+### 16.3 Tareas urgentes (antes de abrir más fases)
+
+Todo lo de las Fases 1, 2 y 5 pasa pruebas JVM, pero **nada se ha comprobado en un teléfono real**. Si algo falla ahí, conviene saberlo antes de construir encima.
+
+| ID | Tarea | Necesita | Criterio de terminado | Quién |
+| --- | --- | --- | --- | --- |
+| T-00 | Publicar `feat/modos-aura` en GitHub y borrar ramas ya integradas (`f5/*`, `fase1/*`, `chore/upgrade-toolchain`) y los worktrees de `.claude/worktrees/` (§13). Proteger la rama: PR obligatorio | Acceso al repo | El equipo puede hacer `git switch feat/modos-aura`; solo quedan `main`, `feat/modos-aura`, `fix/resultados-interfaz` y `spike/*` | Coordinador |
+| T-01 | Prueba de la **Fase 1**: lista de 10 pasos de `docs/CONTEXTO_CAMBIOS.md` + lo de §12.2.2 (ventana Compose sin parpadeo, TalkBack, `fontScale` 1.4/2.0, modo oscuro, apps con video) | Teléfono Android 9+ | Tabla de resultados en `docs/pruebas/FASE1_TELEFONO.md`; cada falla abre un issue | |
+| T-02 | Prueba de la **Fase 2**: los 5 puntos del criterio de §14 en modo avión + benchmark de 15 frases del spike (meta ≥ 13/15 correctas, p90 ≤ 8 s) + lo de §14.2.2 | POCO X5 Pro (o 8 GB de RAM) con el modelo | `docs/pruebas/FASE2_TELEFONO.md` y CSV del benchmark en `docs/spikes/` | |
+| T-03 | Prueba de la **Fase 5**: los 7 puntos de §15 con otra persona mandando WhatsApps, con y sin internet | Teléfono con WhatsApp + segundo teléfono | `docs/pruebas/FASE5_TELEFONO.md`; anotar versión de WhatsApp y si trae `MessagingStyle` completo | |
+| T-04 | Pendientes de la Fase 0 (§13): Gemma en **CPU**, medir **E4B** si hay espacio, y la prueba completa de **gestos** (10 intentos por gesto + 5 min en reposo) | POCO X5 Pro | Filas nuevas en `FASE0_GEMMA.md` y `FASE0_GESTOS.md`. **La de gestos bloquea la Fase 6** | |
+| T-05 | Spike: prompt de **simplificar pantalla** solo con nodos clicables y respuesta corta, en `:spike-gemma` | Teléfono con el modelo | Si baja de 8 s con ≥ 90 % de JSON válido, la Fase 4 puede ser local; si no, se queda en nube (decisión anotada en §0) | |
+
+### 16.4 Fase 3: rutinas aprendidas
+
+Diseño en §7. Criterio de terminado en §9. Depende de: nada nuevo (puede empezar ya).
+
+**Paso 0 (una persona, antes que nadie):** contratos en `engine/contracts/Routines.kt`: `Routine`, `RoutineStep` (acción + `NodeSelector` robusto: id de recurso, clase, texto/descripción, posición relativa), `ScreenSignature`, `RoutineStore`, `RoutineRecorder`, `RoutineRunner` (resultado: `Completed`, `FellBack(stepIndex)`, `Failed`), y falsos en `engine/fakes/RoutineFakes.kt`. Decidir aquí **Room o JSON en `filesDir`** (recomendado: JSON con `kotlinx-serialization`, ya está en el proyecto; Room solo si se quieren consultas). Incluir el formato de §7 como prueba de serialización.
+
+| ID | Tarea | Archivos | Criterio de aceptación | Quién |
+| --- | --- | --- | --- | --- |
+| T-31 | Firma de pantalla y selectores | nuevos `engine/routines/ScreenSignatures.kt`, `engine/routines/NodeSelectors.kt` | Firma estable con textos variables distintos (saldo, hora) y distinta entre pantallas; selector resuelve el mismo botón aunque cambie su `n42`; pruebas con snapshots de `ScreenModels` | |
+| T-32 | Grabación | nuevo `engine/routines/DefaultRoutineRecorder.kt`; en `SingleStepExecutor` solo un gancho `onStepExecuted` | Graba pasos con selector y firma antes/después; no graba en apps suspendidas ni campos de contraseña; solo guarda si hubo `CompletionEvidence` | |
+| T-33 | Reproducción | nuevo `engine/routines/DefaultRoutineRunner.kt` | Pasos coincidentes sin llamar al modelo (contarlo con `FakeLanguageModel`); pantalla distinta → `FellBack` desde ese paso; pasos `final`/sensibles pasan por `ActionSandbox`/`FinalActionPolicy`; 2 fallos seguidos desactivan la rutina | |
+| T-34 | Almacenamiento y semillas | nuevos `engine/routines/FileRoutineStore.kt`, `app/src/main/assets/routines/*.json` | 5–8 rutinas semilla (WhatsApp enviar/llamar/abrir chat, YouTube buscar, Spotify reproducir); contadores de éxito/fallo; escritura atómica | |
+| T-35 | Coincidencia y cableado | `engine/local/DefaultGoalRoutePolicy.kt` (nuevo `GoalRoute.Routine`), `engine/AuraContainer.kt` | «Mándale a Laura que ya llegué» con rutina → `Routine` con parámetros; sin rutina → igual que hoy. **Esto también desbloquea `SEND_MESSAGE` sin internet** (§14, punto 3) | |
+| T-36 | Pantalla «Cosas que AURA ya sabe hacer» | nuevo `presentation/RoutinesSection.kt` (+ una línea en `MainActivity`) | Ver y borrar rutinas; revisión de accesibilidad (§16.8) | |
+
+Orden: Paso 0 → T-31, T-34, T-36 en paralelo → T-32, T-33 → T-35. Prueba en teléfono: la segunda vez que se pide «mándale a X por WhatsApp» no hay llamadas al modelo en los pasos que coinciden (verlo en logcat), y con la pantalla cambiada cae al ciclo normal y se recupera.
+
+### 16.5 Fase 4: modo Simple
+
+Diseño en §3. Puede ir **en paralelo con la Fase 6** (archivos distintos). Si T-05 sale bien, el sugeridor puede ser local; si no, nube con caché.
+
+**Paso 0:** `engine/contracts/SimpleScreen.kt`: `SimpleScreen` (título, datos, opciones, pregunta guiada; el JSON de §3), `SimpleOption`, `SimplifyLevel` (`LIGERO`, `TARJETAS`, `GUIADO`), `ScreenSimplifier` (snapshot → `SimpleScreen?`), `SimpleScreenValidator`, `SimpleScreenHost` (lo implementa `ComposeOverlayHost`); falsos en `engine/fakes/SimpleFakes.kt`; preferencia `simplifyLevel` en `AssistantPreferences`.
+
+| ID | Tarea | Archivos | Criterio de aceptación | Quién |
+| --- | --- | --- | --- | --- |
+| T-41 | Prompt, parser y validación | nuevos `engine/simple/SimplifyPrompt.kt`, `CloudScreenSimplifier.kt`, `DefaultSimpleScreenValidator.kt` | Descarta opciones con `nodo` inexistente o no clicable; `datos` que no aparecen textuales en la pantalla se quitan; 3–5 opciones o null; pruebas con pantallas de banco/IMSS/WhatsApp de prueba (reutilizar `PantallaFixture` del spike) | |
+| T-42 | Catálogo de componentes | nuevo paquete `ui/simple/` (`DatoGrande`, `TarjetaAccion`, `TarjetaSensible`, `PreguntaGuiada`, `BarraAtajos`) | ≥ 72 dp, `AuraPalette`, TalkBack lee cada tarjeta, `fontScale` 2.0, modo oscuro; `@Preview` de cada uno | |
+| T-43 | Caché por pantalla | nuevo `engine/simple/SimpleScreenCache.kt` (usa la firma de T-31; si T-31 no está, acordar la interfaz con esa persona) | Misma firma → dibujo instantáneo y se refrescan solo los `datos`; caduca por app actualizada | |
+| T-44 | `SimpleMode` y overlay | nuevos `modes/simple/SimpleMode.kt`, `SimplePresentation.kt`; `ui/overlay/ComposeOverlayHost.kt` (pantalla completa) | Tocar tarjeta → oculta overlay → `TapElement` o `Goal` → pantalla estable → nueva pantalla simple; sensible pide confirmación; los 3 grados | |
+| T-45 | Voz en grado Guiado | `modes/simple/` | La respuesta hablada se compara con las opciones antes de llamar al modelo | |
+
+Orden: Paso 0 → T-41, T-42, T-43 en paralelo → T-44 → T-45.
+
+### 16.6 Fase 6: Neuro-Switch
+
+Diseño en §4. **Bloqueada por la prueba de gestos de T-04** (criterio < 1 falso positivo / 5 min). Mientras tanto se puede adelantar T-61 y T-63.
+
+**Paso 0:** `engine/contracts/Gestures.kt`: `GestureEvent` (`LEFT`, `RIGHT`, `THIRD`, `PAUSE`), `GestureSource` (`Flow<GestureEvent>`), `ThreeOptions` y `ThreeOptionsProposer`; dependencias de CameraX y MediaPipe (ya en `libs.versions.toml`) en `app/build.gradle.kts`; permisos `CAMERA` y `FOREGROUND_SERVICE_CAMERA` en el manifiesto.
+
+| ID | Tarea | Archivos | Criterio de aceptación | Quién |
+| --- | --- | --- | --- | --- |
+| T-61 | Portar clasificador y calibrador | nuevo `engine/gestures/` desde `spike-gestos/.../gesture/` (`Gestos.kt`, `GestureClassifier.kt`, `GestureCalibrator.kt`, `Estadistica.kt`) | Las 26 pruebas del spike pasan en `:app`; sostén y refractario configurables; nombres en inglés para los tipos públicos | |
+| T-62 | Servicio de cámara | nuevo `system/camera/GestureCameraService.kt` (desde `GestosService.kt` y `DetectorCara.kt`) | Primer plano `camera` con notificación «AURA está mirando tus gestos»; funciona con otra app al frente; se detiene al pausar o salir del modo | |
+| T-63 | Asistente de calibración | nuevo `presentation/GestureCalibrationScreen.kt` | Pide cada gesto 3 veces, guarda umbrales, avisa si un gesto no se distingue; accesible sin tocar después de iniciar | |
+| T-64 | Tres opciones y overlay | nuevos `engine/gestures/ThreeOptionsPrompt.kt`, `modes/neuro/NeuroSwitchMode.kt`, `ui/neuro/ThreeCards.kt` | La 3.ª opción siempre la pone AURA («Más opciones / Pedir ayuda»); sensible pide un segundo gesto; reutiliza respuestas sugeridas (Fase 5) en un chat; pausa con ojos cerrados 2 s | |
+
+Prueba en teléfono: responder un WhatsApp con 1 gesto (+1 de confirmación) y < 1 falso positivo en 5 min de reposo.
+
+### 16.7 Fase 7: selector de modo y pruebas con usuarios
+
+Va al final (necesita al menos Simple o Neuro-Switch funcionando).
+
+| ID | Tarea | Criterio de terminado | Quién |
+| --- | --- | --- | --- |
+| T-71 | Onboarding «¿Cómo quieres usar AURA?» y cambio de modo en Configuración (`presentation/`, preferencia `interactionMode`, `AuraContainer` elige el `InteractionMode`) | Cambiar de modo sin reiniciar la app; revisión de accesibilidad | |
+| T-72 | Guion de prueba con usuarios: tareas «revisar saldo», «sacar cita», «responder mensaje»; consentimiento; métricas de §11 | `docs/pruebas/GUION_USUARIOS.md` aprobado por el equipo | |
+| T-73 | Pruebas con 2–3 adultos mayores (Simple) y 1 persona con discapacidad motriz o simulación (Neuro-Switch) | Hallazgos en `docs/pruebas/RESULTADOS_USUARIOS.md` con la heurística de Nielsen afectada (`docs/USABILIDAD_NIELSEN.md`) | |
+
+### 16.8 Lista para revisar un pull request
+
+- [ ] Toca solo los archivos de su tarea (o avisó los compartidos).
+- [ ] `./gradlew :app:testDebugUnitTest lint` en verde; el número de pruebas subió lo esperado.
+- [ ] Nada de contenido de mensajes, pantallas ni claves en los logs (`Timber` solo en debug).
+- [ ] Acciones sensibles (enviar, pagar, borrar) siguen pasando por `ActionSandbox` / `FinalActionPolicy`.
+- [ ] El modo Normal se comporta igual (si toca el ejecutor, el overlay o el motor).
+- [ ] Si hay interfaz: botones ≥ 48 dp (≥ 68–72 dp en tarjetas de AURA), TalkBack lee en orden, `fontScale` 2.0 sin cortes, modo oscuro, textos sin tecnicismos.
+- [ ] El PR dice qué falta probar en teléfono.
+
+### 16.9 Reparto sugerido
+
+Sin conocer el tamaño exacto del equipo, una forma de repartirlo para 4 personas:
+
+| Persona | Primero | Después |
+| --- | --- | --- |
+| A (coordina) | T-00, revisar PRs | Paso 0 de las Fases 3 y 4, T-35 |
+| B (tiene el POCO) | T-01, T-02, T-04 | Paso 0 y T-61–T-64 (Fase 6) |
+| C | T-03, T-05 | T-41, T-43, T-44, T-45 (Fase 4) |
+| D | T-31, T-34 | T-32, T-33, T-36, T-42 |
+
+T-72 y T-73 (pruebas con usuarios) se reparten entre todos al final.
