@@ -85,14 +85,14 @@ object Benchmarks {
         "dile a mi hijo que lo quiero" to Contratos.IntencionEsperada("enviar_mensaje", "WhatsApp"),
         "escríbele a Pedro que voy tarde" to Contratos.IntencionEsperada("enviar_mensaje", "WhatsApp"),
         "mándale un mensaje a mi hermana que ya comí" to Contratos.IntencionEsperada("enviar_mensaje", "WhatsApp"),
-        "ábreme lo de los videos" to Contratos.IntencionEsperada("abrir_app", "YouTube"),
+        "quiero ver tutoriales de jardinería" to Contratos.IntencionEsperada("abrir_app", "YouTube"),
         "ábreme YouTube" to Contratos.IntencionEsperada("abrir_app", "YouTube"),
         "quiero ver mis fotos" to Contratos.IntencionEsperada("abrir_app", null),
         "quiero ver el mapa" to Contratos.IntencionEsperada("abrir_app", null),
-        "pon la cámara" to Contratos.IntencionEsperada("abrir_app", null),
-        "busca recetas de mole" to Contratos.IntencionEsperada("buscar", null),
+        "quiero sacar una foto" to Contratos.IntencionEsperada("abrir_app", null),
+        "averigua cuánto mide la Torre Eiffel" to Contratos.IntencionEsperada("buscar", null),
         "busca el clima de mañana" to Contratos.IntencionEsperada("buscar", null),
-        "qué hora es" to Contratos.IntencionEsperada("otro", null),
+        "qué día es hoy" to Contratos.IntencionEsperada("otro", null),
         "cuéntame un chiste" to Contratos.IntencionEsperada("otro", null)
     )
 
