@@ -4,6 +4,8 @@ import com.aura.mvp.orchestration.agent.AgentAction
 import com.aura.mvp.orchestration.agent.LLMGateway
 import com.aura.mvp.orchestration.agent.SystemSetting
 import com.aura.mvp.orchestration.agent.ActionSandbox
+import com.aura.mvp.engine.contracts.ScreenStabilizer
+import com.aura.mvp.engine.screen.AccessibilityScreenStabilizer
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.TimeoutCancellationException
 import com.aura.mvp.system.accessibility.AuraAccessibilityService
@@ -23,7 +25,11 @@ import timber.log.Timber
  *  4. Si es una acción en pantalla, notifica antes para activar el bloqueo táctil (TouchLock).
  *  5. Ejecuta la acción y reporta el resultado.
  */
-class SingleStepExecutor(private val llmGateway: LLMGateway) {
+class SingleStepExecutor(
+    private val llmGateway: LLMGateway,
+    stabilizer: ScreenStabilizer = AccessibilityScreenStabilizer(AuraAccessibilityService.screenChanges),
+) {
+    private val settler = PostActionSettler(stabilizer)
 
     /**
      * Procesa una instrucción del usuario diferenciando aclaraciones de acciones en pantalla.
@@ -76,13 +82,11 @@ class SingleStepExecutor(private val llmGateway: LLMGateway) {
         if (fastPathAction != null) {
             Timber.i("SingleStepExecutor: fast-path resuelto localmente: ${fastPathAction::class.simpleName}")
             onBeforeActionExecution(fastPathAction)
+            // Pausa mínima (<=100 ms) para que el overlay de TouchLock llegue a pintarse antes del gesto.
             kotlinx.coroutines.delay(100L)
-            val dispatched = service.executeAction(fastPathAction, null)
-            val success = service.awaitPendingGesture() ?: dispatched
-            if (fastPathAction is AgentAction.DiagnoseAndLaunchApp) {
-                kotlinx.coroutines.delay(800L)
-            } else {
-                kotlinx.coroutines.delay(250L)
+            val success = settler.runAndSettle(fastPathAction) {
+                val dispatched = service.executeAction(fastPathAction, null)
+                service.awaitPendingGesture() ?: dispatched
             }
             onComplete(fastPathAction, success)
             return
@@ -117,6 +121,8 @@ class SingleStepExecutor(private val llmGateway: LLMGateway) {
             val pollIntervalMs = 250L
             var waitedMs = 0L
 
+            // El estabilizador ya esperó tras la acción anterior; este sondeo solo confirma nodos
+            // interactivos. Su intervalo de 250 ms es de polling (no una pausa fija de seguridad).
             while (waitedMs <= maxWaitMs) {
                 val candidate = service.captureScreenState()
                 val primaryPkg = candidate.activePackage
@@ -252,6 +258,7 @@ class SingleStepExecutor(private val llmGateway: LLMGateway) {
             if (!isTouchLockActive) {
                 onBeforeActionExecution(action)
                 isTouchLockActive = true
+                // Pausa mínima (<=100 ms) para que el overlay de TouchLock se pinte antes del gesto.
                 kotlinx.coroutines.delay(100L)
             }
 
@@ -279,13 +286,16 @@ class SingleStepExecutor(private val llmGateway: LLMGateway) {
             }
             // 5. Ejecución de la acción en pantalla
             val success = try {
-                val dispatched = service.executeAction(action, screenState)
-                service.awaitPendingGesture() ?: dispatched
+                settler.runAndSettle(action) {
+                    val dispatched = service.executeAction(action, screenState)
+                    service.awaitPendingGesture() ?: dispatched
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: RuntimeException) {
                 // Accessibility tree can mutate under us; treat as a failed step and re-observe.
                 Timber.w(e, "SingleStepExecutor: excepción al ejecutar ${action::class.simpleName}")
+                settler.settleAfterFailure()
                 false
             }
             if (isCommit) {
@@ -310,17 +320,8 @@ class SingleStepExecutor(private val llmGateway: LLMGateway) {
                 stepHistory.add(if (action is AgentAction.TypeText)
                     "No se pudo escribir el texto. NO pulses Buscar ni Enviar. Primero enfoca de nuevo el campo correcto y reintenta escribir; el campo todavía no contiene la petición."
                     else "Intenté realizar ${action::class.simpleName}, pero no tuvo efecto. Prueba seleccionando otro elemento.")
-                kotlinx.coroutines.delay(400L)
+                // La espera de estabilidad ya ocurrió en runAndSettle (o en settleAfterFailure).
                 continue
-            }
-
-            // Pausa breve tras la acción para que la UI de la app comience a responder
-            if (action is AgentAction.DiagnoseAndLaunchApp) {
-                kotlinx.coroutines.delay(500L)
-            } else if (action is AgentAction.TypeText) {
-                kotlinx.coroutines.delay(500L)
-            } else {
-                kotlinx.coroutines.delay(400L)
             }
 
             // 6. Registrar en el historial de pasos para el LLM con semántica clara
