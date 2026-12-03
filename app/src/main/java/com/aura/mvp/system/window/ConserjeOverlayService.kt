@@ -50,6 +50,7 @@ import com.aura.mvp.engine.contracts.ModelPreference
 import com.aura.mvp.engine.local.LocalModels
 import com.aura.mvp.engine.replies.ReplyCoordinator
 import com.aura.mvp.engine.replies.ReplyDialogs
+import com.aura.mvp.engine.replies.ReplyCoordinatorTexts
 import com.aura.mvp.engine.contracts.ResultBanner
 import com.aura.mvp.system.notifications.ChatNotifications
 import com.aura.mvp.system.accessibility.AuraAccessibilityService
@@ -178,7 +179,7 @@ class ConserjeOverlayService(private val context: Context) : NormalSurface {
     // Fase 5: tarjeta de respuestas sugeridas. Vive mientras exista el overlay (start en init, stop en removeAll).
     private val replyDialogs = object : ReplyDialogs {
         override fun confirmSend(question: String, onDecision: (Boolean) -> Unit) =
-            composeHost.showConfirmation(question, onDecision)
+            composeHost.showConfirmation(question, ReplyCoordinatorTexts.SEND, AuraTexts.CANCEL, onDecision)
 
         override fun hideConfirmation() = composeHost.hideConfirmation()
 

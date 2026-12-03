@@ -93,7 +93,15 @@ class ComposeOverlayHost(
 
     override fun hideBanner() = banner.hide()
 
-    override fun showConfirmation(question: String, onDecision: (Boolean) -> Unit) {
+    override fun showConfirmation(question: String, onDecision: (Boolean) -> Unit) =
+        showConfirmation(question, AuraTexts.CONFIRM, AuraTexts.CANCEL, onDecision)
+
+    override fun showConfirmation(
+        question: String,
+        confirmLabel: String,
+        cancelLabel: String,
+        onDecision: (Boolean) -> Unit
+    ) {
         // Ventana compacta arriba: sin velo ni pantalla completa.
         val params = WindowManager.LayoutParams(
             context.resources.displayMetrics.widthPixels - dp(24),
@@ -106,7 +114,7 @@ class ComposeOverlayHost(
             y = dp(80)
         }
         confirmation.show(params, afterShown = { it.announceForAccessibility(question) }) {
-            ConfirmationContent(question) { approved ->
+            ConfirmationContent(question, confirmLabel, cancelLabel) { approved ->
                 // Se quita la ventana después del click, no dentro de él (como hacían las Views).
                 mainHandler.post {
                     hideConfirmation()
@@ -252,7 +260,12 @@ private fun ResultBannerContent(banner: ResultBanner, onTap: () -> Unit) {
 }
 
 @Composable
-private fun ConfirmationContent(question: String, onDecision: (Boolean) -> Unit) {
+private fun ConfirmationContent(
+    question: String,
+    confirmLabel: String = AuraTexts.CONFIRM,
+    cancelLabel: String = AuraTexts.CANCEL,
+    onDecision: (Boolean) -> Unit
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scheme = remember { AuraPalette.scheme(context) }
     val maxHeight = with(LocalDensity.current) { (context.resources.displayMetrics.heightPixels * 0.55f).toDp() }
@@ -275,13 +288,13 @@ private fun ConfirmationContent(question: String, onDecision: (Boolean) -> Unit)
             )
             if (stacked) {
                 Column {
-                    DecisionButton(AuraTexts.CONFIRM, AuraPalette.CONFIRM, Modifier.fillMaxWidth()) { onDecision(true) }
-                    DecisionButton(AuraTexts.CANCEL, AuraPalette.CANCEL, Modifier.fillMaxWidth()) { onDecision(false) }
+                    DecisionButton(confirmLabel, AuraPalette.CONFIRM, Modifier.fillMaxWidth()) { onDecision(true) }
+                    DecisionButton(cancelLabel, AuraPalette.CANCEL, Modifier.fillMaxWidth()) { onDecision(false) }
                 }
             } else {
                 Row {
-                    DecisionButton(AuraTexts.CONFIRM, AuraPalette.CONFIRM, Modifier.weight(1f)) { onDecision(true) }
-                    DecisionButton(AuraTexts.CANCEL, AuraPalette.CANCEL, Modifier.weight(1f)) { onDecision(false) }
+                    DecisionButton(confirmLabel, AuraPalette.CONFIRM, Modifier.weight(1f)) { onDecision(true) }
+                    DecisionButton(cancelLabel, AuraPalette.CANCEL, Modifier.weight(1f)) { onDecision(false) }
                 }
             }
         }

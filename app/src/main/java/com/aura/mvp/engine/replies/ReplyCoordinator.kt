@@ -20,7 +20,9 @@ import timber.log.Timber
 object ReplyCoordinatorTexts {
     const val NO_SUGGESTIONS = "No pude pensar respuestas ahora. Puedes contestar con tu voz."
     const val NOT_UNDERSTOOD = "No te escuché bien. Puedes intentarlo otra vez con tu voz."
-    const val SEND_FAILED = "No pude enviar tu respuesta. Inténtalo desde la conversación."
+    const val SEND = "Enviar"
+    fun sendFailed(contact: String, app: String) =
+        "No pude enviar tu respuesta a $contact. Ábrelo en $app para intentarlo."
 
     fun confirmation(contact: String, text: String) = "¿Le envío esto a $contact?\n«$text»"
     fun sent(contact: String) = "Le envié tu respuesta a $contact"
@@ -278,7 +280,7 @@ class ReplyCoordinator(
             close()
             dialogs.showResult(
                 if (ok) ResultBanner(ReplyCoordinatorTexts.sent(chat.contactName), BannerKind.SUCCESS)
-                else ResultBanner(ReplyCoordinatorTexts.SEND_FAILED, BannerKind.ERROR)
+                else ResultBanner(ReplyCoordinatorTexts.sendFailed(chat.contactName, chat.appLabel), BannerKind.ERROR, errorHint = null)
             )
         }
     }

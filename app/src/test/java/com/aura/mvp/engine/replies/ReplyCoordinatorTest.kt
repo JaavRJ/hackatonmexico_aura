@@ -19,6 +19,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -145,7 +146,10 @@ class ReplyCoordinatorTest {
         r.send(sampleChat()); runCurrent()
         r.replies.onReplyChosen("Bien, ¿y tú?"); runCurrent()
         assertEquals(BannerKind.ERROR, r.dialogs.banners.single().kind)
-        assertEquals(ReplyCoordinatorTexts.SEND_FAILED, r.dialogs.banners.single().text)
+        val b = r.dialogs.banners.single()
+        assertEquals("No pude enviar tu respuesta a Laura (hija). Ábrelo en WhatsApp para intentarlo.", b.text)
+        assertNull(b.errorHint)
+        assertEquals(b.text, b.displayText)
         assertTrue(r.card.shown.last() is ReplyCardState.Sending)
         assertEquals(1, r.card.hidden)
         r.coordinator.stop()
