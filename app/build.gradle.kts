@@ -52,6 +52,8 @@ android {
 
     buildTypes {
         release {
+            // El modelo local solo corre en teléfonos arm64; reduce el APK de producción.
+            ndk { abiFilters += "arm64-v8a" }
             isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
