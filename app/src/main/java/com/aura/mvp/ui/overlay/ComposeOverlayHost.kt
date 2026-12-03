@@ -25,7 +25,10 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,6 +48,9 @@ import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.aura.mvp.engine.contracts.BannerKind
 import com.aura.mvp.engine.contracts.OverlayHost
+import com.aura.mvp.engine.contracts.ReplyCardCallbacks
+import com.aura.mvp.engine.contracts.ReplyCardHost
+import com.aura.mvp.engine.contracts.ReplyCardState
 import com.aura.mvp.engine.contracts.ResultBanner
 import com.aura.mvp.presentation.AuraTexts
 import com.aura.mvp.presentation.theme.AuraPalette
@@ -61,12 +67,15 @@ import timber.log.Timber
 class ComposeOverlayHost(
     override val context: Context,
     private val windowType: Int = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-) : OverlayHost {
+) : OverlayHost, ReplyCardHost {
 
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val mainHandler = Handler(Looper.getMainLooper())
     private val banner = ComposeWindow()
     private val confirmation = ComposeWindow()
+    private val replyCard = ComposeWindow()
+    private var replyState by mutableStateOf<ReplyCardState?>(null)
+    private var replyCallbacks by mutableStateOf<ReplyCardCallbacks?>(null)
 
     override fun showBanner(banner: ResultBanner, onTap: () -> Unit) {
         val params = WindowManager.LayoutParams(
@@ -109,6 +118,43 @@ class ComposeOverlayHost(
 
     override fun hideConfirmation() = confirmation.hide()
 
+    override fun showReplyCard(state: ReplyCardState, callbacks: ReplyCardCallbacks) {
+        val previous = replyState
+        // Los clics llegan al coordinador fuera del manejador del clic (como la confirmación).
+        replyCallbacks = object : ReplyCardCallbacks {
+            override fun onReplyChosen(text: String) { mainHandler.post { callbacks.onReplyChosen(text) } }
+            override fun onVoiceReply() { mainHandler.post { callbacks.onVoiceReply() } }
+            override fun onDismiss() { mainHandler.post { callbacks.onDismiss() } }
+        }
+        replyState = state
+        if (replyCard.isShown) {
+            // Mismo contenido observable: no se recrea la ventana.
+            ReplyCardModel.transitionAnnouncement(previous, state)?.let { replyCard.announce(it) }
+            return
+        }
+        val params = WindowManager.LayoutParams(
+            context.resources.displayMetrics.widthPixels - dp(24),
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            windowType,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            y = dp(28)
+        }
+        replyCard.show(params, afterShown = { it.announceForAccessibility(ReplyCardModel.announcement(state)) }) {
+            val s = replyState
+            val c = replyCallbacks
+            if (s != null && c != null) ReplyCardContent(s, c)
+        }
+    }
+
+    override fun hideReplyCard() {
+        replyCard.hide()
+        replyState = null
+        replyCallbacks = null
+    }
+
     private fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()
 
     /** Una ventana con un ComposeView y su ciclo de vida propio. */
@@ -140,6 +186,10 @@ class ComposeOverlayHost(
                 newOwner.destroy()
             }
         }
+
+        val isShown: Boolean get() = view != null
+
+        fun announce(text: String) { view?.announceForAccessibility(text) }
 
         fun hide() {
             view?.let { runCatching { windowManager.removeView(it) } }
