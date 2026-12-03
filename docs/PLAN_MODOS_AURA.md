@@ -4,7 +4,7 @@ Creado: 18 de noviembre de 2026. Última actualización: 2 de diciembre de 2026.
 Rama: `feat/modos-aura` (sale de `fix/resultados-interfaz`, commit `ce8a24c`).
 Origen: *Proyecto 2: Definición de propuestas con Design Thinking* (AURA Lab, IHC 6BM2).
 
-## 0. Estado actual (2 dic 2026)
+## 0. Estado actual (3 dic 2026)
 
 | Fase | Estado | Evidencia |
 | --- | --- | --- |
@@ -12,7 +12,7 @@ Origen: *Proyecto 2: Definición de propuestas con Design Thinking* (AURA Lab, I
 | Cadena de compilación | **Hecha** | AGP 8.13.2, Gradle 8.14.7, Kotlin 2.4.21 (`86bdbdd`) |
 | 1. Arquitectura | **Olas A y B integradas; falta la prueba manual en el teléfono** (§12.4) | Contratos `befc6fc`; merges `a540f51` (A2), `fa2ee9e` (A3), `95349ee` (A1), `2c7a2fd` (B1), B2 (ver §12.2.2); 118 pruebas de `:app` en verde |
 | 2. Gemma local | **Olas A y B integradas; falta la prueba en el teléfono** (§14.3) | Contratos `1e9b447`; merges A3 `f1beebc`, A1 `1fa83cc`, A2 `5a168b3`, B2 `e0b6b9d`, B1 `e4f7deb`; 228 pruebas de `:app` en verde |
-| 5. Respuestas sugeridas | **Plan, contratos y maqueta listos** (§15); Ola A sin lanzar. Se adelanta a las Fases 3 y 4 a pedido del usuario | Contratos `engine/contracts/Replies.kt`; falsos en `engine/fakes/ReplyFakes.kt` |
+| 5. Respuestas sugeridas | **Olas A y B integradas, con búsqueda de bugs; instalada en el POCO. Falta la prueba en el teléfono** (§15.4) | Contratos `49329ab`; merges A2 `ef4827d`, A3 `d3e7490`, A1 `2613169`, B2 `63bf035`, B1 `aeb05b5`, arreglos `5339fae`; 334 pruebas de `:app` en verde |
 | 3, 4, 6, 7 | Pendientes | — |
 
 Decisiones tomadas con los datos de la Fase 0:
@@ -625,3 +625,26 @@ Decisiones:
 - **Latencia de Gemma (6–8 s):** la tarjeta aparece de inmediato con el mensaje y «Pensando respuestas…», y si el ayudante no estaba cargado, la primera vez suma ~14 s. Se precarga al llegar el primer mensaje si está descargado.
 
 Puerta con el usuario al cerrar la fase: en el POCO, con otra persona mandando WhatsApps mientras estás en Instagram: los 7 puntos del criterio, con y sin internet.
+
+### 15.4 Resultado (2–3 dic 2026)
+
+Ola A (A1 notificaciones, A2 sugerencias, A3 tarjeta) y Ola B (B1 coordinador, B2 ajustes) integradas, cada tarea con revisor independiente y una vuelta de corrección. Después, búsqueda de bugs de la fase completa (flujo extremo a extremo y regresiones) y una tarea de arreglos. `:app` 334 pruebas, `:spike-gemma` 29, `:spike-gestos` 26, lint sin errores; APK instalado en el POCO y arranca sin fallos (servicio de accesibilidad y overlay activos).
+
+Cambios de decisión respecto a §15.1:
+
+- **Quién piensa las respuestas:** con «Teléfono y nube», internet y el ayudante **sin cargar**, va primero la nube (2–3 s) y el teléfono queda de respaldo; si el ayudante ya está cargado, va primero el teléfono. Motivo: la primera carga de Gemma suma ~14 s y la tarjeta se quedaba 20–35 s en «Pensando…». Sin internet o con «Solo en el teléfono», siempre el teléfono (tope de 45 s). El texto de privacidad de Ajustes lo dice así.
+- **Voz:** con «Con mi voz» siempre se confirma, aunque esté el turbo (el reconocimiento puede fallar).
+- **Cuándo se quita la tarjeta:** además de §15 punto 6, se revisa cada 500 ms mientras está visible (app bancaria, hoja abierta, motor ocupado, interruptor apagado, app de mensajería al frente) y al abrir el FAB o empezar una petición se cierra todo (`abort()`). Confirmación y escucha se cierran solas a los 60 s; la cola descarta mensajes de más de 2 min.
+- **Grupos:** se descartan por `isGroupConversation`, por `conversationTitle` distinto del remitente o por 2+ remitentes.
+
+Sin verificar (solo compila y pasa pruebas JVM): todo lo que depende de WhatsApp real (`MessagingStyle`, `RemoteInput`), la ventana sobre Instagram, la voz de la tarjeta, el filtro de teclados en la detección de la app al frente y TalkBack.
+
+**Antes de presentar (en el POCO):**
+
+1. AURA → Ajustes → «Respuestas a tus mensajes» → «Dar permiso» → activar AURA en «Acceso a notificaciones». Si HyperOS lo muestra gris («ajustes restringidos»): Info de la app → ⋮ → Permitir ajustes restringidos.
+2. Que sigan activos «Mostrar sobre otras apps» y el servicio de accesibilidad de AURA (el FAB visible).
+3. Batería de AURA «Sin restricciones» e Inicio automático activado (HyperOS mata servicios en segundo plano).
+4. Preferencia «Teléfono y nube» con internet para la demo rápida; hoja del FAB cerrada y sin petición en curso.
+5. Ensayo: con Instagram abierto, que alguien mande un WhatsApp **individual** (no grupo) → tarjeta → elegir → «Enviar» → comprobar que llegó. Repetir «Con mi voz» y «Ahora no».
+6. Opcional: probar en modo avión con el ayudante descargado (la primera vez tarda ~20–35 s).
+
