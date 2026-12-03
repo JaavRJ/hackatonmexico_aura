@@ -101,7 +101,8 @@ class LiteRtLocalLlm(private val context: Context) : LocalLlm {
     override fun close() {
         isLoaded = false
         cancel()
-        scope.launch { mutex.withLock { closeInternal() } }
+        // Si un load() posterior ganó el mutex y ya cargó, no cerrar ese motor nuevo.
+        scope.launch { mutex.withLock { if (!isLoaded) closeInternal() } }
     }
 
     private fun closeInternal() {

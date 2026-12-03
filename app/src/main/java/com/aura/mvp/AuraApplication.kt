@@ -9,7 +9,8 @@ import timber.log.Timber
 class AuraApplication : Application() {
     override fun onCreate() {
         super.onCreate()
-        Timber.plant(Timber.DebugTree())
+        // Solo en debug: los logs pueden incluir lo que dice la persona o lo que hay en su pantalla.
+        if (BuildConfig.DEBUG) Timber.plant(Timber.DebugTree())
         Timber.d("AURA Application Started")
 
         // Arranca el FAB "Conserje" si el permiso de overlay ya está concedido.
