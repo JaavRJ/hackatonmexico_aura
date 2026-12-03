@@ -2,6 +2,7 @@ package com.aura.mvp.system.settings
 
 import android.content.Context
 import com.aura.mvp.engine.contracts.ModelPreference
+import com.aura.mvp.engine.contracts.SimplifyLevel
 
 /** Persistent choices shared by the activity and the floating assistant. */
 class AssistantPreferences(context: Context) {
@@ -31,4 +32,9 @@ class AssistantPreferences(context: Context) {
     var suggestReplies: Boolean
         get() = store.getBoolean("suggest_replies", true)
         set(value) { store.edit().putBoolean("suggest_replies", value).apply() }
+    /** Fase 4: «Qué tan simple» en el modo Simple. Se guarda por nombre; un valor desconocido vuelve a Tarjetas. */
+    var simplifyLevel: SimplifyLevel
+        get() = SimplifyLevel.entries.firstOrNull { it.name == store.getString("simplify_level", null) }
+            ?: SimplifyLevel.CARDS
+        set(value) { store.edit().putString("simplify_level", value.name).apply() }
 }

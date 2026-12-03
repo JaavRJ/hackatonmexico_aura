@@ -15,8 +15,8 @@ Origen: *Proyecto 2: Definición de propuestas con Design Thinking* (AURA Lab, I
 | 1. Arquitectura | **Olas A y B integradas; falta la prueba manual en el teléfono** (§12.4) | Contratos `befc6fc`; merges `a540f51` (A2), `fa2ee9e` (A3), `95349ee` (A1), `2c7a2fd` (B1), B2 (ver §12.2.2); 118 pruebas de `:app` en verde |
 | 2. Gemma local | **Olas A y B integradas; falta la prueba en el teléfono** (§14.3) | Contratos `1e9b447`; merges A3 `f1beebc`, A1 `1fa83cc`, A2 `5a168b3`, B2 `e0b6b9d`, B1 `e4f7deb`; 228 pruebas de `:app` en verde |
 | 5. Respuestas sugeridas | **Olas A y B integradas, con búsqueda de bugs; instalada en el POCO. Falta la prueba en el teléfono** (§15.4) | Contratos `49329ab`; merges A2 `ef4827d`, A3 `d3e7490`, A1 `2613169`, B2 `63bf035`, B1 `aeb05b5`, arreglos `5339fae`; 334 pruebas de `:app` en verde |
-| 3. Rutinas | **Desglosada en tareas para el equipo** (§16.4) | — |
-| 4. Modo Simple | **Desglosada en tareas para el equipo** (§16.5) | — |
+| 3. Rutinas | **Contratos listos; tareas libres para el equipo** (§16.4) | `engine/contracts/Routines.kt`, falsos en `engine/fakes/RoutineFakes.kt`; 344 pruebas de `:app` en verde |
+| 4. Modo Simple | **Contratos listos; tareas libres para el equipo** (§16.5) | `engine/contracts/SimpleScreen.kt`, falsos en `engine/fakes/SimpleFakes.kt`, preferencia `simplifyLevel` |
 | 6. Neuro-Switch | **Desglosada en tareas para el equipo** (§16.6) | Base en `spike-gestos/` (clasificador y calibrador ya probados en JVM) |
 | 7. Selector de modo y validación | **Desglosada** (§16.7); va al final | — |
 | Pruebas en el teléfono de las Fases 1, 2 y 5 | **Pendientes; son las tareas más urgentes** (§16.3) | — |
@@ -669,7 +669,7 @@ Hasta aquí el plan lo ejecutó un orquestador con agentes (§9.1). Desde ahora 
    ```
    ./gradlew :app:testDebugUnitTest :spike-gemma:testDebugUnitTest :spike-gestos:testDebugUnitTest lint
    ```
-   Hoy: 334 pruebas de `:app`, 29 de `:spike-gemma`, 26 de `:spike-gestos`, lint 0 errores.
+   Hoy: 344 pruebas de `:app`, 29 de `:spike-gemma`, 26 de `:spike-gestos`, lint 0 errores.
 5. Para probar en teléfono: activar el servicio de accesibilidad de AURA, «Mostrar sobre otras apps» y, para la Fase 5, «Acceso a notificaciones» (pasos de HyperOS en §15.4). El modelo Gemma no se descarga en cada prueba: se copia con `adb` (§14.2.2).
 
 Para entender el código en 15 minutos: §2 (qué había), §8 (arquitectura nueva), `engine/contracts/` (todas las interfaces) y `engine/AuraContainer.kt` (cómo se conectan).
@@ -703,7 +703,7 @@ Todo lo de las Fases 1, 2 y 5 pasa pruebas JVM, pero **nada se ha comprobado en 
 
 Diseño en §7. Criterio de terminado en §9. Depende de: nada nuevo (puede empezar ya).
 
-**Paso 0 (una persona, antes que nadie):** contratos en `engine/contracts/Routines.kt`: `Routine`, `RoutineStep` (acción + `NodeSelector` robusto: id de recurso, clase, texto/descripción, posición relativa), `ScreenSignature`, `RoutineStore`, `RoutineRecorder`, `RoutineRunner` (resultado: `Completed`, `FellBack(stepIndex)`, `Failed`), y falsos en `engine/fakes/RoutineFakes.kt`. Decidir aquí **Room o JSON en `filesDir`** (recomendado: JSON con `kotlinx-serialization`, ya está en el proyecto; Room solo si se quieren consultas). Incluir el formato de §7 como prueba de serialización.
+**Paso 0 ✅ (3 dic 2026, ver «Qué quedó en los contratos» abajo).** Era: contratos en `engine/contracts/Routines.kt`: `Routine`, `RoutineStep` (acción + `NodeSelector` robusto: id de recurso, clase, texto/descripción, posición relativa), `ScreenSignature`, `RoutineStore`, `RoutineRecorder`, `RoutineRunner` (resultado: `Completed`, `FellBack(stepIndex)`, `Failed`), y falsos en `engine/fakes/RoutineFakes.kt`. Decidir aquí **Room o JSON en `filesDir`** (recomendado: JSON con `kotlinx-serialization`, ya está en el proyecto; Room solo si se quieren consultas). Incluir el formato de §7 como prueba de serialización.
 
 | ID | Tarea | Archivos | Criterio de aceptación | Quién |
 | --- | --- | --- | --- | --- |
@@ -714,13 +714,22 @@ Diseño en §7. Criterio de terminado en §9. Depende de: nada nuevo (puede empe
 | T-35 | Coincidencia y cableado | `engine/local/DefaultGoalRoutePolicy.kt` (nuevo `GoalRoute.Routine`), `engine/AuraContainer.kt` | «Mándale a Laura que ya llegué» con rutina → `Routine` con parámetros; sin rutina → igual que hoy. **Esto también desbloquea `SEND_MESSAGE` sin internet** (§14, punto 3) | |
 | T-36 | Pantalla «Cosas que AURA ya sabe hacer» | nuevo `presentation/RoutinesSection.kt` (+ una línea en `MainActivity`) | Ver y borrar rutinas; revisión de accesibilidad (§16.8) | |
 
-Orden: Paso 0 → T-31, T-34, T-36 en paralelo → T-32, T-33 → T-35. Prueba en teléfono: la segunda vez que se pide «mándale a X por WhatsApp» no hay llamadas al modelo en los pasos que coinciden (verlo en logcat), y con la pantalla cambiada cae al ciclo normal y se recupera.
+Orden: Paso 0 → T-31, T-34, T-36 en paralelo → T-32, T-33 → T-35.
+
+**Qué quedó en los contratos de la Fase 3** (`engine/contracts/Routines.kt`):
+
+- **Almacenamiento: JSON** en `filesDir` con `kotlinx-serialization`, sin Room. Formato único `RoutineJson` (el tipo de paso va en `"tipo"`: `abrir_app`, `tocar`, `escribir`, `desplazar`, `atras`); las semillas de `assets/routines/` usan el mismo formato y toleran claves de más.
+- Modelos: `NodeSelector` (id de recurso → descripción/texto con parámetros → clase + `RelativePosition`; `textContains` para «el primer resultado con {contacto}»), `ScreenSignature`, `RoutineStep` (`OpenApp`, `Tap` con `final`/`sensitive`, `Type`, `Scroll`, `Back`), `RoutineVerification`, `Routine` (contadores, `enabled`, `seed`, `description`, `version`; se desactiva con 2 fallos seguidos).
+- Ayudas puras: `String.fillTemplate(args)` y `Routine.missingParameters(args)`. Los nombres de parámetro son las claves de `ParsedIntent.params` («contacto», «mensaje», «consulta»).
+- Puertos por tarea: `ScreenSigner` y `NodeSelectorResolver` (T-31, ambigüedad = null), `RoutineRecorder` (T-32), `RoutineRunner` con `RoutineRunResult` `Completed`/`FellBack(stepIndex, remainingGoal)`/`Cancelled`/`Failed` y un `confirm` que aplica FinalActionPolicy (T-33), `RoutineStore` (T-34), `RoutineMatcher` + `RoutineMatch` (T-35).
+- **No se tocó `GoalRoute`:** agregar `GoalRoute.Routine` rompe los `when` exhaustivos del ejecutor, así que lo hace T-35 junto con el cableado.
+- Falsos: `sampleWhatsAppRoutine()` (la de §7), `sampleSendIntent()`, firmas `WA_HOME`/`WA_SEARCH`/`WA_CHAT`, `FakeScreenSigner`, `FakeRoutineStore` (con la regla de desactivación), `FakeRoutineRecorder`, `FakeRoutineRunner`, `FakeRoutineMatcher`. Prueba en teléfono: la segunda vez que se pide «mándale a X por WhatsApp» no hay llamadas al modelo en los pasos que coinciden (verlo en logcat), y con la pantalla cambiada cae al ciclo normal y se recupera.
 
 ### 16.5 Fase 4: modo Simple
 
 Diseño en §3. Puede ir **en paralelo con la Fase 6** (archivos distintos). Si T-05 sale bien, el sugeridor puede ser local; si no, nube con caché.
 
-**Paso 0:** `engine/contracts/SimpleScreen.kt`: `SimpleScreen` (título, datos, opciones, pregunta guiada; el JSON de §3), `SimpleOption`, `SimplifyLevel` (`LIGERO`, `TARJETAS`, `GUIADO`), `ScreenSimplifier` (snapshot → `SimpleScreen?`), `SimpleScreenValidator`, `SimpleScreenHost` (lo implementa `ComposeOverlayHost`); falsos en `engine/fakes/SimpleFakes.kt`; preferencia `simplifyLevel` en `AssistantPreferences`.
+**Paso 0 ✅ (3 dic 2026, ver abajo).** Era: `engine/contracts/SimpleScreen.kt`: `SimpleScreen` (título, datos, opciones, pregunta guiada; el JSON de §3), `SimpleOption`, `SimplifyLevel` (`LIGERO`, `TARJETAS`, `GUIADO`), `ScreenSimplifier` (snapshot → `SimpleScreen?`), `SimpleScreenValidator`, `SimpleScreenHost` (lo implementa `ComposeOverlayHost`); falsos en `engine/fakes/SimpleFakes.kt`; preferencia `simplifyLevel` en `AssistantPreferences`.
 
 | ID | Tarea | Archivos | Criterio de aceptación | Quién |
 | --- | --- | --- | --- | --- |
@@ -731,6 +740,14 @@ Diseño en §3. Puede ir **en paralelo con la Fase 6** (archivos distintos). Si 
 | T-45 | Voz en grado Guiado | `modes/simple/` | La respuesta hablada se compara con las opciones antes de llamar al modelo | |
 
 Orden: Paso 0 → T-41, T-42, T-43 en paralelo → T-44 → T-45.
+
+**Qué quedó en los contratos de la Fase 4** (`engine/contracts/SimpleScreen.kt`):
+
+- `SimpleScreen`, `SimpleDatum`, `SimpleOption` con las claves en español del JSON de §3 (`@SerialName`: `titulo`, `datos`, `opciones`, `texto`, `objetivo`, `nodo`, `sensible`, `pregunta_guiada`); `SimpleScreenJson` tolera claves de más. Límites: 3–5 opciones, máx. 3 datos, 3 en grado Ligero.
+- `SimplifyLevel` (`LIGHT`, `CARDS` predeterminado, `GUIDED`) y la preferencia `simplifyLevel` ya en `AssistantPreferences`.
+- Puertos: `ScreenSimplifier` (T-41, sin validar), `SimpleScreenValidator` → `SimpleValidation(screen, droppedOptions, droppedData)` con las reglas en su KDoc (T-41), `SimpleScreenCache` con clave `ScreenSignature` de la Fase 3 (T-43), `SimpleScreenState` (`Preparing`, `Showing`, `Working`, `Unavailable`), `SimpleScreenCallbacks` y `SimpleScreenHost` (T-44).
+- Falsos: `sampleBankState()` (pantalla de banco con ruido), `sampleBankScreen()` (lo que debería salir), `FakeScreenSimplifier`, `InMemorySimpleScreenCache`, `FakeSimpleScreenHost`.
+- T-43 ya no depende de T-31 para compilar: usa `ScreenSignature` del contrato y, en pruebas, `FakeScreenSigner`.
 
 ### 16.6 Fase 6: Neuro-Switch
 
