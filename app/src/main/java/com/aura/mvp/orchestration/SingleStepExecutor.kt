@@ -4,6 +4,8 @@ import com.aura.mvp.orchestration.agent.AgentAction
 import com.aura.mvp.orchestration.agent.LLMGateway
 import com.aura.mvp.orchestration.agent.SystemSetting
 import com.aura.mvp.orchestration.agent.ActionSandbox
+import com.aura.mvp.engine.contracts.GoalRoute
+import com.aura.mvp.engine.contracts.GoalRoutePolicy
 import com.aura.mvp.engine.contracts.ScreenStabilizer
 import com.aura.mvp.engine.screen.AccessibilityScreenStabilizer
 import kotlinx.coroutines.withTimeout
@@ -28,6 +30,7 @@ import timber.log.Timber
 class SingleStepExecutor(
     private val llmGateway: LLMGateway,
     stabilizer: ScreenStabilizer = AccessibilityScreenStabilizer(AuraAccessibilityService.screenChanges),
+    private val routePolicy: GoalRoutePolicy = RulesOnlyRoutePolicy,
 ) {
     private val settler = PostActionSettler(stabilizer)
 
@@ -77,19 +80,30 @@ class SingleStepExecutor(
             return
         }
 
-        // ── Fast-path local (abrir apps, linterna, inicio, etc. en 0ms sin LLM) ──
-        val fastPathAction = LocalIntentResolver.resolve(goal)
-        if (fastPathAction != null) {
-            Timber.i("SingleStepExecutor: fast-path resuelto localmente: ${fastPathAction::class.simpleName}")
-            onBeforeActionExecution(fastPathAction)
-            // Pausa mínima (<=100 ms) para que el overlay de TouchLock llegue a pintarse antes del gesto.
-            kotlinx.coroutines.delay(100L)
-            val success = settler.runAndSettle(fastPathAction) {
-                val dispatched = service.executeAction(fastPathAction, null)
-                service.awaitPendingGesture() ?: dispatched
+        // ── Ruta de la petición: reglas fijas, modelo local o nube (GoalRoutePolicy) ──
+        // route() puede tardar varios segundos si carga o consulta Gemma; es cancelable.
+        val route = routePolicy.route(goal) { status -> onStepStatus?.invoke(status) }
+        currentCoroutineContext().ensureActive()
+        when (route) {
+            is GoalRoute.Unavailable -> {
+                Timber.i("SingleStepExecutor: petición no disponible ahora")
+                onError(route.message)
+                return
             }
-            onComplete(fastPathAction, success)
-            return
+            is GoalRoute.Local -> {
+                val fastPathAction = route.action
+                Timber.i("SingleStepExecutor: resuelto localmente (${route.source}): ${fastPathAction::class.simpleName}")
+                onBeforeActionExecution(fastPathAction)
+                // Pausa mínima (<=100 ms) para que el overlay de TouchLock llegue a pintarse antes del gesto.
+                kotlinx.coroutines.delay(100L)
+                val success = settler.runAndSettle(fastPathAction) {
+                    val dispatched = service.executeAction(fastPathAction, null)
+                    service.awaitPendingGesture() ?: dispatched
+                }
+                onComplete(fastPathAction, success)
+                return
+            }
+            GoalRoute.Cloud -> Unit
         }
 
         // ── Perception-Action Loop (Multi-paso) ─────────────────────────────────
@@ -366,4 +380,10 @@ class SingleStepExecutor(
         )
     }
 
+}
+
+/** Política por defecto: solo las reglas fijas; lo demás va a la nube (comportamiento anterior a la Fase 2). */
+internal object RulesOnlyRoutePolicy : GoalRoutePolicy {
+    override suspend fun route(goal: String, onStatus: (String) -> Unit): GoalRoute =
+        LocalIntentResolver.resolve(goal)?.let { GoalRoute.Local(it, GoalRoute.Source.RULES) } ?: GoalRoute.Cloud
 }
