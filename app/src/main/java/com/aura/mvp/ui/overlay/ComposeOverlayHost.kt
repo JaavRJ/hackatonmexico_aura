@@ -1,0 +1,234 @@
+package com.aura.mvp.ui.overlay
+
+import android.content.Context
+import android.graphics.PixelFormat
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.aura.mvp.engine.contracts.BannerKind
+import com.aura.mvp.engine.contracts.OverlayHost
+import com.aura.mvp.engine.contracts.ResultBanner
+import com.aura.mvp.presentation.AuraTexts
+import com.aura.mvp.presentation.theme.AuraPalette
+import timber.log.Timber
+
+/**
+ * [OverlayHost] con Compose: cada pieza vive en su propia ventana de overlay con su propio
+ * [OverlayLifecycleOwner]. Mismo tipo de ventana (TYPE_APPLICATION_OVERLAY), tamaños y posiciones
+ * que tenían las versiones en Views.
+ *
+ * Nota: [windowType] es TYPE_APPLICATION_OVERLAY porque el contexto es el de la aplicación, no el de
+ * un AccessibilityService; TYPE_ACCESSIBILITY_OVERLAY exige el token de ese servicio.
+ */
+class ComposeOverlayHost(
+    override val context: Context,
+    private val windowType: Int = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+) : OverlayHost {
+
+    private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private val banner = ComposeWindow()
+    private val confirmation = ComposeWindow()
+
+    override fun showBanner(banner: ResultBanner, onTap: () -> Unit) {
+        val params = WindowManager.LayoutParams(
+            context.resources.displayMetrics.widthPixels - dp(32),
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            windowType,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            y = dp(80)
+        }
+        this.banner.show(params) { ResultBannerContent(banner, onTap) }
+    }
+
+    override fun hideBanner() = banner.hide()
+
+    override fun showConfirmation(question: String, onDecision: (Boolean) -> Unit) {
+        // Ventana compacta arriba: sin velo ni pantalla completa.
+        val params = WindowManager.LayoutParams(
+            context.resources.displayMetrics.widthPixels - dp(24),
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            windowType,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            y = dp(80)
+        }
+        confirmation.show(params, afterShown = { it.announceForAccessibility(question) }) {
+            ConfirmationContent(question) { approved ->
+                hideConfirmation()
+                onDecision(approved)
+            }
+        }
+    }
+
+    override fun hideConfirmation() = confirmation.hide()
+
+    private fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()
+
+    /** Una ventana con un ComposeView y su ciclo de vida propio. */
+    private inner class ComposeWindow {
+        private var view: ComposeView? = null
+        private var owner: OverlayLifecycleOwner? = null
+
+        fun show(
+            params: WindowManager.LayoutParams,
+            afterShown: (View) -> Unit = {},
+            content: @Composable () -> Unit,
+        ) {
+            hide()
+            val newOwner = OverlayLifecycleOwner()
+            val composeView = ComposeView(context).apply {
+                setViewTreeLifecycleOwner(newOwner)
+                setViewTreeSavedStateRegistryOwner(newOwner)
+                setViewTreeViewModelStoreOwner(newOwner)
+                setContent(content)
+            }
+            try {
+                windowManager.addView(composeView, params)
+                newOwner.resume()
+                view = composeView
+                owner = newOwner
+                afterShown(composeView)
+            } catch (e: Exception) {
+                Timber.e(e, "ComposeOverlayHost: no se pudo mostrar la ventana")
+                newOwner.destroy()
+            }
+        }
+
+        fun hide() {
+            view?.let { runCatching { windowManager.removeView(it) } }
+            owner?.destroy()
+            view = null
+            owner = null
+        }
+    }
+}
+
+@Composable
+private fun ResultBannerContent(banner: ResultBanner, onTap: () -> Unit) {
+    val background = when (banner.kind) {
+        BannerKind.NEUTRAL -> AuraPalette.INFO
+        BannerKind.SUCCESS -> AuraPalette.SUCCESS
+        BannerKind.ERROR -> AuraPalette.ERROR
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 68.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(background))
+            .clickable(role = Role.Button, onClick = onTap)
+            .semantics(mergeDescendants = true) { contentDescription = banner.contentDescription }
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = banner.displayText,
+            color = Color(AuraPalette.ON_SEMANTIC),
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun ConfirmationContent(question: String, onDecision: (Boolean) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scheme = remember { AuraPalette.scheme(context) }
+    val maxHeight = with(LocalDensity.current) { (context.resources.displayMetrics.heightPixels * 0.55f).toDp() }
+    val stacked = LocalDensity.current.fontScale > 1.4f
+    val shape = RoundedCornerShape(20.dp)
+
+    Box(Modifier.fillMaxWidth().heightIn(max = maxHeight).verticalScroll(rememberScrollState())) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(Color(AuraPalette.withAlpha(scheme.surface, 205)), shape)
+                .border(1.dp, Color(scheme.onSurfaceVariant), shape)
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+        ) {
+            Text(
+                text = question,
+                color = Color(scheme.onSurface),
+                fontSize = 21.sp,
+                modifier = Modifier.padding(bottom = 10.dp).semantics { heading() }
+            )
+            if (stacked) {
+                Column {
+                    DecisionButton(AuraTexts.CONFIRM, AuraPalette.CONFIRM, Modifier.fillMaxWidth()) { onDecision(true) }
+                    DecisionButton(AuraTexts.CANCEL, AuraPalette.CANCEL, Modifier.fillMaxWidth()) { onDecision(false) }
+                }
+            } else {
+                Row {
+                    DecisionButton(AuraTexts.CONFIRM, AuraPalette.CONFIRM, Modifier.weight(1f)) { onDecision(true) }
+                    DecisionButton(AuraTexts.CANCEL, AuraPalette.CANCEL, Modifier.weight(1f)) { onDecision(false) }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Réplica del Button de la vista anterior (tema Material de plataforma): alto mínimo 68 dp contando
+ * los 6 dp de margen interno arriba y abajo, 4 dp a los lados, esquina de 2 dp, 20 sp sin mayúsculas.
+ */
+@Composable
+private fun DecisionButton(label: String, color: Int, modifier: Modifier, onClick: () -> Unit) {
+    Box(modifier.padding(3.dp).heightIn(min = 68.dp).padding(horizontal = 4.dp, vertical = 6.dp)) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(Color(color))
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label,
+                color = Color(AuraPalette.ON_SEMANTIC),
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
