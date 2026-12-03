@@ -75,8 +75,7 @@ fun ReplySuggestionsSection(prefs: AssistantPreferences, modifier: Modifier = Mo
                 Text(ReplySuggestionsTexts.SWITCH_LABEL, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                 Switch(checked = enabled, onCheckedChange = null)
             }
-            Text(ui.switchNote, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            Text(ui.switchNote, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
 
             HorizontalDivider()
             Text(ui.statusLabel, style = MaterialTheme.typography.titleSmall,
@@ -95,7 +94,9 @@ fun ReplySuggestionsSection(prefs: AssistantPreferences, modifier: Modifier = Mo
 
             HorizontalDivider()
             Text(ReplySuggestionsTexts.PRIVACY_TITLE, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
-            Text(ReplySuggestionsTexts.PRIVACY, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            listOf(ReplySuggestionsTexts.PRIVACY_READ, ReplySuggestionsTexts.PRIVACY_WHERE, ReplySuggestionsTexts.PRIVACY_SEND).forEach {
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            }
             Text(ReplySuggestionsTexts.APPS, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
         }
     }

@@ -7,19 +7,21 @@ object ReplySuggestionsTexts {
     const val PERMISSION_GRANTED = "Permiso dado"
     const val PERMISSION_MISSING = "Falta un permiso"
     const val EXPLANATION_MISSING =
-        "Para ver que te escribieron, AURA necesita permiso para leer tus avisos. Toca «Dar permiso» y activa AURA en la lista."
+        "Para ver que te escribieron, AURA necesita leer tus avisos. Toca «Dar permiso»; se abrirá «Acceso a notificaciones». Ahí activa el interruptor de AURA."
     const val GIVE_PERMISSION = "Dar permiso"
     const val REMOVE_PERMISSION = "Quitar permiso"
-    const val REMOVE_HELP = "Si quieres quitarlo, toca «Quitar permiso» y desactiva AURA en la lista."
+    const val REMOVE_HELP = "Si quieres quitarlo, toca «Quitar permiso» y, en «Acceso a notificaciones», apaga el interruptor de AURA."
     const val SWITCH_OFF_NOTE = "Ahora AURA no te propone respuestas."
     const val SWITCH_ON_NO_PERMISSION_NOTE = "Está activado, pero no funcionará hasta que des el permiso."
     const val SWITCH_ON_READY_NOTE = "Cuando te escriban, AURA te propondrá respuestas."
     const val PRIVACY_TITLE = "Tu privacidad"
-    const val PRIVACY =
-        "AURA lee solo los mensajes de WhatsApp, Telegram y Mensajes para proponerte respuestas. " +
-            "No los guarda ni los manda a otro lado. " +
-            "Si eliges «Solo en el teléfono», las respuestas se piensan dentro del teléfono. " +
-            "Tú eliges qué se envía y AURA siempre te pregunta antes."
+    const val PRIVACY_READ =
+        "AURA lee solo los avisos de mensajes de WhatsApp, Telegram y Mensajes para proponerte respuestas. No los guarda."
+    const val PRIVACY_WHERE =
+        "Si descargaste el ayudante sin internet, las respuestas se piensan dentro del teléfono. " +
+            "Si no, y tienes «Teléfono y nube», el mensaje se manda por internet para pensarlas. " +
+            "Con «Solo en el teléfono» nunca sale del teléfono."
+    const val PRIVACY_SEND = "AURA no envía nada hasta que tú eliges una respuesta."
     const val APPS = "Funciona con WhatsApp, Telegram y Mensajes. Los grupos todavía no."
 }
 

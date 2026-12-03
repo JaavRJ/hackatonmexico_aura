@@ -29,11 +29,19 @@ class ReplySuggestionsLogicTest {
         assertEquals(ReplySuggestionsTexts.SWITCH_ON_READY_NOTE, ReplySuggestionsLogic.ui(true, true).switchNote)
     }
 
-    @Test fun `la privacidad nombra las apps y no usa tecnicismos`() {
-        val all = ReplySuggestionsTexts.PRIVACY + ReplySuggestionsTexts.APPS
-        listOf("WhatsApp", "Telegram", "Mensajes", "Solo en el teléfono", "siempre te pregunta", "grupos").forEach {
-            assertTrue(all.contains(it), it)
-        }
-        listOf("API", "notificaciones", "servidor", "modelo", "token").forEach { assertFalse(all.contains(it), it) }
+    @Test fun `la privacidad es honesta y usa los nombres de la pantalla del ayudante`() {
+        val all = ReplySuggestionsTexts.PRIVACY_READ + ReplySuggestionsTexts.PRIVACY_WHERE +
+            ReplySuggestionsTexts.PRIVACY_SEND + ReplySuggestionsTexts.APPS
+        listOf("WhatsApp", "Telegram", "Mensajes", "grupos", "ayudante sin internet", "por internet",
+            "nunca sale", "hasta que tú eliges").forEach { assertTrue(all.contains(it), it) }
+        assertTrue(ReplySuggestionsTexts.PRIVACY_WHERE.contains("«${LocalModelTexts.CLOUD_AND_PHONE}»"))
+        assertTrue(ReplySuggestionsTexts.PRIVACY_WHERE.contains("«${LocalModelTexts.PHONE_ONLY}»"))
+        assertFalse(all.contains("siempre te pregunta"))
+        listOf("API", "servidor", "modelo", "token").forEach { assertFalse(all.contains(it), it) }
+    }
+
+    @Test fun `el permiso se nombra como lo muestra Android`() {
+        assertTrue(ReplySuggestionsTexts.EXPLANATION_MISSING.contains("«Acceso a notificaciones»"))
+        assertTrue(ReplySuggestionsTexts.REMOVE_HELP.contains("«Acceso a notificaciones»"))
     }
 }
