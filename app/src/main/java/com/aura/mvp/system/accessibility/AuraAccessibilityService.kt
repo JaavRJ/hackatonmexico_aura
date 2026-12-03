@@ -54,6 +54,15 @@ class AuraAccessibilityService : AccessibilityService() {
             private set
 
         /**
+         * Paquete de la última ventana de app en primer plano (sin AURA ni diálogos del sistema como
+         * la barra de notificaciones). Lo usa el coordinador de respuestas para no mostrar la tarjeta
+         * sobre la propia app de mensajería.
+         */
+        @Volatile
+        var foregroundPackage: String? = null
+            private set
+
+        /**
          * Whether AURA is currently in suspended mode due to a sensitive app being in the foreground.
          * While suspended, no gestures are dispatched and overlays are removed.
          */
@@ -172,6 +181,7 @@ class AuraAccessibilityService : AccessibilityService() {
 
         val isSensitive = pkg in SENSITIVE_PACKAGES
         val isSystemDialog = pkg in SYSTEM_DIALOG_PACKAGES
+        if (!isSystemDialog) foregroundPackage = pkg
 
         when {
             // ── Case 1: a sensitive app came to the foreground ──────────────
@@ -219,6 +229,7 @@ class AuraAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         mainHandler.removeCallbacksAndMessages(null)
         isSuspended = false
+        foregroundPackage = null
         TouchLockManager.activeInstance?.unlockTouches()
         touchLockManager?.unlockTouches()
         touchLockManager = null

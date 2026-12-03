@@ -12,7 +12,13 @@ import com.aura.mvp.engine.local.DefaultGoalRoutePolicy
 import com.aura.mvp.engine.local.GemmaIntentParser
 import com.aura.mvp.engine.local.LiteRtLocalLlm
 import com.aura.mvp.engine.local.LocalModels
+import com.aura.mvp.engine.contracts.ReplySender
+import com.aura.mvp.engine.contracts.ReplySuggester
+import com.aura.mvp.engine.replies.CloudReplySuggester
+import com.aura.mvp.engine.replies.GemmaReplySuggester
+import com.aura.mvp.engine.replies.RoutingReplySuggester
 import com.aura.mvp.engine.screen.AccessibilityScreenStabilizer
+import com.aura.mvp.system.notifications.RemoteInputReplySender
 import com.aura.mvp.orchestration.LocalIntentResolver
 import com.aura.mvp.orchestration.SingleStepExecutor
 import com.aura.mvp.orchestration.agent.LLMGateway
@@ -67,4 +73,19 @@ object AuraContainer {
             parser = intentParser
         )
     }
+
+    // ── Fase 5: respuestas sugeridas ──────────────────────────────────────────────────────────
+
+    /** Gemma local si el ayudante está descargado; si no, la nube solo con «Teléfono y nube» e internet. */
+    val replySuggester: ReplySuggester by lazy {
+        RoutingReplySuggester(
+            local = GemmaReplySuggester(localModelManager),
+            cloud = CloudReplySuggester(),
+            preference = { assistantPreferences.modelPreference },
+            modelStatus = { localModelManager.status.value },
+            network = networkMonitor
+        )
+    }
+
+    val replySender: ReplySender by lazy { RemoteInputReplySender(appContext) }
 }
