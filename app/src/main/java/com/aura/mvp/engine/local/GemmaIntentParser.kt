@@ -1,5 +1,6 @@
 package com.aura.mvp.engine.local
 
+import com.aura.mvp.BuildConfig
 import com.aura.mvp.engine.contracts.IntentParser
 import com.aura.mvp.engine.contracts.LocalModelManager
 import com.aura.mvp.engine.contracts.ParsedIntent
@@ -26,7 +27,7 @@ class GemmaIntentParser(
             }
             val ms = (clock() - started) / 1_000_000
             Timber.i("Gemma: intención=%s latencia=%d ms", result?.kind, ms)
-            Timber.d("Gemma: transcript=%s", transcript)
+            if (BuildConfig.DEBUG) Timber.d("Gemma: transcript=%s", transcript)
             result
         } catch (e: CancellationException) {
             throw e

@@ -37,6 +37,9 @@ object IntentPrompt {
 
     private val json = Json { ignoreUnknownKeys = true }
 
+    /** Textos que el modelo escribe en lugar de un null real. */
+    private val NULL_TEXTS = setOf("null", "none", "n/a")
+
     private val kinds = mapOf(
         "abrir_app" to IntentKind.OPEN_APP,
         "enviar_mensaje" to IntentKind.SEND_MESSAGE,
@@ -51,16 +54,16 @@ object IntentPrompt {
      */
     fun parse(output: String): ParsedIntent? {
         val obj = extractObject(output) ?: return null
-        val kind = kinds[obj["intencion"].nonBlankString()] ?: return null
+        val kind = kinds[obj["intencion"].nonBlankString()?.lowercase()] ?: return null
         val params = obj["parametros"] as? JsonObject ?: return null
-        val app = obj["app"].nonBlankString()
+        val app = obj["app"].nonBlankString()?.takeIf { it.lowercase() !in NULL_TEXTS }
         if (kind == IntentKind.OPEN_APP && app == null) return null
         val cleanParams = params.mapNotNull { (k, v) -> v.nonBlankString()?.let { k to it } }.toMap()
         return ParsedIntent(kind, app, cleanParams)
     }
 
     private fun JsonElement?.nonBlankString(): String? =
-        (this as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+        (this as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
 
     /** Primer objeto JSON de la salida (misma lógica que `Contratos.extraerObjeto` del spike). */
     private fun extractObject(output: String): JsonObject? {

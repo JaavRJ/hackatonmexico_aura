@@ -71,6 +71,13 @@ class GemmaIntentParserTest {
         assertEquals(0, llm.prompts.size)
     }
 
+    @Test fun `llm cerrado entre ensureLoaded y generate da null sin reintento`() = runBlocking {
+        val llm = FakeLocalLlm(listOf(valid)) // sin cargar: generate lanza como si se hubiera cerrado
+        val manager = FakeLocalModelManager(initial = LocalModelStatus.Downloaded, llm = llm)
+        assertNull(GemmaIntentParser(manager).parseIntent("x"))
+        assertEquals(0, llm.prompts.size)
+    }
+
     @Test fun `llm nulo da null`() = runBlocking {
         val manager = FakeLocalModelManager(initial = LocalModelStatus.Downloaded, llm = null)
         assertNull(GemmaIntentParser(manager).parseIntent("x"))
