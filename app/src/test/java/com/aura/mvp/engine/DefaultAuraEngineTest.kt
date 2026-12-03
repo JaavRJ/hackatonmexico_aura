@@ -85,15 +85,16 @@ class DefaultAuraEngineTest {
     }
 
     @Test fun `confirmacion rechazada termina cancelada`() = runTest {
-        var result: Boolean? = null
+        var reachedAfter = false
         val h = harness(runner { _, l ->
-            result = l.onConfirmation("¿Enviar?")
-            if (!result!!) l.onError("Acción cancelada. Corrige el borrador.")
+            l.onConfirmation("¿Enviar?")
+            reachedAfter = true   // no debe ejecutarse: el rechazo cancela al runner
+            // sin onError: Cancelled debe venir de confirm()
         })
         h.send(EngineEvent.Goal("envía")); advanceUntilIdle()
         val q = h.engine.state.value as EngineState.NeedsConfirmation
         h.send(EngineEvent.Confirm(q.id, false)); advanceUntilIdle()
-        assertEquals(false, result)
+        assertFalse(reachedAfter)
         assertEquals(EngineState.Cancelled, h.engine.state.value)
     }
 
@@ -133,12 +134,17 @@ class DefaultAuraEngineTest {
 
     @Test fun `cancel durante confirmacion devuelve false y queda cancelado`() = runTest {
         var result: Boolean? = null
-        val h = harness(runner { _, l -> result = l.onConfirmation("¿?"); l.onComplete(tap, true) })
+        var cancelled = false
+        val h = harness(runner { _, l ->
+            try { result = l.onConfirmation("¿?") } catch (e: kotlinx.coroutines.CancellationException) { cancelled = true; throw e }
+            l.onComplete(tap, true)
+        })
         h.send(EngineEvent.Goal("x")); advanceUntilIdle()
         assertTrue(h.engine.state.value is EngineState.NeedsConfirmation)
         h.send(EngineEvent.Cancel); advanceUntilIdle()
         assertEquals(EngineState.Cancelled, h.engine.state.value)
-        assertNotEquals(true, result)
+        assertTrue(cancelled)
+        assertNull(result)
     }
 
     @Test fun `error de red es Failed`() = runTest {
@@ -178,5 +184,57 @@ class DefaultAuraEngineTest {
         val h = harness(runner { _, l -> l.onComplete(a, false) })
         h.send(EngineEvent.Goal("x")); advanceUntilIdle()
         assertEquals(EngineState.Done("No encontré esa aplicación.", false, a), h.engine.state.value)
+    }
+
+    @Test fun `goal nuevo durante NeedsConfirmation cancela la anterior y arranca la nueva`() = runTest {
+        var cancelled = false
+        val h = harness(runner { g, l ->
+            if (g == "uno") {
+                try { l.onConfirmation("¿?") } catch (e: kotlinx.coroutines.CancellationException) { cancelled = true; throw e }
+            } else l.onComplete(tap, true)
+        })
+        h.send(EngineEvent.Goal("uno")); advanceUntilIdle()
+        val q = h.engine.state.value as EngineState.NeedsConfirmation
+        h.send(EngineEvent.Goal("dos")); advanceUntilIdle()
+        assertTrue(cancelled)
+        assertEquals(EngineState.Done(AuraTexts.TASK_DONE, true, tap), h.engine.state.value)
+        h.send(EngineEvent.Confirm(q.id, true)); advanceUntilIdle()
+        assertEquals(EngineState.Done(AuraTexts.TASK_DONE, true, tap), h.engine.state.value)
+    }
+
+    @Test fun `confirm tardio tras Cancel se ignora`() = runTest {
+        val h = harness(runner { _, l -> l.onConfirmation("¿?"); l.onComplete(tap, true) })
+        h.send(EngineEvent.Goal("x")); advanceUntilIdle()
+        val q = h.engine.state.value as EngineState.NeedsConfirmation
+        h.send(EngineEvent.Cancel); advanceUntilIdle()
+        h.send(EngineEvent.Confirm(q.id, true)); advanceUntilIdle()
+        assertEquals(EngineState.Cancelled, h.engine.state.value)
+    }
+
+    @Test fun `answer fuera de NeedsClarification se ignora`() = runTest {
+        var runs = 0
+        val h = harness(runner { _, l -> runs++; l.onComplete(tap, true) })
+        h.send(EngineEvent.Answer("hola")); advanceUntilIdle()
+        assertEquals(EngineState.Idle, h.engine.state.value)
+        h.send(EngineEvent.Goal("x")); advanceUntilIdle()
+        h.send(EngineEvent.Answer("hola")); advanceUntilIdle()
+        assertEquals(1, runs)
+        assertEquals(EngineState.Done(AuraTexts.TASK_DONE, true, tap), h.engine.state.value)
+    }
+
+    @Test fun `onConfirmation tras Cancel devuelve false`() = runTest {
+        var listener: GoalListener? = null
+        val gate = CompletableDeferred<Unit>()
+        val h = harness(runner { _, l -> listener = l; gate.await() })
+        h.send(EngineEvent.Goal("x")); advanceUntilIdle()
+        h.send(EngineEvent.Cancel); advanceUntilIdle()
+        assertFalse(listener!!.onConfirmation("¿?"))
+        assertEquals(EngineState.Cancelled, h.engine.state.value)
+    }
+
+    @Test fun `runner que retorna sin callback terminal es Failed`() = runTest {
+        val h = harness(runner { _, _ -> })
+        h.send(EngineEvent.Goal("x")); advanceUntilIdle()
+        assertEquals(EngineState.Failed(AuraTexts.TASK_FAILED), h.engine.state.value)
     }
 }

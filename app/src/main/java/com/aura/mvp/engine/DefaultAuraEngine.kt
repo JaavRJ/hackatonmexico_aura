@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import timber.log.Timber
 import java.util.UUID
 
 /**
@@ -47,7 +48,17 @@ class DefaultAuraEngine(
     private var pendingConfirm: CompletableDeferred<Boolean>? = null
 
     init {
-        scope.launch { for (event in events) handle(event) }
+        scope.launch {
+            for (event in events) {
+                try {
+                    handle(event)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Timber.e(e, "DefaultAuraEngine: error procesando $event")
+                }
+            }
+        }
     }
 
     override fun send(event: EngineEvent) {
@@ -90,6 +101,8 @@ class DefaultAuraEngine(
             synchronized(lock) { if (gen != generation) return@launch }
             try {
                 runner.run(goal, turbo, RunListener(gen, goal))
+                // Retornó sin callback terminal: no dejamos la UI colgada en un estado activo.
+                finish(gen, EngineState.Failed(AuraTexts.TASK_FAILED))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -122,6 +135,7 @@ class DefaultAuraEngine(
                 _state.value = EngineState.Thinking(currentGoal, AuraTexts.WORKING)
             } else {
                 finished = true
+                job?.cancel()
                 _state.value = EngineState.Cancelled
             }
             deferred?.complete(approved)
