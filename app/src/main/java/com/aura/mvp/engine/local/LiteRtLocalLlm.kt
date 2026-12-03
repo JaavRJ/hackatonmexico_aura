@@ -12,8 +12,12 @@ import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.SamplerConfig
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -21,10 +25,14 @@ import kotlinx.coroutines.withContext
 /**
  * Runtime local sobre LiteRT-LM (puerto de `LiteRtLlm` del spike). Un [Mutex] serializa
  * cargar/generar/cerrar para no cerrar el motor durante una generación. Todo corre en Dispatchers.Default.
+ *
+ * [close] es asíncrono (no bloquea el hilo que lo llama, que suele ser el principal): marca el modelo como
+ * no cargado, cancela la generación en curso y la memoria se libera al terminar la operación en curso.
  */
 class LiteRtLocalLlm(private val context: Context) : LocalLlm {
 
     private val mutex = Mutex()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var engine: Engine? = null
 
     @Volatile private var activeConversation: Conversation? = null
@@ -46,6 +54,8 @@ class LiteRtLocalLlm(private val context: Context) : LocalLlm {
                 val fresh = Engine(config)
                 try {
                     fresh.initialize()
+                    // Si se canceló durante initialize(), el catch cierra el motor nuevo.
+                    currentCoroutineContext().ensureActive()
                 } catch (e: Throwable) {
                     runCatching { fresh.close() }
                     throw e
@@ -77,6 +87,8 @@ class LiteRtLocalLlm(private val context: Context) : LocalLlm {
                     sb.toString()
                 } finally {
                     activeConversation = null
+                    // Si salimos por excepción o cancelación, aborta lo que siga corriendo antes de cerrar.
+                    runCatching { conversation.cancelProcess() }
                     runCatching { conversation.close() }
                 }
             }
@@ -87,9 +99,9 @@ class LiteRtLocalLlm(private val context: Context) : LocalLlm {
     }
 
     override fun close() {
+        isLoaded = false
         cancel()
-        // Espera a que una generación en curso suelte el motor; si no hay ninguna, no bloquea.
-        runBlocking { mutex.withLock { closeInternal() } }
+        scope.launch { mutex.withLock { closeInternal() } }
     }
 
     private fun closeInternal() {
