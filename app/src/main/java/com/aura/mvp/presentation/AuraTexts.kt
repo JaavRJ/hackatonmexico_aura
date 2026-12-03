@@ -38,7 +38,7 @@ object AuraTexts {
     /** Sin el modo sin internet listo; [offline] false significa que sí hay internet pero la persona eligió Solo en el teléfono. */
     fun offlineSimpleOnly(offline: Boolean): String =
         if (offline) "Sin internet solo puedo hacer $SIMPLE_THINGS. $ENABLE_OFFLINE_HINT"
-        else "En modo Solo en el teléfono, por ahora solo puedo hacer $SIMPLE_THINGS. Para que entienda más, termina la descarga en la app de AURA."
+        else "En modo Solo en el teléfono, por ahora solo puedo hacer $SIMPLE_THINGS. Para que entienda más, abre la app de AURA y descarga el ayudante del teléfono."
 
     fun offlineCannotSendMessage(offline: Boolean, contact: String?): String {
         val who = contact?.trim()?.takeIf { it.isNotEmpty() }?.let { " a $it" } ?: ""

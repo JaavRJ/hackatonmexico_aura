@@ -152,4 +152,28 @@ class DefaultGoalRoutePolicyTest {
         assertEquals(listOf(AuraTexts.THINKING_OFFLINE), h.statuses)
         assertEquals(1, h.fake.calls.size)
     }
+
+    @Test fun `reglas que lanzan dan no disponible`() = runTest {
+        val policy = DefaultGoalRoutePolicy({ error("falla") }, FakeNetworkMonitor(true), { ModelPreference.LOCAL_AND_CLOUD },
+            { ready }, FakeIntentParser())
+        assertEquals(GoalRoute.Unavailable(AuraTexts.offlineNotUnderstood(true)), policy.route("x"))
+    }
+
+    @Test fun `LOCAL_ONLY sin internet con modelo`() = runTest {
+        val ok = H(online = false, pref = ModelPreference.LOCAL_ONLY, status = ready,
+            result = ParsedIntent(IntentKind.OPEN_APP, app = "Chrome"))
+        assertEquals(GoalRoute.Local(AgentAction.DiagnoseAndLaunchApp("Chrome"), GoalRoute.Source.LOCAL_MODEL), ok.route())
+        assertEquals(listOf(AuraTexts.THINKING_OFFLINE), ok.statuses)
+        val no = H(online = false, pref = ModelPreference.LOCAL_ONLY, status = ready, result = ParsedIntent(IntentKind.SEARCH))
+        assertTrue((no.route() as GoalRoute.Unavailable).message.contains("internet"))
+    }
+
+    @Test fun `onStatus se llama antes del parser`() = runTest {
+        val orden = mutableListOf<String>()
+        val parser = object : IntentParser {
+            override suspend fun parseIntent(transcript: String): ParsedIntent? { orden += "parser"; return null }
+        }
+        H(parser = parser).policy.route("x") { orden += "status" }
+        assertEquals(listOf("status", "parser"), orden)
+    }
 }

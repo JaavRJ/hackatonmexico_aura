@@ -23,12 +23,20 @@ class DefaultGoalRoutePolicy(
 ) : GoalRoutePolicy {
 
     override suspend fun route(goal: String, onStatus: (String) -> Unit): GoalRoute {
-        val route = decide(goal, onStatus)
+        var offline = true
+        val route = try {
+            decide(goal, onStatus) { offline = it }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w("La política falló: %s", e::class.simpleName)
+            GoalRoute.Unavailable(AuraTexts.offlineNotUnderstood(offline))
+        }
         Timber.i("Ruta elegida: %s", describe(route))
         return route
     }
 
-    private suspend fun decide(goal: String, onStatus: (String) -> Unit): GoalRoute {
+    private suspend fun decide(goal: String, onStatus: (String) -> Unit, setOffline: (Boolean) -> Unit): GoalRoute {
         rules(goal)?.let { return GoalRoute.Local(it, GoalRoute.Source.RULES) }
 
         val pref = preference()
@@ -36,6 +44,7 @@ class DefaultGoalRoutePolicy(
         if (online && pref == ModelPreference.LOCAL_AND_CLOUD) return GoalRoute.Cloud
 
         val offline = !online
+        setOffline(offline)
         val available = when (modelStatus()) {
             LocalModelStatus.Downloaded, LocalModelStatus.Loading, is LocalModelStatus.Ready -> true
             LocalModelStatus.NotDownloaded, is LocalModelStatus.Downloading, is LocalModelStatus.Failed -> false
@@ -48,7 +57,7 @@ class DefaultGoalRoutePolicy(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Timber.w(e, "El intérprete local falló")
+            Timber.w("El intérprete local falló: %s", e::class.simpleName)
             null
         }
 
