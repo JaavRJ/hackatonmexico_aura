@@ -24,8 +24,9 @@ class ChatNotificationParserTest {
             msg("¿Cómo sigues hoy?", t = 3_000)
         ),
         reply: Boolean = true,
+        convTitle: String? = null,
         contentText: String? = null
-    ) = RawChatNotification(pkg, shortcut, summary, title, group, messages, reply, 3_000, contentText)
+    ) = RawChatNotification(pkg, shortcut, summary, title, convTitle, group, messages, reply, 3_000, contentText)
 
     private fun parse(r: RawChatNotification) = ChatNotificationParser.parse(r, "WhatsApp")
 
@@ -105,5 +106,30 @@ class ChatNotificationParserTest {
 
     @Test fun `un mensaje real que menciona mensajes no se ignora`() {
         assertFalse(ChatNotificationParser.isSummaryText("3 mensajes tengo sin leer, llámame"))
+    }
+
+    @Test fun `grupo por conversationTitle distinto del remitente`() {
+        assertNull(parse(raw(convTitle = "Familia", title = "Familia")))
+    }
+
+    @Test fun `grupo por dos remitentes entrantes distintos aunque el recorte deje uno`() {
+        val many = listOf(msg("hola", sender = "Ana", t = 1)) +
+            (2..9).map { msg("m$it", sender = "Laura", t = it * 1_000L) }
+        assertNull(parse(raw(messages = many)))
+    }
+
+    @Test fun `1 a 1 con conversationTitle igual al contacto sigue pasando`() {
+        assertNotNull(parse(raw(convTitle = "Laura", title = "Laura")))
+    }
+
+    @Test fun `deduplicacion por ultimo mensaje entrante`() {
+        val d = ChatDeduper()
+        val a = parse(raw())!!
+        assertTrue(d.shouldEmit(a))
+        assertFalse(d.shouldEmit(parse(raw())!!))
+        val nuevo = parse(raw(messages = listOf(msg("Otro", t = 9_000))))!!
+        assertTrue(d.shouldEmit(nuevo))
+        d.forget(a.key)
+        assertTrue(d.shouldEmit(nuevo))
     }
 }

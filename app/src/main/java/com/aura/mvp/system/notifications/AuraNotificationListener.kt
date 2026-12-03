@@ -52,16 +52,32 @@ object ChatNotifications : IncomingChatSource, ReplyActionStore {
 
     override fun actionFor(chatKey: String): NotificationCompat.Action? = actions[chatKey]
 
+    private val deduper = ChatDeduper()
+
     internal fun onChat(sbnKey: String, chat: IncomingChat, action: NotificationCompat.Action) {
+        val before = sbnToChat[sbnKey]
+        if (before != null && before != chat.key) onGone(sbnKey)
         actions[chat.key] = action
         sbnToChat[sbnKey] = chat.key
-        chats.tryEmit(chat)
+        if (deduper.shouldEmit(chat)) chats.tryEmit(chat)
+    }
+
+    /** Registra la acción de una notificación ya existente (al conectar) sin emitir tarjeta. */
+    internal fun registerSilently(sbnKey: String, chat: IncomingChat, action: NotificationCompat.Action) {
+        val before = sbnToChat[sbnKey]
+        if (before != null && before != chat.key) onGone(sbnKey)
+        actions[chat.key] = action
+        sbnToChat[sbnKey] = chat.key
+        deduper.shouldEmit(chat) // lo marca como ya visto: reposts idénticos no emiten
     }
 
     /** @return true si esa notificación tenía una conversación registrada (y se emitió `dismissed`). */
     internal fun onGone(sbnKey: String): Boolean {
         val chatKey = sbnToChat.remove(sbnKey) ?: return false
-        if (sbnToChat.values.none { it == chatKey }) actions.remove(chatKey)
+        if (sbnToChat.values.none { it == chatKey }) {
+            actions.remove(chatKey)
+            deduper.forget(chatKey)
+        }
         dismissed.tryEmit(chatKey)
         return true
     }
@@ -69,6 +85,7 @@ object ChatNotifications : IncomingChatSource, ReplyActionStore {
     internal fun clear() {
         actions.clear()
         sbnToChat.clear()
+        deduper.clear()
     }
 }
 
@@ -81,6 +98,22 @@ class AuraNotificationListener : NotificationListenerService() {
     override fun onCreate() {
         super.onCreate()
         ChatNotifications.init(this)
+    }
+
+    /** Notificaciones que ya estaban al conectar: se registran su acción y clave, sin tarjetas. */
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        try {
+            activeNotifications.orEmpty()
+                .filter { it.packageName in ChatNotificationParser.SUPPORTED_APPS }
+                .forEach { sbn ->
+                    val chat = ChatNotificationParser.parse(NotificationExtractor.toRaw(sbn), appLabel(sbn.packageName))
+                    val action = NotificationExtractor.findReplyAction(sbn.notification)
+                    if (chat != null && action != null) ChatNotifications.registerSilently(sbn.key, chat, action)
+                }
+        } catch (e: Exception) {
+            Timber.w(e, "No se pudieron leer las notificaciones activas")
+        }
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
@@ -105,6 +138,7 @@ class AuraNotificationListener : NotificationListenerService() {
         if (ChatNotifications.onGone(sbn.key)) Timber.d("Chat de %s descartado", sbn.packageName)
     }
 
+    /** Sin `dismissed` masivo: solo se olvida el estado (las tarjetas las cierra su propio ciclo). */
     override fun onListenerDisconnected() {
         ChatNotifications.clear()
         super.onListenerDisconnected()

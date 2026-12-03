@@ -16,6 +16,9 @@ internal object NotificationExtractor {
         val messages = style?.messages.orEmpty().mapNotNull { m ->
             val text = m.text?.toString() ?: return@mapNotNull null
             val person = m.person
+            // Person null = propio: así lo marcan WhatsApp y Mensajes para los mensajes del usuario.
+            // Es la falla segura: si nos equivocamos y un ajeno llega sin Person, lo tratamos como
+            // propio y NO ofrecemos responder (peor caso: no sugerir), nunca respondemos a un eco.
             // Propio: sin remitente, o la misma Person (key o nombre) que el usuario del estilo.
             val fromMe = person == null ||
                 (user?.key != null && person.key == user.key) ||
@@ -23,7 +26,8 @@ internal object NotificationExtractor {
             RawChatMessage(person?.name?.toString(), text, m.timestamp, fromMe)
         }
 
-        val title = style?.conversationTitle?.toString()
+        val conversationTitle = style?.conversationTitle?.toString()
+        val title = conversationTitle
             ?: extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
 
         return RawChatNotification(
@@ -31,6 +35,7 @@ internal object NotificationExtractor {
             shortcutId = NotificationCompat.getShortcutId(n),
             isGroupSummary = (n.flags and Notification.FLAG_GROUP_SUMMARY) != 0,
             title = title,
+            conversationTitle = conversationTitle,
             isGroupConversation = style?.isGroupConversation ?: false,
             messages = messages,
             hasTextReplyAction = findReplyAction(n) != null,

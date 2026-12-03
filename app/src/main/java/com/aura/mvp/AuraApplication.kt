@@ -13,6 +13,7 @@ class AuraApplication : Application() {
         if (BuildConfig.DEBUG) Timber.plant(Timber.DebugTree())
         Timber.d("AURA Application Started")
         com.aura.mvp.engine.AuraContainer.init(this)
+        com.aura.mvp.system.notifications.ChatNotifications.init(this)
 
         // Arranca el FAB "Conserje" si el permiso de overlay ya está concedido.
         // Si no hay permiso, MainActivity guía al usuario para obtenerlo.

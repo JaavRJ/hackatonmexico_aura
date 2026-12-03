@@ -17,7 +17,7 @@ data class RawChatMessage(
  * Es un data class plano para poder probar el parser en JVM sin Robolectric.
  *
  * @param messages vacío si la notificación no trae `MessagingStyle`.
- * @param title conversación (`conversationTitle`) o, sin MessagingStyle, `EXTRA_TITLE`.
+ * @param title `conversationTitle` o, sin MessagingStyle, `EXTRA_TITLE`.
  * @param contentText `EXTRA_TEXT`: respaldo cuando no hay `MessagingStyle`.
  */
 data class RawChatNotification(
@@ -25,6 +25,8 @@ data class RawChatNotification(
     val shortcutId: String?,
     val isGroupSummary: Boolean,
     val title: String?,
+    /** `conversationTitle` del MessagingStyle (null en un 1:1 típico; en grupos es el nombre del grupo). */
+    val conversationTitle: String?,
     val isGroupConversation: Boolean,
     val messages: List<RawChatMessage>,
     val hasTextReplyAction: Boolean,
@@ -62,6 +64,20 @@ object ChatNotificationParser {
     fun conversationKey(raw: RawChatNotification): String =
         raw.packageName + ":" + (raw.shortcutId?.takeIf { it.isNotBlank() } ?: raw.title.orEmpty())
 
+    /**
+     * Grupo si Android lo dice, si hay ≥ 2 remitentes entrantes distintos (en todo el historial,
+     * antes de recortar) o si la notificación trae `conversationTitle` distinto del remitente de los
+     * entrantes (en un 1:1 el título, si existe, es el propio contacto).
+     */
+    private fun looksLikeGroup(raw: RawChatNotification, messages: List<RawChatMessage>): Boolean {
+        if (raw.isGroupConversation) return true
+        val senders = messages.filter { !it.fromMe }.mapNotNull { it.sender?.trim()?.takeIf { s -> s.isNotEmpty() } }
+            .distinctBy { it.lowercase() }
+        if (senders.size >= 2) return true
+        val convo = raw.conversationTitle?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        return senders.any { !it.equals(convo, ignoreCase = true) }
+    }
+
     fun parse(raw: RawChatNotification, appLabel: String): IncomingChat? {
         if (raw.packageName !in SUPPORTED_APPS) return null
         if (raw.isGroupSummary || raw.isGroupConversation) return null
@@ -76,8 +92,10 @@ object ChatNotificationParser {
             listOf(RawChatMessage(raw.title, text, raw.postTimeMs, fromMe = false))
         }
 
-        val messages = source
-            .filter { it.text.isNotBlank() && !isSummaryText(it.text) }
+        val valid = source.filter { it.text.isNotBlank() && !isSummaryText(it.text) }
+        if (looksLikeGroup(raw, valid)) return null
+
+        val messages = valid
             .takeLast(MAX_MESSAGES)
             .map { ChatMessage(it.sender ?: if (it.fromMe) "Yo" else "", it.text, it.fromMe, it.timeMs) }
         if (messages.isEmpty() || messages.last().fromMe) return null

@@ -21,7 +21,8 @@ class RemoteInputReplySender(
     override suspend fun send(chat: IncomingChat, text: String): Boolean = withContext(Dispatchers.IO) {
         try {
             val action = actions.actionFor(chat.key)
-            val input = action?.remoteInputs?.firstOrNull { it.allowFreeFormInput }
+            val inputs = action?.remoteInputs
+            val input = inputs?.firstOrNull { it.allowFreeFormInput }
             val pending = action?.actionIntent
             if (action == null || input == null || pending == null) {
                 Timber.d("Sin acción de respuesta para %s", chat.appPackage)
@@ -29,7 +30,8 @@ class RemoteInputReplySender(
             }
             val intent = Intent()
             val results = Bundle().apply { putCharSequence(input.resultKey, text) }
-            RemoteInput.addResultsToIntent(arrayOf(input), intent, results)
+            // Se pasan todos los RemoteInput de la acción; solo se rellena el de texto libre.
+            RemoteInput.addResultsToIntent(inputs, intent, results)
             RemoteInput.setResultsSource(intent, RemoteInput.SOURCE_FREE_FORM_INPUT)
             pending.send(context, 0, intent)
             Timber.d("Respuesta enviada por %s", chat.appPackage)
