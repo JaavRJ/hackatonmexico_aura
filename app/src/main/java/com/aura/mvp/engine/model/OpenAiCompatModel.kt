@@ -24,6 +24,7 @@ class HttpFailure(val code: Int, val retryAfterMs: Long) : IOException("HTTP $co
 
 internal const val MAX_OUTPUT_TOKENS = 2048
 internal const val TEMPERATURE = 0.1f // Temperatura baja para acciones deterministas
+internal const val TEXT_TEMPERATURE = 0.5f // Texto libre: algo de variedad entre las 3 respuestas
 
 /**
  * Transporte HTTP OpenAI-compatible compartido por Gemini y Groq.
@@ -35,7 +36,7 @@ internal abstract class OpenAiCompatModel(
     private val url: String,
     private val apiKey: String,
     private val httpClient: OkHttpClient
-) : LanguageModel {
+) : LanguageModel, TextCompleter {
 
     override val name: String get() = "$providerName/$modelId"
     override val isLocal: Boolean get() = false
@@ -49,6 +50,21 @@ internal abstract class OpenAiCompatModel(
     }
 
     override suspend fun classifyIntent(transcript: String): IntentType = IntentClassifier.classify(transcript)
+
+    /** Texto libre (system + user → texto) sin herramientas: lo usan las respuestas sugeridas (Fase 5). */
+    override suspend fun completeText(system: String, user: String): String {
+        val body = JSONObject().apply {
+            put("model", modelId)
+            put("messages", JSONArray().apply {
+                put(JSONObject().apply { put("role", "system"); put("content", system) })
+                put(JSONObject().apply { put("role", "user"); put("content", user) })
+            })
+            put("temperature", TEXT_TEMPERATURE)
+            putProviderFields()
+        }
+        val message = post(body).optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
+        return message?.optString("content").orEmpty().ifBlank { throw IOException("Respuesta sin texto") }
+    }
 
     private suspend fun callModel(userMessage: String): JSONObject {
         val requestBody = JSONObject().apply {
@@ -69,7 +85,10 @@ internal abstract class OpenAiCompatModel(
             put("temperature", TEMPERATURE)
             putProviderFields()
         }
+        return post(requestBody)
+    }
 
+    private suspend fun post(requestBody: JSONObject): JSONObject {
         val request = Request.Builder()
             .url(url)
             .header("Authorization", "Bearer $apiKey")
