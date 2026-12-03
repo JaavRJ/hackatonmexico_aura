@@ -456,5 +456,5 @@ Estimación: 1 a 1.5 semanas, de ellas la Ola B es la más riesgosa (B2 toca el 
 | Prueba completa de **gestos**: 10 intentos por gesto y 5 min de reposo | Usuario | Fase 6 (criterio < 1 falso positivo / 5 min) |
 | Probar el **prompt de simplificar pantalla** solo con nodos clicables y respuesta corta | Worker en `:spike-gemma` | Decidir si Simple puede ser local (Fase 4) |
 | **Regresar E2B a AI Edge Gallery** (está movido a la carpeta del spike con permiso `664`) | Orquestador por `adb` | Nada; Gallery no puede usar E2B mientras tanto |
-| Borrar restos de `.claude/worktrees/upgrade-toolchain`, `a3-motor` y `b1-ejecutor` (este último por «Filename too long»; `git config core.longpaths true` o borrar desde PowerShell con `\?\`) (archivos bloqueados por el daemon de Gradle; requiere `gradlew --stop` y permiso del usuario) | Usuario u orquestador con permiso | Nada |
+| Borrar restos de `.claude/worktrees/` (`upgrade-toolchain`, `a3-motor`, `b1-ejecutor`, `b2-normal-mode`): unos bloqueados por el daemon de Gradle (`gradlew --stop`), otros por «Filename too long» (`git config core.longpaths true` y volver a borrar) | Usuario u orquestador con permiso | Nada |
 | Ejemplos de «mándale a…» en el prompt de intención (falló 5/5) | Fase 2 | — |
