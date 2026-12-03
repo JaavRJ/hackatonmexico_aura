@@ -42,12 +42,14 @@ class ModelRouterTest {
         assertThrows(IOException::class.java) { runBlocking { router.decideNextStep(request) } }
     }
 
-    @Test fun `null from a model counts as failure like today and falls back`() = runBlocking {
-        val a = Fake("a") { null }
-        val b = Fake("b") { AgentAction.GoHome }
-        assertEquals(AgentAction.GoHome, ModelRouter(listOf(a, b)).decideNextStep(request))
-        val onlyNull = ModelRouter(listOf(Fake("n") { null }))
-        assertThrows(IOException::class.java) { runBlocking { onlyNull.decideNextStep(request) } }
+    @Test fun `null from a model counts as failure like today and falls back`() {
+        runBlocking {
+            val a = Fake("a") { null }
+            val b = Fake("b") { AgentAction.GoHome }
+            assertEquals(AgentAction.GoHome, ModelRouter(listOf(a, b)).decideNextStep(request))
+            val onlyNull = ModelRouter(listOf(Fake("n") { null }))
+            assertThrows(IOException::class.java) { runBlocking { onlyNull.decideNextStep(request) } }
+        }
     }
 
     @Test fun `cancellation propagates without fallback`() {
@@ -70,12 +72,10 @@ class ModelRouterTest {
 
     @Test fun `provider order follows the primary provider and skips missing keys`() {
         val client = okhttp3.OkHttpClient()
-        val g = GeminiModel("k", listOf("g1", " g2 ", ""), client)
-        val q = GroqModel("k", listOf("q1"), client)
-        fun names(r: ModelRouter) = r.javaClass.getDeclaredField("models").apply { isAccessible = true }
-            .get(r).let { @Suppress("UNCHECKED_CAST") (it as List<LanguageModel>).map { m -> m.name } }
-        assertEquals(listOf("GEMINI/g1", "GEMINI/g2", "GROQ/q1"), names(ModelRouter.forProviders("gemini", g, q)))
-        assertEquals(listOf("GROQ/q1", "GEMINI/g1", "GEMINI/g2"), names(ModelRouter.forProviders("groq", g, q)))
-        assertEquals(listOf("GROQ/q1"), names(ModelRouter.forProviders("gemini", null, q)))
+        val g = GeminiModel.forModels("k", listOf("g1", " g2 ", ""), client)
+        val q = GroqModel.forModels("k", listOf("q1"), client)
+        assertEquals(listOf("GEMINI/g1", "GEMINI/g2", "GROQ/q1"), ModelRouter.forProviders("gemini", g, q).modelNames)
+        assertEquals(listOf("GROQ/q1", "GEMINI/g1", "GEMINI/g2"), ModelRouter.forProviders("GROQ", g, q).modelNames)
+        assertEquals(listOf("GROQ/q1"), ModelRouter.forProviders("gemini", emptyList(), q).modelNames)
     }
 }

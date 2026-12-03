@@ -35,8 +35,8 @@ class LLMGateway(
 ) {
     private val router = ModelRouter.forProviders(
         primaryProvider = primaryProvider,
-        gemini = if (geminiApiKey.isNotBlank()) GeminiModel(geminiApiKey, geminiModels, httpClient, geminiUrl) else null,
-        groq = if (groqApiKey.isNotBlank()) GroqModel(groqApiKey, groqModels, httpClient, groqUrl) else null
+        gemini = if (geminiApiKey.isNotBlank()) GeminiModel.forModels(geminiApiKey, geminiModels, httpClient, geminiUrl) else emptyList(),
+        groq = if (groqApiKey.isNotBlank()) GroqModel.forModels(groqApiKey, groqModels, httpClient, groqUrl) else emptyList()
     )
 
     /**

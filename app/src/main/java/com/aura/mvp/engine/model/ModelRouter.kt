@@ -27,19 +27,20 @@ class ModelRouter(
 ) : LanguageModel {
 
     companion object {
-        /** Orden de hoy: primario según [primaryProvider], luego el otro; proveedores sin clave se omiten. */
+        /** Orden de hoy: primario según [primaryProvider], luego el otro (listas de modelos ya construidas; vacía = proveedor sin clave). */
         fun forProviders(
             primaryProvider: String,
-            gemini: GeminiModel?,
-            groq: GroqModel?,
+            gemini: List<LanguageModel>,
+            groq: List<LanguageModel>,
             localModel: LanguageModel? = null
         ): ModelRouter {
-            val g = gemini?.singles.orEmpty()
-            val q = groq?.singles.orEmpty()
-            val ordered = if (primaryProvider.equals("gemini", ignoreCase = true)) g + q else q + g
+            val ordered = if (primaryProvider.equals("gemini", ignoreCase = true)) gemini + groq else groq + gemini
             return ModelRouter(ordered, localModel)
         }
     }
+
+    /** Nombres en orden de intento (útil para pruebas y logs). */
+    internal val modelNames: List<String> get() = models.map { it.name }
 
     override val name: String = "router"
     override val isLocal: Boolean = false
