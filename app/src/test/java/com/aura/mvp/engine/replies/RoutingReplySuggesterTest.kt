@@ -1,5 +1,7 @@
 package com.aura.mvp.engine.replies
 
+import org.junit.jupiter.api.Assertions.assertThrows
+import kotlinx.coroutines.CancellationException
 import com.aura.mvp.engine.contracts.LocalBackend
 import com.aura.mvp.engine.contracts.LocalModelStatus
 import com.aura.mvp.engine.contracts.ModelPreference
@@ -81,5 +83,24 @@ class RoutingReplySuggesterTest {
         }
         val r = RoutingReplySuggester(boom, FakeReplySuggester(), { ModelPreference.LOCAL_ONLY }, { LocalModelStatus.Downloaded }, FakeNetworkMonitor())
         assertNull(runBlocking { r.suggest(sampleChat()) })
+    }
+
+    @Test fun `cancelacion se propaga`() {
+        val boom = object : com.aura.mvp.engine.contracts.ReplySuggester {
+            override val isLocal = true
+            override suspend fun suggest(chat: com.aura.mvp.engine.contracts.IncomingChat): List<String>? = throw CancellationException("x")
+        }
+        val r = RoutingReplySuggester(boom, FakeReplySuggester(), { ModelPreference.LOCAL_AND_CLOUD }, { LocalModelStatus.Ready(LocalBackend.CPU) }, FakeNetworkMonitor())
+        assertThrows(CancellationException::class.java) { runBlocking { r.suggest(sampleChat()) } }
+    }
+
+    @Test fun `estado Failed no usa el local y respeta la preferencia`() {
+        val failed = LocalModelStatus.Failed("x", false)
+        val cloudOk = Setup(failed, ModelPreference.LOCAL_AND_CLOUD, true, localReplies)
+        assertEquals(cloudReplies, cloudOk.run())
+        assertEquals(0, cloudOk.local.calls.size)
+        val localOnly = Setup(failed, ModelPreference.LOCAL_ONLY, true, localReplies)
+        assertNull(localOnly.run())
+        assertEquals(0, localOnly.cloud.calls.size)
     }
 }

@@ -63,7 +63,8 @@ internal abstract class OpenAiCompatModel(
             putProviderFields()
         }
         val message = post(body).optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
-        return message?.optString("content").orEmpty().ifBlank { throw IOException("Respuesta sin texto") }
+        if (message == null || message.isNull("content")) throw IOException("Respuesta sin texto")
+        return message.optString("content").ifBlank { throw IOException("Respuesta sin texto") }
     }
 
     private suspend fun callModel(userMessage: String): JSONObject {

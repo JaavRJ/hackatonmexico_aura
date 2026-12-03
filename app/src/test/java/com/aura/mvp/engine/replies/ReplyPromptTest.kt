@@ -51,4 +51,21 @@ class ReplyPromptTest {
         assertEquals("Laura: ¿Cómo sigues hoy? (ULTIMO MENSAJE ENTRANTE)", lines[3])
         assertTrue(!lines[1].contains("ULTIMO"))
     }
+
+    @Test fun `comillas emparejadas se recortan`() {
+        val out = ReplyPrompt.parse("""{"respuestas":["\"a\"","“b”","«c»"]}""")
+        assertEquals(listOf("a", "b", "c"), out)
+        assertEquals(listOf("a", "b", "c"), ReplyPrompt.parse("""{"respuestas":["'a'","b","c"]}"""))
+    }
+
+    @Test fun `apostrofe o comilla suelta no se toca`() {
+        assertEquals(
+            listOf("Voy a l'", "\"Sí", "Ya está'"),
+            ReplyPrompt.parse("""{"respuestas":["Voy a l'","\"Sí","Ya está'"]}""")
+        )
+    }
+
+    @Test fun `comillas de pares distintos no se recortan`() {
+        assertEquals(listOf("“a\"", "b", "c"), ReplyPrompt.parse("""{"respuestas":["“a\"","b","c"]}"""))
+    }
 }

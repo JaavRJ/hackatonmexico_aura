@@ -7,6 +7,7 @@ import com.aura.mvp.engine.model.TextCompleter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import timber.log.Timber
 import java.util.concurrent.TimeUnit
@@ -18,7 +19,8 @@ import java.util.concurrent.TimeUnit
  */
 class CloudReplySuggester internal constructor(
     private val models: List<TextCompleter>,
-    private val clock: () -> Long = System::nanoTime
+    private val clock: () -> Long = System::nanoTime,
+    private val timeoutMs: Long = TIMEOUT_MS
 ) : ReplySuggester {
 
     constructor() : this(defaultModels())
@@ -27,10 +29,15 @@ class CloudReplySuggester internal constructor(
 
     override suspend fun suggest(chat: IncomingChat): List<String>? = withContext(Dispatchers.IO) {
         if (models.isEmpty()) return@withContext null
+        // Tope global de todo el recorrido (modelos + reintentos): al vencer, null.
+        withTimeoutOrNull(timeoutMs) { suggestWithin(chat) }
+    }
+
+    private suspend fun suggestWithin(chat: IncomingChat): List<String>? {
         val started = clock()
         val user = ReplyPrompt.userMessage(chat)
         var result: List<String>? = null
-        try {
+        run {
             for (model in models) {
                 for (attempt in 1..MAX_ATTEMPTS) {
                     val output = try {
@@ -47,15 +54,14 @@ class CloudReplySuggester internal constructor(
                 }
                 if (result != null) break
             }
-        } catch (e: CancellationException) {
-            throw e
         }
         Timber.i("Nube: respuestas válidas=%s latencia=%d ms", result != null, (clock() - started) / 1_000_000)
-        result
+        return result
     }
 
     private companion object {
         const val MAX_ATTEMPTS = 2
+        const val TIMEOUT_MS = 12_000L
 
         fun defaultModels(): List<TextCompleter> = TextCompleter.forProviders(
             primaryProvider = BuildConfig.LLM_PRIMARY_PROVIDER,

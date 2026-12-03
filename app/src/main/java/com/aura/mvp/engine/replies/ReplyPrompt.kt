@@ -41,18 +41,25 @@ object ReplyPrompt {
     }
 
     private val json = Json { ignoreUnknownKeys = true }
-    private val QUOTES = charArrayOf('"', '\'', '“', '”', '‘', '’', '«', '»', ' ')
+    /** Pares abre/cierra que se recortan solo cuando rodean TODA la respuesta. */
+    private val QUOTE_PAIRS = listOf('"' to '"', '“' to '”', '«' to '»', '\'' to '\'')
+
+    private fun stripQuotes(raw: String): String {
+        var t = raw.trim()
+        while (t.length >= 2 && QUOTE_PAIRS.any { (o, c) -> t.first() == o && t.last() == c }) t = t.substring(1, t.length - 1).trim()
+        return t
+    }
 
     /**
      * Lee la salida del modelo. Tolera cercas de markdown y texto alrededor.
-     * Recorta espacios y comillas de cada respuesta y descarta las de más de [MAX_CHARS] caracteres.
+     * Recorta espacios y las comillas emparejadas que rodean cada respuesta ("…", “…”, «…», '…'; un apóstrofe o comilla suelta no se toca) y descarta las de más de [MAX_CHARS] caracteres.
      * Devuelve null si no quedan EXACTAMENTE 3 cadenas no vacías y distintas (sin distinguir
      * mayúsculas ni espacios internos repetidos).
      */
     fun parse(output: String): List<String>? {
         val array = extractObject(output)?.get("respuestas") as? JsonArray ?: return null
         val replies = array.map { el ->
-            (el as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.trim(*QUOTES)?.trim().orEmpty()
+            (el as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.let(::stripQuotes).orEmpty()
         }
         if (replies.size != 3 || replies.any { it.isEmpty() || it.length > MAX_CHARS }) return null
         val distinct = replies.map { it.lowercase().replace(Regex("\\s+"), " ") }.toSet()
