@@ -11,7 +11,7 @@ Origen: *Proyecto 2: Definición de propuestas con Design Thinking* (AURA Lab, I
 | 0. Spikes | **Hecha con pendientes menores** (ver §13) | `docs/spikes/FASE0_*.md`, CSV en `docs/spikes/`, commits `868c736` y `325ed69` |
 | Cadena de compilación | **Hecha** | AGP 8.13.2, Gradle 8.14.7, Kotlin 2.4.21 (`86bdbdd`) |
 | 1. Arquitectura | **Olas A y B integradas; falta la prueba manual en el teléfono** (§12.4) | Contratos `befc6fc`; merges `a540f51` (A2), `fa2ee9e` (A3), `95349ee` (A1), `2c7a2fd` (B1), B2 (ver §12.2.2); 118 pruebas de `:app` en verde |
-| 2. Gemma local | **Ola A integrada** (§14.2.1); falta la Ola B | Contratos `1e9b447`; merges A3 `f1beebc`, A1 `1fa83cc`, A2 `5a168b3`; `AuraContainer` `b070814`; 199 pruebas de `:app` en verde |
+| 2. Gemma local | **Olas A y B integradas; falta la prueba en el teléfono** (§14.3) | Contratos `1e9b447`; merges A3 `f1beebc`, A1 `1fa83cc`, A2 `5a168b3`, B2 `e0b6b9d`, B1 `e4f7deb`; 228 pruebas de `:app` en verde |
 | 3 a 7 | Pendientes | — |
 
 Decisiones tomadas con los datos de la Fase 0:
@@ -531,6 +531,28 @@ Pendiente de la Ola A para el teléfono: cerrar el overlay a mitad de la carga s
 | --- | --- | --- | --- |
 | **B1. Ejecutor y overlay** | `orchestration/SingleStepExecutor.kt`, `system/window/ConserjeOverlayService.kt` (solo precarga y liberación) | El ejecutor llama a `GoalRoutePolicy.route()` en lugar de `LocalIntentResolver.resolve()`: `Local` → mismo camino rápido de hoy; `Cloud` → ciclo de hoy; `Unavailable` → `onError(message)`. El overlay llama `ensureLoaded()` en segundo plano al abrirse si no hay internet o la preferencia es `LOCAL_ONLY`, y `release()` al cerrarse y en `onTrimMemory` | Pruebas actuales en verde sin cambiar su intención; pruebas nuevas del ejecutor con una política falsa para los tres caminos; con internet no cambia ningún texto ni tiempo |
 | **B2. Configuración** | `presentation/MainActivity.kt` (o un nuevo `presentation/LocalModelSection.kt` que la actividad incluye) | Sección «Usar AURA sin internet»: estado del modelo en palabras simples, botón «Descargar (2.6 GB)» con aviso de espacio y casilla «Solo con Wi-Fi», barra de progreso, Cancelar, «Borrar modelo» con confirmación; selector «Teléfono y nube» / «Solo en el teléfono» (el segundo, deshabilitado hasta que el modelo esté descargado, con la razón visible) | Reviewer de accesibilidad: TalkBack lee estado y progreso (`liveRegion` educado, sin repetir cada 1 %), objetivos táctiles ≥ 48 dp, `fontScale` 2.0 sin cortes, contraste AA; textos sin tecnicismos («modelo» → «ayudante sin internet») |
+
+### 14.2.2 Resultado de la Ola B (2 dic 2026)
+
+| Tarea | Revisión | Vueltas | Qué quedó |
+| --- | --- | --- | --- |
+| B1 Ejecutor y overlay | Correctitud y regresión: aprobada con menores | 1 (cambio de diseño del orquestador) | `SingleStepExecutor` consulta `GoalRoutePolicy` después de las comprobaciones de servicio y suspensión (`Local` = camino rápido de siempre, `Cloud` = ciclo de siempre, `Unavailable` = `onError`); política por defecto idéntica a la de antes. Overlay: precarga en `showBottomSheet` solo sin internet o con `LOCAL_ONLY` (con internet no crea el gestor); liberación tras **5 min sin uso** (`IdleReleaseTimer`), en `onTrimMemory` y al destruir el overlay; nunca mientras el motor está ocupado o el modelo cargando |
+| B2 Configuración | Correctitud y accesibilidad: cambios (sin salida tras un fallo no reintentable; `LOCAL_ONLY` colgado si el ayudante desaparece; ayuda de «Teléfono y nube» engañosa) | 1 | Sección «Usar AURA sin internet» en la pantalla principal: estado en palabras simples, descarga con aviso de espacio y «Solo con Wi-Fi», cancelar, «Descargar de nuevo», borrar con confirmación, selector «Teléfono y nube» / «Solo en el teléfono» que vuelve solo a la nube si el ayudante desaparece; región viva cada 10 %, `selectableGroup`, botones destructivos en color de error, diálogos que sobreviven a la rotación |
+
+Cambio de diseño en B1: la primera versión liberaba el modelo al terminar cada petición, así que sin internet cada petición pagaba ~14 s de carga. Ahora se libera tras 5 minutos sin uso.
+
+Integrado: 228 pruebas de `:app`, 29 de `:spike-gemma` y 26 de `:spike-gestos` en verde; lint 0 errores; APK debug compila.
+
+Qué revisar en el teléfono además del criterio de §14 y la medición del spike: cerrar el overlay durante la carga sin ANR; segunda petición sin internet sin volver a cargar; «Solo con Wi-Fi» rechaza el hotspot del celular; notificación de descarga en Android 14 y «Comprobando el archivo…»; TalkBack y `fontScale` 2.0 en la sección nueva; que el mensaje `Unavailable` se lea en voz alta como los demás errores.
+
+Para copiar al teléfono el archivo que ya está ahí, en lugar de descargarlo:
+
+```
+adb shell mkdir -p /sdcard/Android/data/com.aura.mvp/files/models
+adb shell cp /sdcard/Android/data/com.aura.spike.gemma/files/gemma-4-E2B-it.litertlm /sdcard/Android/data/com.aura.mvp/files/models/
+```
+
+AURA lo verifica una vez al arrancar («Comprobando el archivo…», 10–30 s).
 
 ### 14.3 Revisión e integración
 
