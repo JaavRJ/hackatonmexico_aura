@@ -6,7 +6,7 @@ import com.aura.mvp.engine.contracts.ReplySuggester
 import kotlinx.coroutines.CancellationException
 import timber.log.Timber
 
-/** Sugiere respuestas con Gemma local. Un reintento si la salida es inválida; nunca lanza salvo cancelación. */
+/** Sugiere respuestas con Gemma local. Un reintento si la salida es inválida; nunca lanza salvo cancelación (captura también Throwable, p. ej. OOM nativo). */
 class GemmaReplySuggester(
     private val manager: LocalModelManager,
     private val clock: () -> Long = System::nanoTime
@@ -30,7 +30,8 @@ class GemmaReplySuggester(
             result
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            // Incluye errores nativos (p. ej. OutOfMemoryError al cargar o generar): null, no matar la app.
             Timber.w("Gemma: falló al sugerir respuestas (%s)", e::class.simpleName)
             null
         }

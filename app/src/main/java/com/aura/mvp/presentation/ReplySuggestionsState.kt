@@ -18,8 +18,8 @@ object ReplySuggestionsTexts {
     const val PRIVACY_READ =
         "AURA lee solo los avisos de mensajes de WhatsApp, Telegram y Mensajes para proponerte respuestas. No los guarda."
     const val PRIVACY_WHERE =
-        "Si descargaste el ayudante sin internet, las respuestas se piensan dentro del teléfono. " +
-            "Si no, y tienes «Teléfono y nube», el mensaje se manda por internet para pensarlas. " +
+        "Con «Teléfono y nube» y con internet, el mensaje se manda por internet para pensar las respuestas más rápido. " +
+            "Sin internet, o con «Solo en el teléfono», se piensan dentro del teléfono con el ayudante. " +
             "Con «Solo en el teléfono» nunca sale del teléfono."
     const val PRIVACY_SEND = "AURA no envía nada hasta que tú eliges una respuesta."
     const val APPS = "Funciona con WhatsApp, Telegram y Mensajes. Los grupos todavía no."

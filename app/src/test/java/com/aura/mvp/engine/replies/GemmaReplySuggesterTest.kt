@@ -76,4 +76,12 @@ class GemmaReplySuggesterTest {
             runBlocking { setup(llm).first.suggest(sampleChat()) }
         }
     }
+
+    @Test fun `un error nativo como OutOfMemoryError es null`() = runBlocking {
+        val llm = object : LocalLlm by FakeLocalLlm() {
+            override suspend fun generate(system: String, user: String): String = throw OutOfMemoryError("nativo")
+        }
+        val (s, _) = setup(llm)
+        assertNull(s.suggest(sampleChat()))
+    }
 }

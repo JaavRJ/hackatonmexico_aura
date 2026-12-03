@@ -18,8 +18,12 @@ class AuraApplication : Application() {
         // Arranca el FAB "Conserje" si el permiso de overlay ya está concedido.
         // Si no hay permiso, MainActivity guía al usuario para obtenerlo.
         if (Settings.canDrawOverlays(this)) {
-            startService(Intent(this, ConserjeAndroidService::class.java))
-            Timber.i("AuraApplication: ConserjeAndroidService iniciado")
+            try {
+                startService(Intent(this, ConserjeAndroidService::class.java))
+                Timber.i("AuraApplication: ConserjeAndroidService iniciado")
+            } catch (e: Exception) {
+                Timber.e("AuraApplication: no se pudo iniciar ConserjeAndroidService (%s)", e::class.simpleName)
+            }
         } else {
             Timber.w("AuraApplication: sin permiso SYSTEM_ALERT_WINDOW — ConserjeAndroidService no iniciado")
         }

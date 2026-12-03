@@ -8,13 +8,19 @@ import com.aura.mvp.engine.contracts.ModelPreference
 import com.aura.mvp.engine.fakes.FakeNetworkMonitor
 import com.aura.mvp.engine.fakes.FakeReplySuggester
 import com.aura.mvp.engine.fakes.sampleChat
+import com.aura.mvp.engine.contracts.IncomingChat
+import com.aura.mvp.engine.contracts.ReplySuggester
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
+@kotlinx.coroutines.ExperimentalCoroutinesApi
 class RoutingReplySuggesterTest {
 
     private val localReplies = listOf("l1", "l2", "l3")
@@ -39,12 +45,52 @@ class RoutingReplySuggesterTest {
         LocalModelStatus.NotDownloaded, LocalModelStatus.Downloading(1, 2), LocalModelStatus.Failed("x", true)
     )
 
-    @Test fun `ayudante disponible y responde usa solo local`() {
-        for (st in available) for (pref in ModelPreference.values()) for (online in listOf(true, false)) {
-            val s = Setup(st, pref, online, localReplies)
+    private val ready = LocalModelStatus.Ready(LocalBackend.GPU)
+    private val availableNotReady = available.filter { it !is LocalModelStatus.Ready }
+
+    @Test fun `modelo Ready y responde usa solo local`() {
+        for (pref in ModelPreference.values()) for (online in listOf(true, false)) {
+            val s = Setup(ready, pref, online, localReplies)
             assertEquals(localReplies, s.run())
             assertEquals(0, s.cloud.calls.size)
             assertTrue(s.router.isLocal)
+        }
+    }
+
+    @Test fun `ayudante no Ready con LOCAL_AND_CLOUD e internet va primero a la nube`() {
+        for (st in availableNotReady) {
+            val s = Setup(st, ModelPreference.LOCAL_AND_CLOUD, true, localReplies)
+            assertEquals(cloudReplies, s.run())
+            assertEquals(1, s.cloud.calls.size)
+            assertEquals(0, s.local.calls.size)
+        }
+    }
+
+    @Test fun `nube primero cae al local si la nube da null`() {
+        for (st in availableNotReady) {
+            val s = Setup(st, ModelPreference.LOCAL_AND_CLOUD, true, localReplies)
+            val cloudNull = FakeReplySuggester(null, isLocal = false)
+            val r = RoutingReplySuggester(s.local, cloudNull, { ModelPreference.LOCAL_AND_CLOUD }, { st }, FakeNetworkMonitor(true))
+            assertEquals(localReplies, runBlocking { r.suggest(sampleChat()) })
+            assertEquals(1, cloudNull.calls.size)
+            assertEquals(1, s.local.calls.size)
+        }
+    }
+
+    @Test fun `ayudante no Ready sin internet o LOCAL_ONLY usa solo local`() {
+        for (st in availableNotReady) for ((pref, online) in listOf(
+            ModelPreference.LOCAL_AND_CLOUD to false, ModelPreference.LOCAL_ONLY to true, ModelPreference.LOCAL_ONLY to false
+        )) {
+            val s = Setup(st, pref, online, localReplies)
+            assertEquals(localReplies, s.run())
+            assertEquals(0, s.cloud.calls.size)
+        }
+    }
+
+    @Test fun `replyCloudFirst solo con LOCAL_AND_CLOUD, internet y modelo no Ready`() {
+        for (st in available + unavailable) for (pref in ModelPreference.values()) for (online in listOf(true, false)) {
+            val expected = pref == ModelPreference.LOCAL_AND_CLOUD && online && st !is LocalModelStatus.Ready
+            assertEquals(expected, replyCloudFirst(pref, online, st))
         }
     }
 
@@ -55,6 +101,27 @@ class RoutingReplySuggesterTest {
             assertEquals(if (allowed) cloudReplies else null, s.run())
             assertEquals(if (allowed) 1 else 0, s.cloud.calls.size)
         }
+    }
+
+    @Test fun `timeout del local sigue a la nube de respaldo con modelo Ready`() = runTest {
+        val cloud = FakeReplySuggester(cloudReplies, isLocal = false)
+        val r = RoutingReplySuggester(object : ReplySuggester {
+            override val isLocal = true
+            override suspend fun suggest(chat: IncomingChat): List<String>? { delay(1_000_000); return localReplies }
+        }, cloud, { ModelPreference.LOCAL_AND_CLOUD }, { ready }, FakeNetworkMonitor(true), 45_000)
+        assertEquals(cloudReplies, r.suggest(sampleChat()))
+        assertEquals(45_000L, currentTime)
+        assertEquals(1, cloud.calls.size)
+    }
+
+    @Test fun `timeout del local con LOCAL_ONLY da null sin nube`() = runTest {
+        val cloud = FakeReplySuggester(cloudReplies, isLocal = false)
+        val r = RoutingReplySuggester(object : ReplySuggester {
+            override val isLocal = true
+            override suspend fun suggest(chat: IncomingChat): List<String>? { delay(1_000_000); return localReplies }
+        }, cloud, { ModelPreference.LOCAL_ONLY }, { ready }, FakeNetworkMonitor(true), 45_000)
+        assertNull(r.suggest(sampleChat()))
+        assertEquals(0, cloud.calls.size)
     }
 
     @Test fun `sin ayudante usa la nube solo con LOCAL_AND_CLOUD y red`() {

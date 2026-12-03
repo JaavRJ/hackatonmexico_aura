@@ -37,6 +37,7 @@ import com.aura.mvp.modes.normal.NormalSurface
 import com.aura.mvp.ui.overlay.ComposeOverlayHost
 import com.aura.mvp.system.voice.VoiceInputManager
 import com.aura.mvp.system.voice.VoiceOutputManager
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -49,6 +50,7 @@ import com.aura.mvp.engine.contracts.LocalModelStatus
 import com.aura.mvp.engine.contracts.ModelPreference
 import com.aura.mvp.engine.local.LocalModels
 import com.aura.mvp.engine.replies.ReplyCoordinator
+import com.aura.mvp.engine.replies.replyCloudFirst
 import com.aura.mvp.engine.replies.ReplyDialogs
 import com.aura.mvp.engine.replies.VoiceResult
 import com.aura.mvp.engine.contracts.OverlayHost
@@ -83,6 +85,7 @@ internal fun isEngineBusy(state: EngineState): Boolean =
 internal const val REPLY_VOICE_NO_SPEECH_MS = 10_000L
 
 internal const val MODEL_IDLE_RELEASE_MS = 5 * 60 * 1000L
+private const val NO_CONFIRMATION = -1
 
 /** El gestor está cargando: liberar entonces provocaría una doble carga. */
 internal fun isModelLoading(status: LocalModelStatus?): Boolean = status == LocalModelStatus.Loading
@@ -138,7 +141,11 @@ class ConserjeOverlayService(private val context: Context) : NormalSurface {
 
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val serviceScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    // Una excepción no capturada en una corrutina del overlay no debe tumbar el proceso (sin contenido de mensajes).
+    private val serviceScope = CoroutineScope(
+        Dispatchers.Main + SupervisorJob() +
+            CoroutineExceptionHandler { _, e -> Timber.e("ConserjeOverlayService: excepción en corrutina (%s)", e::class.simpleName) }
+    )
 
     private val preferences = AssistantPreferences(context)
     // Colores tomados del mismo esquema que usa el tema Compose de la app.
@@ -182,27 +189,33 @@ class ConserjeOverlayService(private val context: Context) : NormalSurface {
     // Fase 5: tarjeta de respuestas sugeridas. Vive mientras exista el overlay (start en init, stop en removeAll).
     private val replyDialogs = object : ReplyDialogs {
         override fun confirmSend(question: String, onDecision: (Boolean) -> Unit) {
-            replyConfirmationShown = true
+            val mine = ++confirmationToken
+            replyConfirmationToken = mine
             composeHost.showConfirmation(question, ReplyCoordinatorTexts.SEND, AuraTexts.CANCEL) {
-                replyConfirmationShown = false
+                if (replyConfirmationToken == mine) replyConfirmationToken = NO_CONFIRMATION
                 onDecision(it)
             }
         }
 
-        // Solo se oculta la confirmación propia: la del motor reemplaza la ventana y no debe quitarse.
+        // Solo se oculta si la confirmación de respuestas sigue siendo la última mostrada:
+        // la del motor (u otra posterior) reemplaza la ventana y no debe quitarse.
         override fun hideConfirmation() {
-            if (replyConfirmationShown) composeHost.hideConfirmation()
-            replyConfirmationShown = false
+            if (replyConfirmationToken == confirmationToken) composeHost.hideConfirmation()
+            replyConfirmationToken = NO_CONFIRMATION
         }
 
         override fun showResult(banner: ResultBanner) {
+            // El autocierre del banner del modo Normal no debe ocultar este aviso.
+            normalMode.cancelBannerTimer()
             showAutoClosingBanner(banner) { composeHost.hideBanner() }
             speakIfEnabled(banner.text)
         }
 
         override suspend fun listen(): VoiceResult = listenOnce()
     }
-    private var replyConfirmationShown = false
+    /** Cuenta cada confirmación mostrada (de respuestas o del motor); [replyConfirmationToken] es la de respuestas vigente. */
+    private var confirmationToken = 0
+    private var replyConfirmationToken = NO_CONFIRMATION
     private var replyBannerHide: Runnable? = null
 
     private fun cancelReplyBannerHide() {
@@ -223,6 +236,16 @@ class ConserjeOverlayService(private val context: Context) : NormalSurface {
         override fun showBanner(banner: ResultBanner, onTap: () -> Unit) {
             cancelReplyBannerHide()
             composeHost.showBanner(banner, onTap)
+        }
+
+        override fun showConfirmation(question: String, onDecision: (Boolean) -> Unit) {
+            confirmationToken++
+            composeHost.showConfirmation(question, onDecision)
+        }
+
+        override fun showConfirmation(question: String, confirmLabel: String, cancelLabel: String, onDecision: (Boolean) -> Unit) {
+            confirmationToken++
+            composeHost.showConfirmation(question, confirmLabel, cancelLabel, onDecision)
         }
     }
 
@@ -458,6 +481,8 @@ class ConserjeOverlayService(private val context: Context) : NormalSurface {
             val manager = AuraContainer.localModelManager
             val status = manager.status.value
             if (status != LocalModelStatus.Downloaded && status != LocalModelStatus.Verifying) return
+            // Ruta nube primero (internet + LOCAL_AND_CLOUD + modelo sin cargar): no se gasta memoria ni batería.
+            if (replyCloudFirst(preferences.modelPreference, AuraContainer.networkMonitor.isOnline(), status)) return
             serviceScope.launch(Dispatchers.Default) {
                 try {
                     manager.ensureLoaded()

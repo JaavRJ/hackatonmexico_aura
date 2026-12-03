@@ -248,6 +248,11 @@ class NormalMode(
         }
     }
 
+    /** Cancela el autocierre del banner del modo Normal (otro banner, p. ej. el de respuestas, ocupa la ventana). */
+    fun cancelBannerTimer() {
+        bannerTimer?.cancel(); bannerTimer = null
+    }
+
     private fun dismissBanner() {
         bannerTimer?.cancel(); bannerTimer = null
         host?.hideBanner()

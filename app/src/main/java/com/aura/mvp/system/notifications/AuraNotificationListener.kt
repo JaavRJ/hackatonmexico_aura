@@ -1,5 +1,6 @@
 package com.aura.mvp.system.notifications
 
+import android.content.ComponentName
 import android.content.Context
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -142,6 +143,11 @@ class AuraNotificationListener : NotificationListenerService() {
     override fun onListenerDisconnected() {
         ChatNotifications.clear()
         super.onListenerDisconnected()
+        try {
+            requestRebind(ComponentName(this, AuraNotificationListener::class.java))
+        } catch (e: Exception) {
+            Timber.w("Notificaciones: no se pudo pedir el reenlace (%s)", e::class.simpleName)
+        }
     }
 
     private fun appLabel(pkg: String): String = try {
