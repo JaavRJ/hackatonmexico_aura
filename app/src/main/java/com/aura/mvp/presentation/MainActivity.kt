@@ -147,6 +147,7 @@ fun MainScreen() {
                 }
             }
             LocalModelSection(AuraContainer.localModelManager, AuraContainer.assistantPreferences)
+            ReplySuggestionsSection(AuraContainer.assistantPreferences)
             OutlinedButton(onClick = { section = "configuracion" }, modifier = Modifier.fillMaxWidth().heightIn(min = 68.dp)) {
                 Text("Configurar AURA")
             }
