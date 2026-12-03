@@ -10,7 +10,7 @@ Origen: *Proyecto 2: Definición de propuestas con Design Thinking* (AURA Lab, I
 | --- | --- | --- |
 | 0. Spikes | **Hecha con pendientes menores** (ver §13) | `docs/spikes/FASE0_*.md`, CSV en `docs/spikes/`, commits `868c736` y `325ed69` |
 | Cadena de compilación | **Hecha** | AGP 8.13.2, Gradle 8.14.7, Kotlin 2.4.21 (`86bdbdd`) |
-| 1. Arquitectura | **Lista para arrancar** (tareas detalladas en §12) | — |
+| 1. Arquitectura | **Ola A integrada; falta Ola B** (B1 y B2, §12) | Contratos `befc6fc`; merges `a540f51` (A2), `fa2ee9e` (A3), `95349ee` (A1); 77 pruebas de `:app` en verde |
 | 2 a 7 | Pendientes | — |
 
 Decisiones tomadas con los datos de la Fase 0:
@@ -396,6 +396,23 @@ También decide `AuraContainer` (inyección manual, sin Hilt) con las instancias
 | **B1. Ejecutor con pantalla estable** | `orchestration/SingleStepExecutor.kt` | Sustituir las pausas fijas por `ScreenStabilizer.awaitStable()` (con la pausa vieja como mínimo de seguridad donde el gesto lo requiera) | Pruebas de regresión de navegación en verde; ninguna `delay` fija mayor a 150 ms sin justificar en comentario |
 | **B2. NormalMode + overlay** | `system/window/ConserjeOverlayService.kt`, nuevo `modes/normal/NormalMode.kt`, nuevo `ui/overlay/OverlayHost.kt` | El overlay deja de crear `SingleStepExecutor`; `NormalMode` envía eventos y dibuja según `EngineState`. `OverlayHost` monta un `ComposeView` en `TYPE_ACCESSIBILITY_OVERLAY` con su propio `LifecycleOwner`/`SavedStateRegistryOwner`; se migran a Compose solo la **confirmación** y el **banner de resultado** | Comportamiento visible idéntico (textos de `AuraTexts`, tamaños, colores, Confirmar verde / Cancelar rojo); el resto de las Views se migra en las Fases 4 y 6 |
 
+### 12.2.1 Resultado de la Ola A (2 dic 2026)
+
+| Tarea | Revisión | Vueltas | Qué quedó |
+| --- | --- | --- | --- |
+| A2 Pantalla estable | Aprobada | 0 | `AccessibilityScreenStabilizer` + `AuraAccessibilityService.screenChanges` (ignora eventos del propio AURA); 5 pruebas |
+| A3 Motor | Aprobada + 1 vuelta de endurecimiento | 1 | `DefaultAuraEngine`, `SingleStepGoalRunner`, `ClarificationContext`; FSM viejo borrado; rechazo de confirmación cancela al runner; 17 pruebas |
+| A1 ModelRouter | Rechazada (prueba que JUnit 5 no ejecutaba) → aprobada | 1 | `PromptBuilder`, `OpenAiCompatModel`, `GeminiModel`, `GroqModel`, `ModelRouter`, `IntentClassifier`; `LLMGateway` como fachada; 12 pruebas (incluye MockWebServer) |
+
+Integrado: 77 pruebas de `:app`, 29 de `:spike-gemma` y 26 de `:spike-gestos` en verde; lint 0 errores (44 warnings, sin cambio).
+
+Hallazgos que pasan a la Ola B:
+
+- **B1:** `awaitStable()` puede devolver `false` con video, animaciones o SystemUI continuos: tratarlo como «seguir», no como fallo. Suscribirse a los cambios **antes** de ejecutar el gesto (o usar un `quietMs` suficiente), porque el evento del toque puede llegar antes de la suscripción.
+- **B1/B2:** `LLMGateway` sigue siendo la entrada del ejecutor; B1 puede cambiar `SingleStepExecutor` a `LanguageModel` (vía `ModelRouter`).
+- **B2:** `Acting.description` arranca con `AuraTexts.WORKING`; el texto por acción llega por `onStatus`. La regla de aclaración ya vive en `ClarificationContext.combine`; quitar la copia del overlay.
+- **Regla del harness:** cada reviewer confirma en los XML que el número de pruebas ejecutadas coincide con los `@Test` (JUnit 5 ignora en silencio los que no devuelven `Unit`).
+
 ### 12.3 Revisión e integración
 
 - Cada tarea: 1 worker (Sonnet) en su worktree creado desde `feat/modos-aura` → 1 reviewer (Sonnet) de correctitud. B2 lleva además un reviewer de **regresión y accesibilidad** (TalkBack, tamaños, contraste).
@@ -421,5 +438,5 @@ Estimación: 1 a 1.5 semanas, de ellas la Ola B es la más riesgosa (B2 toca el 
 | Prueba completa de **gestos**: 10 intentos por gesto y 5 min de reposo | Usuario | Fase 6 (criterio < 1 falso positivo / 5 min) |
 | Probar el **prompt de simplificar pantalla** solo con nodos clicables y respuesta corta | Worker en `:spike-gemma` | Decidir si Simple puede ser local (Fase 4) |
 | **Regresar E2B a AI Edge Gallery** (está movido a la carpeta del spike con permiso `664`) | Orquestador por `adb` | Nada; Gallery no puede usar E2B mientras tanto |
-| Borrar restos de `.claude/worktrees/upgrade-toolchain` (archivos bloqueados por un daemon) | Orquestador | Nada |
+| Borrar restos de `.claude/worktrees/upgrade-toolchain` y `a3-motor` (archivos bloqueados por el daemon de Gradle; requiere `gradlew --stop` y permiso del usuario) | Usuario u orquestador con permiso | Nada |
 | Ejemplos de «mándale a…» en el prompt de intención (falló 5/5) | Fase 2 | — |
