@@ -6,6 +6,7 @@
     <string name="model_download_title">AURA: ayudante sin internet</string>
     <string name="model_download_starting">Preparando la descarga…</string>
     <string name="model_download_progress">Descargando… %1$d %%</string>
+    <string name="model_download_verifying">Comprobando el archivo…</string>
     <string name="model_download_cancel">Cancelar</string>
     <string name="model_download_done">Listo. Ya puedes usar AURA sin internet.</string>
     <string name="model_download_paused">Descarga en pausa. Ábrela de nuevo para continuar.</string>

@@ -73,6 +73,8 @@ interface IntentParser {
 sealed interface LocalModelStatus {
     data object NotDownloaded : LocalModelStatus
     data class Downloading(val downloadedBytes: Long, val totalBytes: Long) : LocalModelStatus
+    /** Comprobando que el archivo esté completo (SHA-256); puede tardar unos segundos. */
+    data object Verifying : LocalModelStatus
     /** En disco y verificado (tamaño + SHA-256), sin cargar en memoria. */
     data object Downloaded : LocalModelStatus
     data object Loading : LocalModelStatus

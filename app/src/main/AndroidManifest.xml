@@ -60,7 +60,11 @@
         <service
             android:name=".system.window.ConserjeAndroidService"
             android:exported="false"
-            android:foregroundServiceType="specialUse" />
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Mantiene visible el botón flotante del asistente AURA sobre otras apps para abrirlo con un toque" />
+        </service>
 
         <service
             android:name=".engine.local.ModelDownloadService"

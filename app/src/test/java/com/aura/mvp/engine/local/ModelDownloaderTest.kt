@@ -218,4 +218,50 @@ class ModelDownloaderTest {
         assertEquals(false, (downloader().download(spec(), dir, freeBytes = plenty) { _, _ -> } as DownloadResult.Failed).retryable)
         assertEquals(true, (downloader().download(spec(), dir, freeBytes = plenty) { _, _ -> } as DownloadResult.Failed).retryable)
     }
+
+    @Test fun `stream corto que termina limpio conserva el part y es reintentable`() = runBlocking {
+        val short = data.copyOf(60_000)
+        server.enqueue(MockResponse().setChunkedBody(body(short), 8192))
+        val result = downloader().download(spec(), dir, freeBytes = plenty) { _, _ -> }
+
+        assertEquals(true, (result as DownloadResult.Failed).retryable)
+        assertEquals(60_000L, part.length())
+        assertFalse(target.exists())
+    }
+
+    @Test fun `servidor que manda de mas falla sin reintento y borra el part`() = runBlocking {
+        server.enqueue(MockResponse().setBody(body(data + ByteArray(1000))))
+        val result = downloader().download(spec(), dir, freeBytes = plenty) { _, _ -> }
+
+        assertEquals(false, (result as DownloadResult.Failed).retryable)
+        assertFalse(part.exists())
+        assertFalse(target.exists())
+    }
+
+    @Test fun `206 sin Content-Range es un fallo reintentable`() = runBlocking {
+        part.writeBytes(data.copyOf(1000))
+        server.enqueue(MockResponse().setResponseCode(206).setBody(body(data.copyOfRange(1000, data.size))))
+        val result = downloader().download(spec(), dir, freeBytes = plenty) { _, _ -> }
+
+        assertEquals(true, (result as DownloadResult.Failed).retryable)
+        assertTrue(part.exists())
+    }
+
+    @Test fun `206 con total distinto al esperado falla`() = runBlocking {
+        part.writeBytes(data.copyOf(1000))
+        server.enqueue(
+            MockResponse().setResponseCode(206).setHeader("Content-Range", "bytes 1000-${data.size - 1}/999999")
+                .setBody(body(data.copyOfRange(1000, data.size)))
+        )
+        val result = downloader().download(spec(), dir, freeBytes = plenty) { _, _ -> }
+        assertTrue(result is DownloadResult.Failed)
+    }
+
+    @Test fun `avisa que esta verificando antes de renombrar`() = runBlocking {
+        server.enqueue(MockResponse().setBody(body(data)))
+        var verifying = 0
+        val result = downloader().download(spec(), dir, freeBytes = plenty, onVerifying = { verifying++ }) { _, _ -> }
+        assertTrue(result is DownloadResult.Done)
+        assertEquals(1, verifying)
+    }
 }

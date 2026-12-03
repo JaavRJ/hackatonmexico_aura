@@ -38,7 +38,14 @@ class ModelDownloadService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         createChannel()
         // Android exige startForeground pocos segundos después de startForegroundService.
-        showForeground(buildProgress(0L, 0L))
+        try {
+            showForeground(buildProgress(0L, 0L))
+        } catch (e: Exception) {
+            // ForegroundServiceStartNotAllowedException / SecurityException: la descarga sigue en el gestor.
+            Timber.w("ModelDownloadService: no se pudo pasar a primer plano (%s)", e.javaClass.simpleName)
+            stopSelf()
+            return START_NOT_STICKY
+        }
 
         val manager = LocalModels.peek()
         if (intent?.action == ACTION_CANCEL) {
@@ -46,7 +53,7 @@ class ModelDownloadService : Service() {
             finish(null)
             return START_NOT_STICKY
         }
-        if (manager == null || manager.status.value !is LocalModelStatus.Downloading) {
+        if (manager == null || manager.status.value.let { it !is LocalModelStatus.Downloading && it != LocalModelStatus.Verifying }) {
             // Proceso reiniciado o descarga ya terminada: no hay nada que mantener vivo.
             finish(null)
             return START_NOT_STICKY
@@ -56,6 +63,7 @@ class ModelDownloadService : Service() {
             manager.status.collect { status ->
                 when (status) {
                     is LocalModelStatus.Downloading -> notify(NOTIFICATION_ID, buildProgress(status.downloadedBytes, status.totalBytes))
+                    LocalModelStatus.Verifying -> notify(NOTIFICATION_ID, buildVerifying())
                     LocalModelStatus.Downloaded, is LocalModelStatus.Ready -> finish(buildFinal(getString(R.string.model_download_done), ok = true))
                     is LocalModelStatus.Failed -> finish(buildFinal(status.reason, ok = false))
                     else -> finish(null) // cancelada o borrada
@@ -119,6 +127,16 @@ class ModelDownloadService : Service() {
         if (total > 0) builder.setProgress(100, pct, false) else builder.setProgress(0, 0, true)
         return builder.build()
     }
+
+    private fun buildVerifying(): Notification =
+        NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentTitle(getString(R.string.model_download_title))
+            .setContentText(getString(R.string.model_download_verifying))
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setProgress(0, 0, true)
+            .build()
 
     private fun buildFinal(text: String, ok: Boolean): Notification =
         NotificationCompat.Builder(this, CHANNEL_ID)

@@ -48,10 +48,11 @@ class ModelDownloader(
         dir: File,
         wifiAllowed: () -> Boolean = { true },
         freeBytes: (File) -> Long,
+        onVerifying: () -> Unit = {},
         onProgress: (downloaded: Long, total: Long) -> Unit
     ): DownloadResult = withContext(ioDispatcher) {
         try {
-            run(spec, dir, wifiAllowed, freeBytes, onProgress)
+            run(spec, dir, wifiAllowed, freeBytes, onVerifying, onProgress)
         } catch (e: CancellationException) {
             throw e
         } catch (e: IOException) {
@@ -67,6 +68,7 @@ class ModelDownloader(
         dir: File,
         wifiAllowed: () -> Boolean,
         freeBytes: (File) -> Long,
+        onVerifying: () -> Unit,
         onProgress: (Long, Long) -> Unit
     ): DownloadResult {
         dir.mkdirs()
@@ -123,7 +125,7 @@ class ModelDownloader(
             }
         }
 
-        return verifyAndPublish(spec, part, target, knownDigest)
+        return verifyAndPublish(spec, part, target, knownDigest, onVerifying)
     }
 
     private sealed interface Outcome {
@@ -144,9 +146,11 @@ class ModelDownloader(
         val append: Boolean
         when (response.code) {
             206 -> {
-                val start = response.header("Content-Range")
-                    ?.substringAfter("bytes ", "")?.substringBefore('-')?.trim()?.toLongOrNull()
-                if (start != null && start != existing) {
+                // «bytes <inicio>-<fin>/<total>»: debe empezar donde pedimos y el total debe ser el esperado.
+                val range = response.header("Content-Range")?.trim()?.removePrefix("bytes ")
+                val start = range?.substringBefore('-')?.trim()?.toLongOrNull()
+                val total = range?.substringAfter('/', "")?.trim()?.toLongOrNull()
+                if (start != existing || total != spec.sizeBytes) {
                     return Outcome.Stop(DownloadResult.Failed("El servidor devolvió un tramo distinto al pedido.", true))
                 }
                 append = true
@@ -168,16 +172,24 @@ class ModelDownloader(
         var lastPct = if (spec.sizeBytes > 0) (downloaded * 100 / spec.sizeBytes).toInt() else 0
         var lastEmit = nanoTime()
         val buffer = ByteArray(BUFFER_SIZE)
+        var overflow = false
         FileOutputStream(part, append).use { out ->
             body.byteStream().use { input ->
                 while (true) {
                     currentCoroutineContext().ensureActive()
                     val read = input.read(buffer)
                     if (read < 0) break
-                    out.write(buffer, 0, read)
-                    digest?.update(buffer, 0, read)
-                    downloaded += read
-                    sinceWifiCheck += read
+                    val room = spec.sizeBytes - downloaded
+                    val usable = if (read > room) room.toInt() else read
+                    out.write(buffer, 0, usable)
+                    digest?.update(buffer, 0, usable)
+                    downloaded += usable
+                    sinceWifiCheck += usable
+                    if (usable < read) {
+                        // El servidor mandó más bytes de los esperados: no es el archivo correcto.
+                        overflow = true
+                        break
+                    }
 
                     val pct = if (spec.sizeBytes > 0) (downloaded * 100 / spec.sizeBytes).toInt() else 0
                     val now = nanoTime()
@@ -198,15 +210,26 @@ class ModelDownloader(
             out.flush()
             out.fd.sync()
         }
+        if (overflow) {
+            part.delete() // ya cerrado el archivo (en Windows no se puede borrar abierto)
+            return Outcome.Stop(DownloadResult.Failed("El servidor envió más datos de los esperados.", false))
+        }
         onProgress(downloaded, spec.sizeBytes)
         return Outcome.Streamed(digest)
     }
 
-    private fun verifyAndPublish(spec: LocalModelSpec, part: File, target: File, streamed: MessageDigest?): DownloadResult {
-        if (part.length() != spec.sizeBytes) {
+    private suspend fun verifyAndPublish(
+        spec: LocalModelSpec, part: File, target: File, streamed: MessageDigest?, onVerifying: () -> Unit
+    ): DownloadResult {
+        if (part.length() < spec.sizeBytes) {
+            // La conexión terminó limpia pero antes de tiempo: se conserva para reanudar.
+            return DownloadResult.Failed("La descarga terminó incompleta. Puedes reintentar y continúa donde se quedó.", true)
+        }
+        if (part.length() > spec.sizeBytes) {
             part.delete()
             return DownloadResult.Failed("El archivo descargado no tiene el tamaño esperado.", false)
         }
+        onVerifying()
         // Reanudado: el hash de los primeros bytes no se calculó, hay que releer el archivo completo.
         val actual = if (streamed != null) ModelFileVerifier.hex(streamed) else ModelFileVerifier.sha256(part)
         if (!actual.equals(spec.sha256, ignoreCase = true)) {

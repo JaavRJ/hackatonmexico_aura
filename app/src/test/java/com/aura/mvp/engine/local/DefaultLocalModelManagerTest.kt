@@ -1,9 +1,11 @@
 package com.aura.mvp.engine.local
 
 import com.aura.mvp.engine.contracts.LocalBackend
+import com.aura.mvp.engine.contracts.LocalLlm
 import com.aura.mvp.engine.contracts.LocalModelSpec
 import com.aura.mvp.engine.contracts.LocalModelStatus
 import com.aura.mvp.engine.fakes.FakeLocalLlm
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -59,6 +61,29 @@ class DefaultLocalModelManagerTest {
         serviceLauncher = { launches[0]++ },
         scope = this, ioDispatcher = UnconfinedTestDispatcher(testScheduler)
     )
+
+    /** Runtime cuya carga suspende de verdad hasta que se abra la compuerta. */
+    private class GateLlm(val gate: CompletableDeferred<Unit> = CompletableDeferred(), val failWith: Throwable? = null) : LocalLlm {
+        var loads = 0
+        var closed = 0
+        override var isLoaded = false
+        override suspend fun load(modelPath: String, backend: LocalBackend): Long {
+            loads++
+            gate.await()
+            failWith?.let { throw it }
+            isLoaded = true
+            return 1
+        }
+        override suspend fun generate(system: String, user: String) = ""
+        override fun cancel() {}
+        override fun close() { closed++; isLoaded = false }
+    }
+
+    private fun TestScope.gateManager(llm: GateLlm) = DefaultLocalModelManager(
+        spec = spec, dir = dir, llmFactory = { llm }, downloader = ModelDownloader(reserveBytes = 0L), store = MemoryStore(),
+        sha256 = { ModelFileVerifier.sha256(it) }, isUnmetered = { true }, freeBytes = { Long.MAX_VALUE / 2 },
+        serviceLauncher = { }, scope = this, ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+    ).also { advanceUntilIdle() }
 
     private fun placeModel() = File(dir, "m.bin").writeBytes(data)
 
@@ -166,6 +191,7 @@ class DefaultLocalModelManagerTest {
         val m = manager(llm = llm)
         m.ensureLoaded()
         m.release()
+        advanceUntilIdle()
         assertEquals(LocalModelStatus.Downloaded, m.status.value)
         assertEquals(1, llm.closed)
         assertNull(m.loadedLlm())
@@ -180,6 +206,7 @@ class DefaultLocalModelManagerTest {
         val m = manager(store = store, llm = llm)
         m.ensureLoaded()
         m.deleteModel()
+        advanceUntilIdle()
 
         assertEquals(LocalModelStatus.NotDownloaded, m.status.value)
         assertFalse(File(dir, "m.bin").exists())
@@ -244,5 +271,150 @@ class DefaultLocalModelManagerTest {
         m.cancelDownload()
         advanceUntilIdle()
         assertEquals(LocalModelStatus.NotDownloaded, m.status.value)
+    }
+
+    @Test fun `ensureLoaded concurrentes con carga suspendida cargan una sola vez`() = runTest {
+        placeModel()
+        val llm = GateLlm()
+        val m = gateManager(llm)
+        val a = async { m.ensureLoaded() }
+        val b = async { m.ensureLoaded() }
+        advanceUntilIdle()
+        assertEquals(1, llm.loads)
+        assertEquals(LocalModelStatus.Loading, m.status.value)
+        llm.gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf(true, true), listOf(a.await(), b.await()))
+        assertEquals(1, llm.loads)
+        assertEquals(LocalModelStatus.Ready(LocalBackend.GPU), m.status.value)
+    }
+
+    @Test fun `release durante Loading espera a la carga y luego cierra`() = runTest {
+        placeModel()
+        val llm = GateLlm()
+        val m = gateManager(llm)
+        val load = async { m.ensureLoaded() }
+        advanceUntilIdle()
+        m.release()
+        advanceUntilIdle()
+        assertEquals(LocalModelStatus.Loading, m.status.value)
+        llm.gate.complete(Unit)
+        advanceUntilIdle()
+        assertTrue(load.await())
+        assertEquals(LocalModelStatus.Downloaded, m.status.value)
+        assertEquals(1, llm.closed)
+        assertNull(m.loadedLlm())
+    }
+
+    @Test fun `cancelar ensureLoaded a mitad cierra la instancia y deja Downloaded`() = runTest {
+        placeModel()
+        val llm = GateLlm()
+        val m = gateManager(llm)
+        val load = async { m.ensureLoaded() }
+        advanceUntilIdle()
+        load.cancel()
+        advanceUntilIdle()
+        assertEquals(LocalModelStatus.Downloaded, m.status.value)
+        assertEquals(1, llm.closed)
+    }
+
+    @Test fun `deleteModel durante Loading espera la carga, cierra y borra`() = runTest {
+        placeModel()
+        val llm = GateLlm()
+        val m = gateManager(llm)
+        val load = async { m.ensureLoaded() }
+        advanceUntilIdle()
+        m.deleteModel()
+        advanceUntilIdle()
+        assertTrue(File(dir, "m.bin").exists()) // aún cargando
+        llm.gate.complete(Unit)
+        advanceUntilIdle()
+        load.await()
+        assertEquals(LocalModelStatus.NotDownloaded, m.status.value)
+        assertFalse(File(dir, "m.bin").exists())
+        assertEquals(1, llm.closed)
+    }
+
+    @Test fun `un Error como OutOfMemoryError en la carga no deja Loading ni instancias abiertas`() = runTest {
+        placeModel()
+        val llm = GateLlm(failWith = OutOfMemoryError("simulado"))
+        llm.gate.complete(Unit)
+        val m = gateManager(llm)
+        assertFalse(m.ensureLoaded())
+        assertEquals(false, (m.status.value as LocalModelStatus.Failed).retryable)
+        assertEquals(2, llm.closed) // GPU y CPU
+    }
+
+    @Test fun `la verificacion inicial pasa por Verifying`() = runTest {
+        placeModel()
+        val gate = CompletableDeferred<Unit>()
+        val m = DefaultLocalModelManager(
+            spec = spec, dir = dir, llmFactory = { FakeLocalLlm() }, downloader = ModelDownloader(reserveBytes = 0L),
+            store = MemoryStore(), sha256 = { gate.await(); ModelFileVerifier.sha256(it) }, isUnmetered = { true },
+            freeBytes = { Long.MAX_VALUE / 2 }, serviceLauncher = { }, scope = this,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+        assertEquals(LocalModelStatus.Verifying, m.status.value)
+        m.startDownload(true) // ignorado mientras verifica
+        assertEquals(LocalModelStatus.Verifying, m.status.value)
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(LocalModelStatus.Downloaded, m.status.value)
+    }
+
+    @Test fun `un IOException al verificar deja Failed reintentable sin borrar el archivo`() = runTest {
+        placeModel()
+        val m = DefaultLocalModelManager(
+            spec = spec, dir = dir, llmFactory = { FakeLocalLlm() }, downloader = ModelDownloader(reserveBytes = 0L),
+            store = MemoryStore(), sha256 = { throw java.io.IOException("disco") }, isUnmetered = { true },
+            freeBytes = { Long.MAX_VALUE / 2 }, serviceLauncher = { }, scope = this,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+        advanceUntilIdle()
+        assertEquals(true, (m.status.value as LocalModelStatus.Failed).retryable)
+        assertTrue(File(dir, "m.bin").exists())
+    }
+
+    private suspend fun awaitProgress(m: DefaultLocalModelManager) = kotlinx.coroutines.withTimeout(10_000) {
+        m.status.first { it is LocalModelStatus.Downloading && it.downloadedBytes > 0 }
+    }
+
+    private fun slowManager(server: MockWebServer, scope: kotlinx.coroutines.CoroutineScope, launches: IntArray = IntArray(1)) =
+        DefaultLocalModelManager(
+            spec = spec.copy(url = server.url("/m.bin").toString()), dir = dir, llmFactory = { FakeLocalLlm() },
+            downloader = ModelDownloader(reserveBytes = 0L), store = MemoryStore(), sha256 = { ModelFileVerifier.sha256(it) },
+            isUnmetered = { true }, freeBytes = { Long.MAX_VALUE / 2 }, serviceLauncher = { launches[0]++ }, scope = scope
+        )
+
+    @Test fun `cancelar una descarga en curso conserva el part y nadie escribe estado despues`() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody(Buffer().write(data)).throttleBody(5_000, 100, java.util.concurrent.TimeUnit.MILLISECONDS))
+            val scope = kotlinx.coroutines.CoroutineScope(Dispatchers.IO + kotlinx.coroutines.SupervisorJob())
+            val m = slowManager(server, scope)
+            m.startDownload(true)
+            awaitProgress(m)
+            m.cancelDownload()
+            assertEquals(LocalModelStatus.NotDownloaded, m.status.value)
+            kotlinx.coroutines.delay(600)
+            assertEquals(LocalModelStatus.NotDownloaded, m.status.value)
+            assertTrue(File(dir, "m.bin.part").exists())
+            assertFalse(File(dir, "m.bin").exists())
+            scope.cancel()
+        }
+    }
+
+    @Test fun `deleteModel durante Downloading cancela, borra el part y deja NotDownloaded`() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody(Buffer().write(data)).throttleBody(5_000, 100, java.util.concurrent.TimeUnit.MILLISECONDS))
+            val scope = kotlinx.coroutines.CoroutineScope(Dispatchers.IO + kotlinx.coroutines.SupervisorJob())
+            val m = slowManager(server, scope)
+            m.startDownload(true)
+            awaitProgress(m)
+            m.deleteModel()
+            kotlinx.coroutines.withTimeout(10_000) { while (File(dir, "m.bin.part").exists()) kotlinx.coroutines.delay(20) }
+            kotlinx.coroutines.delay(300)
+            assertEquals(LocalModelStatus.NotDownloaded, m.status.value)
+            scope.cancel()
+        }
     }
 }

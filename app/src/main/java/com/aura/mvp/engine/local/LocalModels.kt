@@ -47,17 +47,19 @@ class PrefsVerificationStore(context: Context) : VerificationStore {
 fun modelDirectory(context: Context): File =
     context.getExternalFilesDir("models") ?: File(context.filesDir, "models")
 
-/** true si la red activa es Wi-Fi o no tiene tarifa por datos. */
+/** true si la red activa no tiene tarifa por datos (y tiene internet validado). */
 fun isUnmeteredNetwork(context: Context): Boolean {
     val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
     val caps = cm.getNetworkCapabilities(cm.activeNetwork ?: return false) ?: return false
-    return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) ||
-        caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+    // Solo «sin tarifa»: un hotspot del celular es Wi-Fi pero medido y gastaría 2.6 GB de datos.
+    return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) &&
+        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
 }
 
 /**
  * Instancia compartida del gestor. El orquestador la conecta a `AuraContainer`:
  * `LocalModels.manager(context) { LiteRtLocalLlm(...) }`. La primera llamada fija el factory del runtime.
+ * El `llmFactory` vive tanto como el proceso: NO debe capturar una `Activity` (usa `applicationContext`).
  */
 object LocalModels {
     @Volatile private var instance: DefaultLocalModelManager? = null
