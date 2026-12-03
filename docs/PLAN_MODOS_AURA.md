@@ -456,7 +456,7 @@ Estimación: 1 a 1.5 semanas, de ellas la Ola B es la más riesgosa (B2 toca el 
 | Medir **E4B** (requiere ~3.7 GB libres; el teléfono tiene ~4.5 GB) | Usuario | Nada; decisión opcional E2B/E4B |
 | Prueba completa de **gestos**: 10 intentos por gesto y 5 min de reposo | Usuario | Fase 6 (criterio < 1 falso positivo / 5 min) |
 | Probar el **prompt de simplificar pantalla** solo con nodos clicables y respuesta corta | Worker en `:spike-gemma` | Decidir si Simple puede ser local (Fase 4) |
-| **Regresar E2B a AI Edge Gallery** (está movido a la carpeta del spike con permiso `664`) | Orquestador por `adb` | Nada; Gallery no puede usar E2B mientras tanto |
+| ~~Regresar E2B a AI Edge Gallery~~ Ya no aplica: el 2 dic 2026 el archivo se movió por adb a AURA y el `mv` entre carpetas de apps (copia + borrado en FUSE) lo truncó a 2.2 GB por falta de espacio. Se renombró a `.part` en `com.aura.mvp/files/models/` para que la descarga reanudable de AURA complete los ~377 MB y verifique el SHA-256. El spike y Gallery quedan sin E2B; para medir las 15 frases, copiar el archivo de AURA a la carpeta del spike (copiar, verificar y solo después borrar; el teléfono tiene ~2.4 GB libres) | Usuario + orquestador | Medición del spike |
 | Borrar restos de `.claude/worktrees/` (`upgrade-toolchain`, `a3-motor`, `b1-ejecutor`, `b2-normal-mode`): unos bloqueados por el daemon de Gradle (`gradlew --stop`), otros por «Filename too long» (`git config core.longpaths true` y volver a borrar) | Usuario u orquestador con permiso | Nada |
 | Ejemplos de «mándale a…» en el prompt de intención (falló 5/5) | Fase 2, tarea A1 (§14.2) | — |
 
