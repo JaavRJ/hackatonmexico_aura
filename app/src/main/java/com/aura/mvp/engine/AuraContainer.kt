@@ -39,7 +39,7 @@ object AuraContainer {
         AccessibilityScreenStabilizer(AuraAccessibilityService.screenChanges)
     }
     val llmGateway by lazy { LLMGateway() }
-    private val executor by lazy { SingleStepExecutor(llmGateway, screenStabilizer) }
+    private val executor by lazy { SingleStepExecutor(llmGateway, screenStabilizer, goalRoutePolicy) }
     private val goalRunner by lazy { SingleStepGoalRunner(executor) }
 
     val engine: AuraEngine by lazy { DefaultAuraEngine(goalRunner, appScope) }
