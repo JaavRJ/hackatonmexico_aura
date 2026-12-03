@@ -27,4 +27,8 @@ class AssistantPreferences(context: Context) {
     var wifiOnlyDownload: Boolean
         get() = store.getBoolean("wifi_only_download", true)
         set(value) { store.edit().putBoolean("wifi_only_download", value).apply() }
+    /** Fase 5: mostrar la tarjeta de respuestas sugeridas al llegar un mensaje (predeterminado: sí; sin acceso a notificaciones no hace nada). */
+    var suggestReplies: Boolean
+        get() = store.getBoolean("suggest_replies", true)
+        set(value) { store.edit().putBoolean("suggest_replies", value).apply() }
 }
