@@ -7,14 +7,20 @@ import android.os.Build
 import android.os.StatFs
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -28,8 +34,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.aura.mvp.engine.contracts.LocalModelManager
+import com.aura.mvp.engine.contracts.LocalModelStatus
 import com.aura.mvp.engine.contracts.ModelPreference
 import com.aura.mvp.system.settings.AssistantPreferences
+import timber.log.Timber
 
 private fun freeBytes(context: Context): Long = try {
     StatFs((context.getExternalFilesDir(null) ?: context.filesDir).path).availableBytes
@@ -43,15 +51,32 @@ fun LocalModelSection(manager: LocalModelManager, prefs: AssistantPreferences, m
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val status by manager.status.collectAsState()
-    val ui = LocalModelLogic.ui(status, manager.spec.sizeBytes)
-    var preference by remember { mutableStateOf(prefs.modelPreference) }
     var wifiOnly by remember { mutableStateOf(prefs.wifiOnlyDownload) }
-    var confirmingDownload by remember { mutableStateOf(false) }
-    var confirmingDelete by remember { mutableStateOf(false) }
-    var notice by remember { mutableStateOf<String?>(null) }
+    val ui = LocalModelLogic.ui(status, manager.spec.sizeBytes, wifiOnly)
+    var preference by remember { mutableStateOf(prefs.modelPreference) }
+    var confirmingDownload by rememberSaveable { mutableStateOf(false) }
+    var confirmingDelete by rememberSaveable { mutableStateOf(false) }
+    var notice by rememberSaveable { mutableStateOf<String?>(null) }
+    var freeSpace by rememberSaveable { mutableLongStateOf(0L) }
+    var hadModel by remember { mutableStateOf(false) }
+    val confirmFocus = remember { FocusRequester() }
+
+    LaunchedEffect(status) {
+        (status as? LocalModelStatus.Failed)?.let { Timber.i("Ayudante sin internet: fallo (%s)", it.reason) }
+        if (LocalModelLogic.canChooseLocalOnly(status)) hadModel = true
+        if (LocalModelLogic.shouldRevertToCloud(preference == ModelPreference.LOCAL_ONLY, status, hadModel)) {
+            preference = ModelPreference.LOCAL_AND_CLOUD
+            prefs.modelPreference = preference
+            notice = LocalModelTexts.REVERTED
+        }
+    }
+    LaunchedEffect(confirmingDownload) {
+        if (confirmingDownload) runCatching { confirmFocus.requestFocus() }
+    }
 
     fun begin() {
         confirmingDownload = false
+        notice = null
         manager.startDownload(wifiOnly)
     }
     // Si la persona niega las notificaciones, la descarga empieza igual.
@@ -68,7 +93,7 @@ fun LocalModelSection(manager: LocalModelManager, prefs: AssistantPreferences, m
     OutlinedCard(modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(LocalModelTexts.TITLE, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-            Text(LocalModelTexts.EXPLANATION, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            Text(LocalModelTexts.explanation(sizeText), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
 
             // Región viva educada: solo el texto de estado (cambia cada 10 % al descargar).
             Text(ui.label, style = MaterialTheme.typography.bodyLarge,
@@ -84,40 +109,43 @@ fun LocalModelSection(manager: LocalModelManager, prefs: AssistantPreferences, m
             }
             ui.detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant) }
 
-            if (ui.canDownload && !confirmingDownload) {
-                Button(onClick = { confirmingDownload = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
-                    Text(LocalModelTexts.DOWNLOAD)
+            val canStart = ui.canDownload || ui.canRetry
+            if (canStart && !confirmingDownload) {
+                Button(onClick = { freeSpace = freeBytes(context); confirmingDownload = true },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
+                    Text(when {
+                        ui.canRetry -> LocalModelTexts.RETRY
+                        status is LocalModelStatus.Failed -> LocalModelTexts.DOWNLOAD_AGAIN
+                        else -> LocalModelTexts.download(sizeText)
+                    })
                 }
             }
-            if (ui.canDownload && confirmingDownload) {
-                val free = remember { freeBytes(context) }
-                val enough = LocalModelLogic.hasEnoughSpace(free, manager.spec.sizeBytes)
-                Text(
-                    if (enough) LocalModelTexts.freeSpace(LocalModelLogic.formatSize(free))
-                    else LocalModelTexts.notEnoughSpace(LocalModelLogic.formatSize(free), sizeText),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (enough) colors.onSurfaceVariant else colors.error
-                )
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
-                        value = wifiOnly, role = Role.Checkbox,
-                        onValueChange = { wifiOnly = it; prefs.wifiOnlyDownload = it }
-                    ).padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Checkbox(checked = wifiOnly, onCheckedChange = null)
-                    Text(LocalModelTexts.WIFI_ONLY, style = MaterialTheme.typography.bodyLarge)
-                }
-                Button(onClick = { requestStart() }, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
-                    Text(LocalModelTexts.START_DOWNLOAD)
-                }
-                OutlinedButton(onClick = { confirmingDownload = false }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-                    Text(LocalModelTexts.NOT_NOW)
-                }
-            }
-            if (ui.canRetry) {
-                Button(onClick = { manager.startDownload(wifiOnly) }, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
-                    Text(LocalModelTexts.RETRY)
+            if (canStart && confirmingDownload) {
+                val enough = LocalModelLogic.hasEnoughSpace(freeSpace, manager.spec.sizeBytes)
+                Column(Modifier.focusRequester(confirmFocus).focusable(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        if (enough) LocalModelTexts.freeSpace(LocalModelLogic.formatSize(freeSpace))
+                        else LocalModelTexts.notEnoughSpace(LocalModelLogic.formatSize(freeSpace), sizeText),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (enough) colors.onSurfaceVariant else colors.error,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                    )
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
+                            value = wifiOnly, role = Role.Checkbox,
+                            onValueChange = { wifiOnly = it; prefs.wifiOnlyDownload = it }
+                        ).padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Checkbox(checked = wifiOnly, onCheckedChange = null)
+                        Text(LocalModelTexts.WIFI_ONLY, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    }
+                    Button(onClick = { requestStart() }, enabled = enough, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
+                        Text(LocalModelTexts.START_DOWNLOAD)
+                    }
+                    OutlinedButton(onClick = { confirmingDownload = false }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                        Text(LocalModelTexts.NOT_NOW)
+                    }
                 }
             }
             if (ui.canCancel) {
@@ -126,21 +154,26 @@ fun LocalModelSection(manager: LocalModelManager, prefs: AssistantPreferences, m
                 }
             }
             if (ui.canDelete) {
-                OutlinedButton(onClick = { confirmingDelete = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-                    Text(LocalModelTexts.DELETE)
-                }
+                OutlinedButton(
+                    onClick = { confirmingDelete = true },
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.error),
+                    border = BorderStroke(1.dp, colors.error),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                ) { Text(LocalModelTexts.DELETE) }
             }
 
             HorizontalDivider()
             Text(LocalModelTexts.CHOICE_TITLE, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
-            ChoiceRow(LocalModelTexts.CLOUD_AND_PHONE, LocalModelTexts.CLOUD_AND_PHONE_HELP, null,
-                selected = preference == ModelPreference.LOCAL_AND_CLOUD, enabled = true) {
-                preference = ModelPreference.LOCAL_AND_CLOUD; prefs.modelPreference = preference
-            }
-            ChoiceRow(LocalModelTexts.PHONE_ONLY, LocalModelTexts.PHONE_ONLY_HELP,
-                if (localOnlyEnabled) null else LocalModelTexts.PHONE_ONLY_REASON,
-                selected = preference == ModelPreference.LOCAL_ONLY, enabled = localOnlyEnabled) {
-                preference = ModelPreference.LOCAL_ONLY; prefs.modelPreference = preference
+            Column(Modifier.selectableGroup()) {
+                ChoiceRow(LocalModelTexts.CLOUD_AND_PHONE, LocalModelTexts.CLOUD_AND_PHONE_HELP, null,
+                    selected = preference == ModelPreference.LOCAL_AND_CLOUD, enabled = true) {
+                    preference = ModelPreference.LOCAL_AND_CLOUD; prefs.modelPreference = preference
+                }
+                ChoiceRow(LocalModelTexts.PHONE_ONLY, LocalModelTexts.PHONE_ONLY_HELP,
+                    if (localOnlyEnabled) null else LocalModelTexts.PHONE_ONLY_REASON,
+                    selected = preference == ModelPreference.LOCAL_ONLY, enabled = localOnlyEnabled) {
+                    preference = ModelPreference.LOCAL_ONLY; prefs.modelPreference = preference
+                }
             }
             notice?.let {
                 Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface,
@@ -157,17 +190,12 @@ fun LocalModelSection(manager: LocalModelManager, prefs: AssistantPreferences, m
             confirmButton = {
                 TextButton(onClick = {
                     confirmingDelete = false
-                    manager.deleteModel()
-                    if (preference == ModelPreference.LOCAL_ONLY) {
-                        preference = ModelPreference.LOCAL_AND_CLOUD
-                        prefs.modelPreference = preference
-                        notice = LocalModelTexts.REVERTED
-                    }
-                }, modifier = Modifier.heightIn(min = 48.dp)) { Text(LocalModelTexts.DELETE_CONFIRM) }
+                    manager.deleteModel() // El efecto sobre el estado devuelve a «Teléfono y nube» y avisa.
+                }, colors = ButtonDefaults.textButtonColors(contentColor = colors.error), modifier = Modifier.heightIn(min = 48.dp)) { Text(LocalModelTexts.DELETE_CONFIRM) }
             },
             dismissButton = {
                 TextButton(onClick = { confirmingDelete = false }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(LocalModelTexts.CANCEL)
+                    Text(LocalModelTexts.KEEP)
                 }
             }
         )
@@ -184,7 +212,7 @@ private fun ChoiceRow(title: String, help: String, reason: String?, selected: Bo
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         RadioButton(selected = selected, onClick = null, enabled = enabled)
-        Column {
+        Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, color = if (enabled) colors.onSurface else colors.onSurfaceVariant)
             Text(help, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             // La razón se lee junto con la opción (el selectable une su contenido) y usa un color con contraste normal.

@@ -60,9 +60,26 @@ class LocalModelLogicTest {
     }
 
     @Test fun `error reintentable ofrece reintentar y el que no lo es no`() {
-        val a = ui(LocalModelStatus.Failed("Sin Wi-Fi", retryable = true))
-        assertTrue(a.canRetry); assertTrue(a.label.contains("Sin Wi-Fi"))
-        assertFalse(ui(LocalModelStatus.Failed("Archivo dañado", retryable = false)).canRetry)
+        val a = ui(LocalModelStatus.Failed("código 503", retryable = true))
+        assertTrue(a.canRetry); assertFalse(a.canDownload)
+        assertFalse(a.label.contains("503")); assertFalse(a.label.contains("Wi-Fi"))
+        assertTrue(LocalModelLogic.ui(LocalModelStatus.Failed("x", true), total, wifiOnly = true).label.contains("Solo con Wi-Fi"))
+    }
+
+    @Test fun `error no reintentable siempre ofrece descargar de nuevo`() {
+        val u = ui(LocalModelStatus.Failed("hash modelo", retryable = false))
+        assertTrue(u.canDownload); assertFalse(u.canRetry)
+        assertEquals(LocalModelTexts.FAILED_FINAL, u.label)
+    }
+
+    @Test fun `vuelve a nube solo cuando el ayudante ya no esta`() {
+        val f = LocalModelStatus.Failed("x", false)
+        assertTrue(LocalModelLogic.shouldRevertToCloud(true, f, false))
+        assertTrue(LocalModelLogic.shouldRevertToCloud(true, LocalModelStatus.NotDownloaded, true))
+        assertFalse(LocalModelLogic.shouldRevertToCloud(true, LocalModelStatus.NotDownloaded, false))
+        assertFalse(LocalModelLogic.shouldRevertToCloud(true, LocalModelStatus.Downloading(1, 2), true))
+        assertFalse(LocalModelLogic.shouldRevertToCloud(true, LocalModelStatus.Verifying, true))
+        assertFalse(LocalModelLogic.shouldRevertToCloud(false, f, true))
     }
 
     @Test fun `solo en el telefono se habilita con el ayudante en el telefono`() {
@@ -81,7 +98,7 @@ class LocalModelLogicTest {
     }
 
     @Test fun `los textos no usan tecnicismos`() {
-        val all = listOf(LocalModelTexts.EXPLANATION, LocalModelTexts.PHONE_ONLY_HELP, LocalModelTexts.DELETE_TITLE,
+        val all = listOf(LocalModelTexts.explanation("2.6 GB"), LocalModelTexts.FAILED_RETRYABLE, LocalModelTexts.FAILED_FINAL, LocalModelTexts.PHONE_ONLY_HELP, LocalModelTexts.DELETE_TITLE,
             LocalModelTexts.deleteBody("2.6 GB"), LocalModelTexts.READY)
         all.forEach { t -> listOf("modelo", "LLM", "GPU", "hash", "SHA").forEach { assertFalse(t.contains(it, ignoreCase = true), t) } }
     }

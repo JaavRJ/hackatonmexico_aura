@@ -6,11 +6,15 @@ import java.util.Locale
 /** Textos de la sección «Usar AURA sin internet». Sin tecnicismos: al «modelo» se le llama «ayudante». */
 object LocalModelTexts {
     const val TITLE = "Usar AURA sin internet"
-    const val EXPLANATION = "AURA puede entender peticiones sencillas sin internet si descargas su ayudante (2.6 GB)."
+    fun explanation(size: String) = "AURA puede entender peticiones sencillas sin internet si descargas su ayudante ($size)."
     const val NOT_DOWNLOADED = "El ayudante todavía no está descargado."
     const val VERIFYING = "Comprobando el archivo…"
     const val READY = "Listo. AURA ya puede entender peticiones sencillas sin internet."
-    const val DOWNLOAD = "Descargar (2.6 GB)"
+    fun download(size: String) = "Descargar ($size)"
+    const val DOWNLOAD_AGAIN = "Descargar de nuevo"
+    const val FAILED_RETRYABLE = "No se pudo descargar el ayudante. Revisa tu conexión e inténtalo de nuevo; seguirá donde se quedó."
+    const val FAILED_WIFI_HINT = " Si elegiste «Solo con Wi-Fi», conéctate a una red Wi-Fi."
+    const val FAILED_FINAL = "El archivo descargado no sirve. Hay que descargarlo otra vez."
     const val START_DOWNLOAD = "Empezar descarga"
     const val NOT_NOW = "Ahora no"
     const val WIFI_ONLY = "Solo con Wi-Fi"
@@ -18,19 +22,19 @@ object LocalModelTexts {
     const val RETRY = "Intentar de nuevo"
     const val DELETE = "Borrar ayudante"
     const val DELETE_CONFIRM = "Sí, borrar"
+    const val KEEP = "No, conservarlo"
     const val DELETE_TITLE = "¿Borrar el ayudante?"
     const val PROGRESS_DESCRIPTION = "Progreso de la descarga"
     const val CHOICE_TITLE = "¿Dónde entiende AURA tus peticiones?"
     const val CLOUD_AND_PHONE = "Teléfono y nube"
-    const val CLOUD_AND_PHONE_HELP = "Lo sencillo se entiende en el teléfono y lo demás con internet."
+    const val CLOUD_AND_PHONE_HELP = "Con internet, AURA entiende todo en la nube. Sin internet, usa el ayudante del teléfono para peticiones sencillas."
     const val PHONE_ONLY = "Solo en el teléfono"
     const val PHONE_ONLY_HELP = "Nada sale de tu teléfono, pero AURA solo puede abrir aplicaciones."
-    const val PHONE_ONLY_REASON = "Primero descarga el ayudante"
-    const val REVERTED = "Borraste el ayudante, así que AURA volvió a «Teléfono y nube»."
+    const val PHONE_ONLY_REASON = "Para elegir esta opción, primero descarga el ayudante."
+    const val REVERTED = "El ayudante ya no está en el teléfono, así que AURA volvió a «Teléfono y nube»."
 
     fun downloading(percentBucket: Int) = "Descargando el ayudante… $percentBucket %"
     fun downloadDetail(downloaded: String, total: String, percent: Int) = "$downloaded de $total ($percent %)"
-    fun failed(reason: String) = "No se pudo descargar el ayudante. $reason"
     fun freeSpace(free: String) = "Tu teléfono tiene $free libres."
     fun notEnoughSpace(free: String, needed: String) =
         "Tu teléfono tiene $free libres y el ayudante necesita $needed. Libera espacio antes de descargar."
@@ -65,7 +69,7 @@ object LocalModelLogic {
     fun percent(downloaded: Long, total: Long): Int =
         if (total <= 0L) 0 else (downloaded.coerceIn(0L, total) * 100 / total).toInt()
 
-    fun ui(status: LocalModelStatus, specBytes: Long): LocalModelUi = when (status) {
+    fun ui(status: LocalModelStatus, specBytes: Long, wifiOnly: Boolean = false): LocalModelUi = when (status) {
         LocalModelStatus.NotDownloaded ->
             LocalModelUi(LocalModelTexts.NOT_DOWNLOADED, canDownload = true)
         is LocalModelStatus.Downloading -> {
@@ -84,7 +88,10 @@ object LocalModelLogic {
         LocalModelStatus.Downloaded, LocalModelStatus.Loading, is LocalModelStatus.Ready ->
             LocalModelUi(LocalModelTexts.READY, canDelete = true, isInstalled = true)
         is LocalModelStatus.Failed ->
-            LocalModelUi(LocalModelTexts.failed(status.reason), canRetry = status.retryable, canDownload = false)
+            if (status.retryable) LocalModelUi(
+                LocalModelTexts.FAILED_RETRYABLE + if (wifiOnly) LocalModelTexts.FAILED_WIFI_HINT else "",
+                canRetry = true
+            ) else LocalModelUi(LocalModelTexts.FAILED_FINAL, canDownload = true)
     }
 
     /** «Solo en el teléfono» se habilita cuando el ayudante ya está en el teléfono (comprobándose cuenta, como en la política). */
@@ -94,4 +101,12 @@ object LocalModelLogic {
     }
 
     fun hasEnoughSpace(freeBytes: Long, neededBytes: Long): Boolean = freeBytes >= neededBytes
+
+    /**
+     * Si la persona eligió «Solo en el teléfono» y el ayudante ya no está, hay que volver a «Teléfono y nube».
+     * [hadModel]: ya se vio el ayudante en el teléfono en esta pantalla; evita revertir por el `NotDownloaded`
+     * inicial mientras el gestor aún detecta un archivo ya presente.
+     */
+    fun shouldRevertToCloud(localOnly: Boolean, status: LocalModelStatus, hadModel: Boolean): Boolean =
+        localOnly && (status is LocalModelStatus.Failed || (status == LocalModelStatus.NotDownloaded && hadModel))
 }
