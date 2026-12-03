@@ -11,7 +11,7 @@ Origen: *Proyecto 2: Definición de propuestas con Design Thinking* (AURA Lab, I
 | 0. Spikes | **Hecha con pendientes menores** (ver §13) | `docs/spikes/FASE0_*.md`, CSV en `docs/spikes/`, commits `868c736` y `325ed69` |
 | Cadena de compilación | **Hecha** | AGP 8.13.2, Gradle 8.14.7, Kotlin 2.4.21 (`86bdbdd`) |
 | 1. Arquitectura | **Olas A y B integradas; falta la prueba manual en el teléfono** (§12.4) | Contratos `befc6fc`; merges `a540f51` (A2), `fa2ee9e` (A3), `95349ee` (A1), `2c7a2fd` (B1), B2 (ver §12.2.2); 118 pruebas de `:app` en verde |
-| 2. Gemma local | **Plan y contratos listos** (§14); Ola A sin lanzar | Contratos `engine/contracts/LocalModel.kt` y `GoalRoute.kt`; falsos en `engine/fakes/` |
+| 2. Gemma local | **Ola A integrada** (§14.2.1); falta la Ola B | Contratos `1e9b447`; merges A3 `f1beebc`, A1 `1fa83cc`, A2 `5a168b3`; `AuraContainer` `b070814`; 199 pruebas de `:app` en verde |
 | 3 a 7 | Pendientes | — |
 
 Decisiones tomadas con los datos de la Fase 0:
@@ -506,6 +506,22 @@ Decisiones de diseño:
 | **A3. Política y red** | `system/settings/AssistantPreferences.kt` (`modelPreference`, `wifiOnlyDownload`), nuevos `engine/local/AndroidNetworkMonitor.kt`, `engine/local/DefaultGoalRoutePolicy.kt`; textos nuevos en `AuraTexts` | Política de la KDoc de `GoalRoutePolicy`; recibe `LocalIntentResolver` como función (`(String) -> AgentAction?`) para probarla sin Android | Matriz de pruebas con falsos: reglas ganan siempre y no consultan Gemma; online + `LOCAL_AND_CLOUD` → `Cloud` sin cargar; offline + modelo → `OPEN_APP` → `Local(DiagnoseAndLaunchApp, LOCAL_MODEL)`; `SEND_MESSAGE`/`SEARCH`/`OTHER`/null → `Unavailable` con su texto; offline sin modelo → texto que sugiere descargar; `LOCAL_ONLY` + online se comporta como offline; `onStatus` recibe «Pensando sin internet…» |
 
 `AuraTexts` está en `presentation/AuraTexts.kt`; en la Ola A solo lo toca A3.
+
+### 14.2.1 Resultado de la Ola A (2 dic 2026)
+
+| Tarea | Revisión | Vueltas | Qué quedó |
+| --- | --- | --- | --- |
+| A1 Runtime y Gemma | Correctitud: cambios (1 bloqueante: `close()` con `runBlocking` → ANR al cerrar el overlay durante la carga de 14 s) | 1 | `LiteRtLocalLlm` con cierre asíncrono; `IntentPrompt` (8 ejemplos, ~335 tokens) y `GemmaIntentParser` con un reintento; `abiFilters arm64-v8a` solo en release (APK release sin firmar 13.7 MB; debug 53.4 MB); spike con 15 frases, 11 fuera del prompt |
+| A2 Descarga y gestor | Correctitud y robustez: cambios (bloqueantes: `release`/`deleteModel` en main, borrado durante la carga, `Throwable` en la carga; importante: el hotspot del celular pasaba como Wi-Fi) | 2 | `ModelDownloader` reanudable (Range/206, tope de bytes, SHA-256 cancelable), `DefaultLocalModelManager` (todo asíncrono y serializado, épocas para jobs viejos), `ModelDownloadService` `dataSync` con `onTimeout`; nuevo estado `Verifying` en el contrato; `PROPERTY_SPECIAL_USE_FGS_SUBTYPE` y `FOREGROUND_SERVICE_SPECIAL_USE` para el servicio existente del botón flotante |
+| A3 Política y red | Correctitud: aprobada con menores | 1 | `DefaultGoalRoutePolicy` (nunca lanza), `AndroidNetworkMonitor`, `modelPreference` y `wifiOnlyDownload` en `AssistantPreferences`, textos en `AuraTexts` |
+
+Al integrar, el orquestador: el cierre asíncrono de `LiteRtLocalLlm` no cierra un motor que se volvió a cargar; `Timber.DebugTree` solo en debug (los logs pueden incluir lo que dice la persona); `Verifying` cuenta como modelo disponible; `AuraContainer.init(context)` desde `AuraApplication`.
+
+Integrado: 199 pruebas de `:app`, 29 de `:spike-gemma` y 26 de `:spike-gestos` en verde; lint 0 errores; APK debug compila.
+
+Pendiente de la Ola A para el teléfono: cerrar el overlay a mitad de la carga sin ANR; descarga con hotspot medido rechazada con «solo con Wi-Fi»; notificación en Android 14.
+
+`classifyIntent` de `ModelRouter` se deja como está: nadie lo llama y la política ya usa el parser local directamente. Se reevalúa en la Fase 3.
 
 **Integración de la Ola A (orquestador):** `AuraContainer` expone `localModelManager`, `intentParser`, `networkMonitor` y `goalRoutePolicy`; `ModelRouter.classifyIntent` delega en el parser local cuando la política lo permite (mapeo `OPEN_APP` → `FAST_PATH`, lo demás → `NAVIGATION`).
 
