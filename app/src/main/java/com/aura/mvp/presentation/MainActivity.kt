@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.aura.mvp.BuildConfig
 import com.aura.mvp.R
+import com.aura.mvp.engine.AuraContainer
 import com.aura.mvp.presentation.theme.AuraTheme
 import com.aura.mvp.system.accessibility.AuraAccessibilityService
 import com.aura.mvp.system.window.ConserjeAndroidService
@@ -145,6 +146,7 @@ fun MainScreen() {
                     }
                 }
             }
+            LocalModelSection(AuraContainer.localModelManager, AuraContainer.assistantPreferences)
             OutlinedButton(onClick = { section = "configuracion" }, modifier = Modifier.fillMaxWidth().heightIn(min = 68.dp)) {
                 Text("Configurar AURA")
             }
