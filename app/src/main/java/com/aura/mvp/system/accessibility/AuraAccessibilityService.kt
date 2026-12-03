@@ -8,6 +8,10 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
@@ -32,6 +36,18 @@ import timber.log.Timber
 class AuraAccessibilityService : AccessibilityService() {
 
     companion object {
+        private val _screenChanges = MutableSharedFlow<Long>(
+            extraBufferCapacity = 64,
+            onBufferOverflow = BufferOverflow.DROP_OLDEST,
+        )
+
+        /**
+         * Un tick (eventTime) por cada cambio de ventana/contenido/scroll de apps ajenas a AURA.
+         * Alimenta a ScreenStabilizer. Se ignoran los eventos del propio paquete para que el overlay/banner
+         * de AURA no impida que la pantalla se considere estable.
+         */
+        val screenChanges: SharedFlow<Long> = _screenChanges.asSharedFlow()
+
         /** Singleton reference so the orchestration layer can call into this service directly. */
         @Volatile
         var instance: AuraAccessibilityService? = null
@@ -137,6 +153,14 @@ class AuraAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
+
+        when (event.eventType) {
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
+            AccessibilityEvent.TYPE_WINDOWS_CHANGED,
+            AccessibilityEvent.TYPE_VIEW_SCROLLED ->
+                if (event.packageName != packageName) _screenChanges.tryEmit(event.eventTime)
+        }
 
         // Only react to foreground app changes
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
