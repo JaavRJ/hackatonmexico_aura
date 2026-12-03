@@ -48,6 +48,15 @@ import com.aura.mvp.engine.contracts.EngineState
 import com.aura.mvp.engine.contracts.LocalModelStatus
 import com.aura.mvp.engine.contracts.ModelPreference
 import com.aura.mvp.engine.local.LocalModels
+import com.aura.mvp.engine.replies.ReplyCoordinator
+import com.aura.mvp.engine.replies.ReplyDialogs
+import com.aura.mvp.engine.replies.VoiceResult
+import com.aura.mvp.engine.contracts.OverlayHost
+import android.speech.SpeechRecognizer
+import com.aura.mvp.engine.replies.ReplyCoordinatorTexts
+import com.aura.mvp.engine.contracts.ResultBanner
+import com.aura.mvp.system.notifications.ChatNotifications
+import com.aura.mvp.system.accessibility.AuraAccessibilityService
 
 /**
  * ¿Conviene cargar el modelo local al abrir la hoja? Solo si la petición probablemente lo necesitará
@@ -71,6 +80,8 @@ internal fun isEngineBusy(state: EngineState): Boolean =
  * Tiempo sin uso tras el cual se libera el modelo local (~1.7 GB). Recargarlo cuesta ~14 s, así que
  * no se suelta tras cada petición: solo si la persona deja de usar AURA un rato.
  */
+internal const val REPLY_VOICE_NO_SPEECH_MS = 10_000L
+
 internal const val MODEL_IDLE_RELEASE_MS = 5 * 60 * 1000L
 
 /** El gestor está cargando: liberar entonces provocaría una doble carga. */
@@ -168,15 +179,87 @@ class ConserjeOverlayService(private val context: Context) : NormalSurface {
         release = { LocalModels.peek()?.release() },
     )
 
+    // Fase 5: tarjeta de respuestas sugeridas. Vive mientras exista el overlay (start en init, stop en removeAll).
+    private val replyDialogs = object : ReplyDialogs {
+        override fun confirmSend(question: String, onDecision: (Boolean) -> Unit) {
+            replyConfirmationShown = true
+            composeHost.showConfirmation(question, ReplyCoordinatorTexts.SEND, AuraTexts.CANCEL) {
+                replyConfirmationShown = false
+                onDecision(it)
+            }
+        }
+
+        // Solo se oculta la confirmación propia: la del motor reemplaza la ventana y no debe quitarse.
+        override fun hideConfirmation() {
+            if (replyConfirmationShown) composeHost.hideConfirmation()
+            replyConfirmationShown = false
+        }
+
+        override fun showResult(banner: ResultBanner) {
+            showAutoClosingBanner(banner) { composeHost.hideBanner() }
+            speakIfEnabled(banner.text)
+        }
+
+        override suspend fun listen(): VoiceResult = listenOnce()
+    }
+    private var replyConfirmationShown = false
+    private var replyBannerHide: Runnable? = null
+
+    private fun cancelReplyBannerHide() {
+        replyBannerHide?.let { mainHandler.removeCallbacks(it) }
+        replyBannerHide = null
+    }
+
+    private fun showAutoClosingBanner(banner: ResultBanner, onTap: () -> Unit) {
+        cancelReplyBannerHide()
+        composeHost.showBanner(banner, onTap)
+        replyBannerHide = Runnable { composeHost.hideBanner() }.also {
+            mainHandler.postDelayed(it, banner.autoDismissMs)
+        }
+    }
+
+    /** Cualquier otro banner (modo Normal) cancela el autocierre pendiente del banner de respuestas. */
+    private val guardedHost: OverlayHost = object : OverlayHost by composeHost {
+        override fun showBanner(banner: ResultBanner, onTap: () -> Unit) {
+            cancelReplyBannerHide()
+            composeHost.showBanner(banner, onTap)
+        }
+    }
+
+    private val replyCoordinator by lazy {
+        ReplyCoordinator(
+            source = ChatNotifications,
+            suggester = AuraContainer.replySuggester,
+            sender = AuraContainer.replySender,
+            card = composeHost,
+            dialogs = replyDialogs,
+            scope = serviceScope,
+            enabled = { preferences.suggestReplies },
+            suspended = { AuraAccessibilityService.isSuspended || isSheetVisible },
+            foregroundPackage = { AuraAccessibilityService.currentForegroundPackage() },
+            engineBusy = { isEngineBusy(AuraContainer.engine.state.value) },
+            turbo = { preferences.turbo },
+            onChatAccepted = { preloadLocalModelForReplies() },
+            onSuggestionFinished = { if (!destroyed) idleReleaseTimer.schedule() }
+        )
+    }
+
     init {
         context.applicationContext.registerComponentCallbacks(trimCallbacks)
+        try {
+            replyCoordinator.start()
+        } catch (e: Exception) {
+            Timber.e(e, "ConserjeOverlayService: no se pudo iniciar las respuestas sugeridas")
+        }
         // Construir el motor crea el gateway del modelo y compañía: un fallo ahí no debe tumbar el servicio.
         try {
-            normalMode.attach(AuraContainer.engine, composeHost)
+            normalMode.attach(AuraContainer.engine, guardedHost)
             // El modelo se libera tras MODEL_IDLE_RELEASE_MS sin uso (no tras cada petición).
             serviceScope.launch {
                 AuraContainer.engine.state.collect { state ->
                     // Petición en curso o hoja abierta: se usa; si no, arranca la cuenta de inactividad.
+                    // Antes de que el motor muestre su propia confirmación se cierra la de respuestas.
+                    if (isEngineBusy(state)) replyCoordinator.abort()
                     if (isEngineBusy(state) || isSheetVisible) idleReleaseTimer.cancel()
                     else idleReleaseTimer.schedule()
                 }
@@ -284,6 +367,7 @@ class ConserjeOverlayService(private val context: Context) : NormalSurface {
     fun showBottomSheet() {
         if (destroyed || bottomSheetView != null || reviewView != null || touchLock.isLocked) return
         runOnMain {
+            replyCoordinator.abort()
             try {
                 val sheet = buildBottomSheetOverlayView()
                 val params = buildBottomSheetLayoutParams(focusable = false)
@@ -368,12 +452,93 @@ class ConserjeOverlayService(private val context: Context) : NormalSurface {
         }
     }
 
+    /** Fase 5: al llegar un chat con el ayudante descargado se carga ya (la carga tarda ~14 s). */
+    private fun preloadLocalModelForReplies() {
+        try {
+            val manager = AuraContainer.localModelManager
+            val status = manager.status.value
+            if (status != LocalModelStatus.Downloaded && status != LocalModelStatus.Verifying) return
+            serviceScope.launch(Dispatchers.Default) {
+                try {
+                    manager.ensureLoaded()
+                    mainHandler.post { if (!destroyed) idleReleaseTimer.schedule() }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Timber.w("ConserjeOverlayService: no se pudo precargar el modelo para respuestas (%s)", e::class.simpleName)
+                }
+            }
+        } catch (e: Exception) {
+            Timber.w("ConserjeOverlayService: error al decidir la precarga para respuestas (%s)", e::class.simpleName)
+        }
+    }
+
+    /**
+     * Escucha una frase con la entrada de voz existente. Termina al pasar el silencio configurado tras
+     * la última palabra, o sin texto tras [REPLY_VOICE_NO_SPEECH_MS]. Cancelar la corrutina apaga el micrófono.
+     */
+    private suspend fun listenOnce(): VoiceResult = suspendCancellableCoroutine { cont ->
+        val voice = VoiceInputManager(context)
+        if (!voice.isAvailable()) {
+            cont.resume(VoiceResult.MicUnavailable)
+            return@suspendCancellableCoroutine
+        }
+        var latest = ""
+        var done = false
+        lateinit var finishRunnable: Runnable
+        fun finish(result: VoiceResult) {
+            if (done) return
+            done = true
+            mainHandler.removeCallbacks(finishRunnable)
+            voice.stopListening()
+            if (cont.isActive) cont.resume(result)
+        }
+        finishRunnable = Runnable {
+            finish(if (latest.isBlank()) VoiceResult.NotUnderstood else VoiceResult.Heard(latest))
+        }
+        mainHandler.postDelayed(finishRunnable, REPLY_VOICE_NO_SPEECH_MS)
+        voice.startListening(
+            onTextUpdated = { text ->
+                mainHandler.post {
+                    if (done) return@post
+                    latest = text.trim()
+                    mainHandler.removeCallbacks(finishRunnable)
+                    mainHandler.postDelayed(finishRunnable, SILENCE_TIMEOUT_MS)
+                }
+            },
+            onError = { code ->
+                Timber.w("ConserjeOverlayService: error de voz código $code (respuestas)")
+                // Micrófono ocupado o sin permiso/audio: no es lo mismo que «no se entendió».
+                val unavailable = code == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
+                    code == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ||
+                    code == SpeechRecognizer.ERROR_AUDIO
+                mainHandler.post {
+                    finish(
+                        when {
+                            latest.isNotBlank() -> VoiceResult.Heard(latest)
+                            unavailable -> VoiceResult.MicUnavailable
+                            else -> VoiceResult.NotUnderstood
+                        }
+                    )
+                }
+            }
+        )
+        cont.invokeOnCancellation {
+            mainHandler.post {
+                done = true
+                mainHandler.removeCallbacks(finishRunnable)
+                voice.stopListening()
+            }
+        }
+    }
+
     /**
      * Libera el modelo si no hay una petición en curso. `peek()`: si nunca se creó el gestor
      * (con internet y LOCAL_AND_CLOUD) no hay nada que liberar y no se crea.
      */
     private fun canReleaseModelNow(): Boolean =
-        canReleaseModel(AuraContainer.engine.state.value, LocalModels.peek()?.status?.value)
+        canReleaseModel(AuraContainer.engine.state.value, LocalModels.peek()?.status?.value) &&
+            !replyCoordinator.isActive
 
     private fun releaseLocalModelIfIdle() {
         try {
@@ -394,7 +559,10 @@ class ConserjeOverlayService(private val context: Context) : NormalSurface {
     // El aviso de resultado (Frame 5) y la confirmación de acción sensible los dibuja Compose
     // desde [composeHost]; la lógica de cuándo mostrarlos vive en [NormalMode].
 
-    fun submitGoal(goal: String) { normalMode.submit(goal) }
+    fun submitGoal(goal: String) {
+        replyCoordinator.abort()
+        normalMode.submit(goal)
+    }
 
     /** Cierre de la hoja inferior: cancela cualquier preparación o tarea pendiente. */
     private fun closeSheetAndCancel() {
@@ -407,6 +575,8 @@ class ConserjeOverlayService(private val context: Context) : NormalSurface {
     fun removeAll() {
         destroyed = true
         mainHandler.post {
+            try { replyCoordinator.stop() } catch (e: Exception) { Timber.w("ConserjeOverlayService: error al detener las respuestas (%s)", e::class.simpleName) }
+            cancelReplyBannerHide()
             try {
                 normalMode.detach()
                 composeHost.hideBanner()

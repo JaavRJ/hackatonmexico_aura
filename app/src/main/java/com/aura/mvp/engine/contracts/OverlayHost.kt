@@ -7,18 +7,23 @@ import com.aura.mvp.presentation.AuraTexts
 enum class BannerKind { SUCCESS, NEUTRAL, ERROR }
 
 /** Aviso inferior de resultado. Los textos derivados viven aquí para poder probarlos sin Android. */
-data class ResultBanner(val text: String, val kind: BannerKind) {
+data class ResultBanner(
+    val text: String,
+    val kind: BannerKind,
+    /** Línea que se añade a un aviso de error; null = ninguna (errores que no son de una petición). */
+    val errorHint: String? = AuraTexts.TAP_TO_FIX
+) {
     /** Lo que se dibuja: «✓  texto» en éxito, «texto + Toca para corregir…» en error. */
     val displayText: String
         get() = when (kind) {
             BannerKind.NEUTRAL -> text
             BannerKind.SUCCESS -> "✓  $text"
-            BannerKind.ERROR -> "$text\n${AuraTexts.TAP_TO_FIX}"
+            BannerKind.ERROR -> errorHint?.let { "$text\n$it" } ?: text
         }
 
     /** Lo que lee TalkBack. */
     val contentDescription: String
-        get() = if (kind == BannerKind.ERROR) "$text. ${AuraTexts.TAP_TO_FIX}" else text
+        get() = if (kind == BannerKind.ERROR && errorHint != null) "$text. $errorHint" else text
 
     /** Tiempo en pantalla: acompaña la longitud del texto (mínimo 4 s, máximo 8 s). */
     val autoDismissMs: Long
@@ -40,4 +45,8 @@ interface OverlayHost {
     /** Muestra la confirmación de acción sensible; [onDecision] recibe true al Confirmar, false al Cancelar. */
     fun showConfirmation(question: String, onDecision: (Boolean) -> Unit)
     fun hideConfirmation()
+
+    /** Igual que la anterior con etiquetas propias en los botones. Por omisión usa las de siempre. */
+    fun showConfirmation(question: String, confirmLabel: String, cancelLabel: String, onDecision: (Boolean) -> Unit) =
+        showConfirmation(question, onDecision)
 }

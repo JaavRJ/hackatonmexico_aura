@@ -54,6 +54,22 @@ class AuraAccessibilityService : AccessibilityService() {
             private set
 
         /**
+         * Paquete de la última ventana de app en primer plano (sin AURA ni diálogos del sistema como
+         * la barra de notificaciones). Lo usa el coordinador de respuestas para no mostrar la tarjeta
+         * sobre la propia app de mensajería.
+         */
+        @Volatile
+        var foregroundPackage: String? = null
+            private set
+
+        /**
+         * Paquete de la app en primer plano, decidido ahora: la ventana de aplicación activa (sin
+         * teclados ni AURA) y, si no hay, el último valor guardado.
+         */
+        fun currentForegroundPackage(): String? =
+            runCatching { instance?.resolveForegroundPackage() }.getOrNull() ?: foregroundPackage
+
+        /**
          * Whether AURA is currently in suspended mode due to a sensitive app being in the foreground.
          * While suspended, no gestures are dispatched and overlays are removed.
          */
@@ -143,9 +159,46 @@ class AuraAccessibilityService : AccessibilityService() {
     /** Manages the touch-lock overlay; lazily initialized when needed for suspend/resume. */
     private var touchLockManager: TouchLockManager? = null
 
+    /** Al apagar o bloquear la pantalla se olvida la app en primer plano (puede ser la de antes). */
+    private val screenReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: android.content.Intent?) {
+            foregroundPackage = null
+        }
+    }
+
+    /** Paquetes de los teclados instalados: su ventana nunca cuenta como app en primer plano. */
+    private fun imePackages(): Set<String> = try {
+        val imm = getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+        imm?.enabledInputMethodList?.map { it.packageName }?.toSet().orEmpty()
+    } catch (e: Exception) {
+        emptySet()
+    }
+
+    /** Ventana de aplicación activa (o con foco), sin AURA ni teclados. null si no se puede saber. */
+    internal fun resolveForegroundPackage(): String? {
+        val ime = imePackages()
+        val apps = windows.filter { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION }
+        val window = apps.firstOrNull { it.isActive } ?: apps.firstOrNull { it.isFocused } ?: return null
+        val root = window.root ?: return null
+        return try {
+            root.packageName?.toString()?.takeIf { it != packageName && it !in ime }
+        } finally {
+            @Suppress("DEPRECATION") root.recycle()
+        }
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        try {
+            val filter = android.content.IntentFilter().apply {
+                addAction(android.content.Intent.ACTION_SCREEN_OFF)
+                addAction(android.content.Intent.ACTION_USER_PRESENT)
+            }
+            registerReceiver(screenReceiver, filter)
+        } catch (e: Exception) {
+            Timber.w("AuraAccessibilityService: no se pudo registrar el receptor de pantalla")
+        }
         isSuspended = false
         touchLockManager = TouchLockManager(this)
         Timber.i("AuraAccessibilityService connected — agent is ready")
@@ -172,6 +225,7 @@ class AuraAccessibilityService : AccessibilityService() {
 
         val isSensitive = pkg in SENSITIVE_PACKAGES
         val isSystemDialog = pkg in SYSTEM_DIALOG_PACKAGES
+        if (!isSystemDialog && pkg !in imePackages() && isApplicationWindow(event)) foregroundPackage = pkg
 
         when {
             // ── Case 1: a sensitive app came to the foreground ──────────────
@@ -212,6 +266,17 @@ class AuraAccessibilityService : AccessibilityService() {
         }
     }
 
+    /** false solo si se sabe que el evento viene de una ventana que no es de aplicación. */
+    private fun isApplicationWindow(event: AccessibilityEvent): Boolean {
+        val source = event.source ?: return true
+        return try {
+            val type = source.window?.type
+            type == null || type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION
+        } finally {
+            @Suppress("DEPRECATION") source.recycle()
+        }
+    }
+
     override fun onInterrupt() {
         Timber.w("AuraAccessibilityService interrupted")
     }
@@ -219,6 +284,8 @@ class AuraAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         mainHandler.removeCallbacksAndMessages(null)
         isSuspended = false
+        foregroundPackage = null
+        try { unregisterReceiver(screenReceiver) } catch (e: Exception) { /* no estaba registrado */ }
         TouchLockManager.activeInstance?.unlockTouches()
         touchLockManager?.unlockTouches()
         touchLockManager = null
