@@ -8,6 +8,9 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runTest
 
 class ModeloLocalOverlayTest {
     private val statuses = listOf(
@@ -51,5 +54,43 @@ class ModeloLocalOverlayTest {
         assertFalse(shouldReleaseOnTrim(ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE, false))
         assertTrue(shouldReleaseOnTrim(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN, false))
         assertFalse(shouldReleaseOnTrim(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN, true))
+    }
+
+    @Test fun `no se libera con el motor ocupado ni con el modelo cargando`() {
+        assertFalse(canReleaseModel(EngineState.Thinking("a", "b"), LocalModelStatus.Downloaded))
+        assertFalse(canReleaseModel(EngineState.Idle, LocalModelStatus.Loading))
+        assertTrue(canReleaseModel(EngineState.Idle, null))
+        assertTrue(canReleaseModel(EngineState.Done("ok", true), LocalModelStatus.Downloaded))
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun `el temporizador libera tras la inactividad y se puede cancelar`() = runTest {
+        var liberado = 0
+        val t = IdleReleaseTimer(this, 1000, { true }) { liberado++ }
+        t.schedule()
+        advanceTimeBy(999); assertEquals(0, liberado)
+        advanceTimeBy(2); assertEquals(1, liberado)
+        t.schedule(); advanceTimeBy(500); t.cancel(); advanceTimeBy(5000)
+        assertEquals(1, liberado)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun `el temporizador se reprograma mientras no se pueda liberar`() = runTest {
+        var puede = false
+        var liberado = 0
+        val t = IdleReleaseTimer(this, 1000, { puede }) { liberado++ }
+        t.schedule()
+        advanceTimeBy(2500); assertEquals(0, liberado)
+        puede = true
+        advanceTimeBy(1000); assertEquals(1, liberado)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun `reprogramar reinicia la cuenta`() = runTest {
+        var liberado = 0
+        val t = IdleReleaseTimer(this, 1000, { true }) { liberado++ }
+        t.schedule(); advanceTimeBy(800)
+        t.schedule(); advanceTimeBy(800); assertEquals(0, liberado)
+        advanceTimeBy(300); assertEquals(1, liberado)
     }
 }

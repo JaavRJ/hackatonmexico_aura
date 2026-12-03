@@ -67,6 +67,44 @@ internal fun shouldPreloadLocalModel(
 internal fun isEngineBusy(state: EngineState): Boolean =
     state is EngineState.Thinking || state is EngineState.Acting || state is EngineState.NeedsConfirmation
 
+/**
+ * Tiempo sin uso tras el cual se libera el modelo local (~1.7 GB). Recargarlo cuesta ~14 s, así que
+ * no se suelta tras cada petición: solo si la persona deja de usar AURA un rato.
+ */
+internal const val MODEL_IDLE_RELEASE_MS = 5 * 60 * 1000L
+
+/** El gestor está cargando: liberar entonces provocaría una doble carga. */
+internal fun isModelLoading(status: LocalModelStatus?): Boolean = status == LocalModelStatus.Loading
+
+/** Libera solo si el motor no trabaja y el gestor no está cargando. */
+internal fun canReleaseModel(engine: EngineState, status: LocalModelStatus?): Boolean =
+    !isEngineBusy(engine) && !isModelLoading(status)
+
+/**
+ * Temporizador de liberación por inactividad. [schedule] reinicia la cuenta; tras [delayMs] llama a
+ * [release] si [canRelease]; si no (motor ocupado o modelo cargando) reprograma. [cancel] la detiene.
+ */
+internal class IdleReleaseTimer(
+    private val scope: CoroutineScope,
+    private val delayMs: Long,
+    private val canRelease: () -> Boolean,
+    private val release: () -> Unit,
+) {
+    private var job: kotlinx.coroutines.Job? = null
+
+    fun schedule() {
+        job?.cancel()
+        job = scope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(delayMs)
+                if (canRelease()) { release(); break }
+            }
+        }
+    }
+
+    fun cancel() { job?.cancel(); job = null }
+}
+
 /** ¿Este nivel de `onTrimMemory` pide liberar el modelo? */
 internal fun shouldReleaseOnTrim(level: Int, sheetVisible: Boolean): Boolean =
     when {
@@ -123,14 +161,25 @@ class ConserjeOverlayService(private val context: Context) : NormalSurface {
         override fun onLowMemory() = Unit
     }
 
+    private val idleReleaseTimer = IdleReleaseTimer(
+        scope = serviceScope,
+        delayMs = MODEL_IDLE_RELEASE_MS,
+        canRelease = { canReleaseModelNow() },
+        release = { LocalModels.peek()?.release() },
+    )
+
     init {
         context.applicationContext.registerComponentCallbacks(trimCallbacks)
         // Construir el motor crea el gateway del modelo y compañía: un fallo ahí no debe tumbar el servicio.
         try {
             normalMode.attach(AuraContainer.engine, composeHost)
-            // Si la hoja ya se cerró mientras el modelo trabajaba, se libera al terminar la petición.
+            // El modelo se libera tras MODEL_IDLE_RELEASE_MS sin uso (no tras cada petición).
             serviceScope.launch {
-                AuraContainer.engine.state.collect { if (!isSheetVisible) releaseLocalModelIfIdle() }
+                AuraContainer.engine.state.collect { state ->
+                    // Petición en curso o hoja abierta: se usa; si no, arranca la cuenta de inactividad.
+                    if (isEngineBusy(state) || isSheetVisible) idleReleaseTimer.cancel()
+                    else idleReleaseTimer.schedule()
+                }
             }
         } catch (e: Exception) {
             Timber.e(e, "ConserjeOverlayService: no se pudo conectar el modo Normal")
@@ -241,6 +290,7 @@ class ConserjeOverlayService(private val context: Context) : NormalSurface {
                 windowManager.addView(sheet, params)
                 bottomSheetView = sheet
                 Timber.i("ConserjeOverlayService: BottomSheet overlay desplegado")
+                idleReleaseTimer.cancel()
                 preloadLocalModelIfNeeded()
             } catch (e: Exception) {
                 Timber.e(e, "ConserjeOverlayService: error al mostrar BottomSheet overlay")
@@ -289,7 +339,6 @@ class ConserjeOverlayService(private val context: Context) : NormalSurface {
             }
             // Invariante: si no hay sheet ni bloqueo táctil, la bolita siempre debe estar visible
             if (restoreFab) showFab()
-            releaseLocalModelIfIdle()
         }
     }
 
@@ -323,9 +372,12 @@ class ConserjeOverlayService(private val context: Context) : NormalSurface {
      * Libera el modelo si no hay una petición en curso. `peek()`: si nunca se creó el gestor
      * (con internet y LOCAL_AND_CLOUD) no hay nada que liberar y no se crea.
      */
+    private fun canReleaseModelNow(): Boolean =
+        canReleaseModel(AuraContainer.engine.state.value, LocalModels.peek()?.status?.value)
+
     private fun releaseLocalModelIfIdle() {
         try {
-            if (isEngineBusy(AuraContainer.engine.state.value)) return
+            if (!canReleaseModelNow()) return
             LocalModels.peek()?.release()
         } catch (e: Exception) {
             Timber.w(e, "ConserjeOverlayService: error al liberar el modelo local")
@@ -355,18 +407,23 @@ class ConserjeOverlayService(private val context: Context) : NormalSurface {
     fun removeAll() {
         destroyed = true
         mainHandler.post {
-            normalMode.detach()
-            composeHost.hideBanner()
-            composeHost.hideConfirmation()
-            voiceOutputManager.shutdown()
-            hideFab()
-            hideBottomSheet(restoreFab = false)
-            touchLock.unlockTouches()
-            removeReview()
-            context.applicationContext.unregisterComponentCallbacks(trimCallbacks)
-            // Se destruye el overlay: el modelo se suelta siempre (el motor ya se cancela al desconectar).
-            try { LocalModels.peek()?.release() } catch (e: Exception) { Timber.w(e, "ConserjeOverlayService: error al liberar el modelo") }
-            serviceScope.cancel()
+            try {
+                normalMode.detach()
+                composeHost.hideBanner()
+                composeHost.hideConfirmation()
+                voiceOutputManager.shutdown()
+                hideFab()
+                hideBottomSheet(restoreFab = false)
+                touchLock.unlockTouches()
+                removeReview()
+            } finally {
+                // Pase lo que pase arriba: se cierra el temporizador, el callback y el modelo.
+                idleReleaseTimer.cancel()
+                try { context.applicationContext.unregisterComponentCallbacks(trimCallbacks) } catch (e: Exception) { Timber.w(e, "ConserjeOverlayService: error al quitar el callback de memoria") }
+                // Se destruye el overlay: el modelo se suelta siempre (el motor ya se cancela al desconectar).
+                try { LocalModels.peek()?.release() } catch (e: Exception) { Timber.w(e, "ConserjeOverlayService: error al liberar el modelo") }
+                serviceScope.cancel()
+            }
         }
     }
 

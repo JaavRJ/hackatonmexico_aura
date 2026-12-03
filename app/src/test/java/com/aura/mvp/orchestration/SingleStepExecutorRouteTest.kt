@@ -138,5 +138,6 @@ class SingleStepExecutorRouteTest {
     @Test fun `la politica por defecto reproduce el camino rapido de las reglas`() = runTest {
         SingleStepExecutor(llm, stabilizer).ejecutar("Abre WhatsApp")
         assertEquals(listOf(AgentAction.DiagnoseAndLaunchApp("whatsapp") to true), completadas)
+        verify(exactly = 1) { service.executeAction(AgentAction.DiagnoseAndLaunchApp("whatsapp"), null) }
     }
 }
