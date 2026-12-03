@@ -47,7 +47,7 @@ object ChatNotificationParser {
 
     /** «3 mensajes nuevos», «2 new messages», «5 mensajes de 2 chats»: avisos de resumen, no mensajes. */
     private val SUMMARY_TEXT = Regex(
-        """^\d+\s+(nuevos?\s+)?(mensajes?|messages?)(\s+(nuevos?|new))?""" +
+        """^\d+\s+((nuevos?|new)\s+)?(mensajes?|messages?)(\s+(nuevos?|new))?""" +
             """(\s+(de|from)\s+\d+\s+(chats?|conversaciones?|conversations?))?\.?$""",
         RegexOption.IGNORE_CASE
     )
