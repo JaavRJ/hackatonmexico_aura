@@ -366,6 +366,19 @@ interface ScreenStabilizer {             // reemplaza las pausas fijas
 
 También decide `AuraContainer` (inyección manual, sin Hilt) con las instancias compartidas.
 
+**Contratos commiteados (2 dic 2026)** en `engine/contracts/`. Cambios respecto al borrador de arriba, para no perder comportamiento de hoy:
+
+- `Thinking(goal, status)` y `Acting(goal, description)`: el ejecutor actual reporta texto de estado, no número de paso.
+- `NeedsClarification(goal, question)`: el overlay guarda la petición original para combinarla con la respuesta.
+- `Done(summary, success, action)` y nuevo estado `Cancelled` (hoy el overlay distingue «Acción cancelada.»).
+- `Goal(text, turbo)` sin `forceReview`: la revisión previa y la elección de app de mensajería las hace el modo antes de enviar.
+- `LanguageModel.decideNextStep` devuelve `AgentAction?` (null = respuesta no interpretable, como hoy).
+- Nuevos `GoalRunner` / `GoalListener`: el motor ejecuta a través de ellos (adaptador sobre `SingleStepExecutor`; falso en pruebas).
+- `OverlayHost` mínimo (`context`); B2 lo amplía.
+- `AuraContainer` se escribe al integrar la Ola A, cuando existan las implementaciones.
+- Se agregó `kotlinx-coroutines-test` para las pruebas con reloj virtual.
+- `LLMGateway` se queda como fachada con la misma firma (A1) para que `SingleStepExecutor` y el overlay no cambien hasta la Ola B.
+
 ### 12.2 Tareas para workers
 
 **Ola A (en paralelo; archivos disjuntos):**
