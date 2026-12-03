@@ -20,6 +20,8 @@ import timber.log.Timber
 object ReplyCoordinatorTexts {
     const val NO_SUGGESTIONS = "No pude pensar respuestas ahora. Puedes contestar con tu voz."
     const val NOT_UNDERSTOOD = "No te escuché bien. Puedes intentarlo otra vez con tu voz."
+    const val MIC_UNAVAILABLE =
+        "No pude usar el micrófono. Revisa que ninguna otra app lo esté usando y que AURA tenga permiso."
     const val SEND = "Enviar"
     fun sendFailed(contact: String, app: String) =
         "No pude enviar tu respuesta a $contact. Ábrelo en $app para intentarlo."
@@ -35,8 +37,19 @@ interface ReplyDialogs {
     fun hideConfirmation()
     fun showResult(banner: ResultBanner)
 
-    /** Escucha una frase. Devuelve null si no se entendió. Al cancelarse la corrutina debe apagar el micrófono. */
-    suspend fun listen(): String?
+    /** Escucha una frase. Al cancelarse la corrutina debe apagar el micrófono. */
+    suspend fun listen(): VoiceResult
+}
+
+/** Resultado de escuchar la voz de la persona. */
+sealed interface VoiceResult {
+    data class Heard(val text: String) : VoiceResult
+
+    /** El micrófono funcionó pero no hubo frase utilizable. */
+    data object NotUnderstood : VoiceResult
+
+    /** Micrófono ocupado, sin permiso o sin reconocedor. */
+    data object MicUnavailable : VoiceResult
 }
 
 /**
@@ -57,7 +70,12 @@ class ReplyCoordinator(
     private val engineBusy: () -> Boolean,
     private val turbo: () -> Boolean,
     private val autoCloseMs: Long = AUTO_CLOSE_MS,
-    private val onChatAccepted: (IncomingChat) -> Unit = {}
+    private val onChatAccepted: (IncomingChat) -> Unit = {},
+    /** Se llama cuando termina cada petición al sugeridor (para reprogramar la liberación del modelo). */
+    private val onSuggestionFinished: () -> Unit = {},
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val pollMs: Long = RULES_POLL_MS,
+    private val queueMaxAgeMs: Long = QUEUE_MAX_AGE_MS
 ) {
     private enum class Phase { CARD, LISTENING, CONFIRMING, SENDING }
 
@@ -69,6 +87,7 @@ class ReplyCoordinator(
         var thinkJob: Job? = null
         var timerJob: Job? = null
         var workJob: Job? = null
+        var watchJob: Job? = null
 
         override fun onReplyChosen(text: String) {
             if (current === this) chooseReply(this, text)
@@ -84,7 +103,13 @@ class ReplyCoordinator(
     }
 
     private var current: Session? = null
-    private val queue = LinkedHashMap<String, IncomingChat>()
+    private class Queued(val chat: IncomingChat, val atMs: Long)
+
+    private val queue = LinkedHashMap<String, Queued>()
+
+    /** true mientras hay una tarjeta, confirmación, escucha o envío en curso. */
+    val isActive: Boolean get() = current != null
+
     private var collectors: Job? = null
 
     fun start() {
@@ -107,6 +132,17 @@ class ReplyCoordinator(
         queue.clear()
     }
 
+    /**
+     * Cierra lo que haya (tarjeta, escucha, confirmación) y vacía la fila: la persona o el motor pasan
+     * a ocupar la pantalla y los chats en espera ya no son oportunos (la notificación sigue ahí).
+     * Un envío en curso no se interrumpe: termina y muestra su banner.
+     */
+    fun abort() {
+        queue.clear()
+        val s = current ?: return
+        if (s.phase != Phase.SENDING) close(advance = false)
+    }
+
     // ── Entrada ───────────────────────────────────────────────────────────────
 
     private fun canShow(chat: IncomingChat): Boolean =
@@ -117,6 +153,8 @@ class ReplyCoordinator(
         if (!canShow(chat)) {
             queue.remove(chat.key)
             Timber.d("Respuestas: tarjeta omitida para %s", chat.appPackage)
+            // Un mensaje no mostrable de la conversación visible: la tarjeta ya no corresponde.
+            current?.let { if (it.chat.key == chat.key && it.phase != Phase.SENDING) close() }
             return
         }
         val s = current
@@ -125,7 +163,7 @@ class ReplyCoordinator(
             s.chat.key == chat.key -> updateCurrent(s, chat)
             else -> {
                 queue.remove(chat.key) // solo el más reciente por conversación, al final de la fila
-                queue[chat.key] = chat
+                queue[chat.key] = Queued(chat, clock())
             }
         }
     }
@@ -159,7 +197,23 @@ class ReplyCoordinator(
         val s = Session(chat)
         current = s
         onChatAccepted(chat)
+        watchRules(s)
         think(s)
+    }
+
+    /** Reevalúa cada [pollMs] las reglas de no mostrar; si dejan de cumplirse, cierra (salvo enviando). */
+    private fun watchRules(s: Session) {
+        s.watchJob = scope.launch {
+            while (true) {
+                delay(pollMs)
+                if (current !== s) return@launch
+                if (s.phase != Phase.SENDING && !canShow(s.chat)) {
+                    Timber.d("Respuestas: se cierra la tarjeta (reglas)")
+                    close()
+                    return@launch
+                }
+            }
+        }
     }
 
     private fun show(s: Session, state: ReplyCardState) {
@@ -174,7 +228,7 @@ class ReplyCoordinator(
         val asked = s.chat
         s.thinkJob = scope.launch {
             val replies = try {
-                suggester.suggest(asked)
+                suggester.suggest(asked).also { onSuggestionFinished() }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -209,7 +263,8 @@ class ReplyCoordinator(
         s.timerJob?.cancel()
         s.timerJob = scope.launch {
             delay(autoCloseMs)
-            if (current === s && s.phase != Phase.SENDING && s.phase != Phase.CONFIRMING) close()
+            // También en confirmación y escucha: si la ventana se perdió, no queda atascado.
+            if (current === s && s.phase != Phase.SENDING) close()
         }
     }
 
@@ -217,22 +272,24 @@ class ReplyCoordinator(
         s.thinkJob?.cancel()
         s.timerJob?.cancel()
         s.workJob?.cancel()
+        s.watchJob?.cancel()
     }
 
-    private fun close() {
+    private fun close(advance: Boolean = true) {
         val s = current ?: return
         cancelJobs(s)
         if (s.phase == Phase.CONFIRMING) dialogs.hideConfirmation()
         card.hideReplyCard()
         current = null
-        openNext()
+        if (advance) openNext()
     }
 
     private fun openNext() {
         while (queue.isNotEmpty()) {
             val key = queue.keys.first()
-            val chat = queue.remove(key) ?: continue
-            if (canShow(chat)) {
+            val queued = queue.remove(key) ?: continue
+            val chat = queued.chat
+            if (clock() - queued.atMs <= queueMaxAgeMs && canShow(chat)) {
                 open(chat)
                 return
             }
@@ -244,16 +301,17 @@ class ReplyCoordinator(
     private fun chooseReply(s: Session, text: String) {
         if (s.phase != Phase.CARD) return
         s.thinkJob?.cancel()
-        s.timerJob?.cancel()
-        proceedWithText(s, text)
+        proceedWithText(s, text, forceConfirm = false)
     }
 
-    private fun proceedWithText(s: Session, text: String) {
-        if (turbo()) {
+    private fun proceedWithText(s: Session, text: String, forceConfirm: Boolean) {
+        // Con voz siempre se confirma: el reconocimiento puede equivocarse, ni siquiera en turbo.
+        if (turbo() && !forceConfirm) {
             send(s, text)
             return
         }
         s.phase = Phase.CONFIRMING
+        restartTimer(s) // si la confirmación se pierde o se ignora, se cierra a los 60 s
         card.hideReplyCard()
         dialogs.confirmSend(ReplyCoordinatorTexts.confirmation(s.chat.contactName, text)) { approved ->
             if (current !== s || s.phase != Phase.CONFIRMING) return@confirmSend
@@ -294,21 +352,36 @@ class ReplyCoordinator(
         card.showReplyCard(ReplyCardState.Listening(s.chat), s)
         restartTimer(s)
         s.workJob = scope.launch {
-            val heard = try {
-                dialogs.listen()?.trim()
+            val result = try {
+                dialogs.listen()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Timber.w("Respuestas: falló la voz (%s)", e::class.simpleName)
-                null
+                VoiceResult.NotUnderstood
             }
             if (current !== s || s.phase != Phase.LISTENING) return@launch
-            if (heard.isNullOrEmpty()) restoreCard(s, ReplyCoordinatorTexts.NOT_UNDERSTOOD.takeIf { s.lastState !is ReplyCardState.Ready })
-            else proceedWithText(s, heard)
+            when (result) {
+                is VoiceResult.Heard ->
+                    if (result.text.isBlank()) notUnderstood(s) else proceedWithText(s, result.text.trim(), forceConfirm = true)
+                VoiceResult.NotUnderstood -> notUnderstood(s)
+                VoiceResult.MicUnavailable -> {
+                    restoreCard(s, ReplyCoordinatorTexts.MIC_UNAVAILABLE)
+                    // Si se siguen mostrando respuestas, el motivo se dice con un aviso.
+                    if (s.lastState is ReplyCardState.Ready) {
+                        dialogs.showResult(ResultBanner(ReplyCoordinatorTexts.MIC_UNAVAILABLE, BannerKind.ERROR, errorHint = null))
+                    }
+                }
+            }
         }
     }
 
+    private fun notUnderstood(s: Session) =
+        restoreCard(s, ReplyCoordinatorTexts.NOT_UNDERSTOOD.takeIf { s.lastState !is ReplyCardState.Ready })
+
     companion object {
         const val AUTO_CLOSE_MS = 60_000L
+        const val RULES_POLL_MS = 500L
+        const val QUEUE_MAX_AGE_MS = 2 * 60_000L
     }
 }
