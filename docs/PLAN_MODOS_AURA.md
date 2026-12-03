@@ -12,7 +12,8 @@ Origen: *Proyecto 2: Definición de propuestas con Design Thinking* (AURA Lab, I
 | Cadena de compilación | **Hecha** | AGP 8.13.2, Gradle 8.14.7, Kotlin 2.4.21 (`86bdbdd`) |
 | 1. Arquitectura | **Olas A y B integradas; falta la prueba manual en el teléfono** (§12.4) | Contratos `befc6fc`; merges `a540f51` (A2), `fa2ee9e` (A3), `95349ee` (A1), `2c7a2fd` (B1), B2 (ver §12.2.2); 118 pruebas de `:app` en verde |
 | 2. Gemma local | **Olas A y B integradas; falta la prueba en el teléfono** (§14.3) | Contratos `1e9b447`; merges A3 `f1beebc`, A1 `1fa83cc`, A2 `5a168b3`, B2 `e0b6b9d`, B1 `e4f7deb`; 228 pruebas de `:app` en verde |
-| 3 a 7 | Pendientes | — |
+| 5. Respuestas sugeridas | **Plan, contratos y maqueta listos** (§15); Ola A sin lanzar. Se adelanta a las Fases 3 y 4 a pedido del usuario | Contratos `engine/contracts/Replies.kt`; falsos en `engine/fakes/ReplyFakes.kt` |
+| 3, 4, 6, 7 | Pendientes | — |
 
 Decisiones tomadas con los datos de la Fase 0:
 
@@ -569,3 +570,58 @@ AURA lo verifica una vez al arrancar («Comprobando el archivo…», 10–30 s).
 - **Calidad de la intención:** si el benchmark queda por debajo de la meta, la política solo usa Gemma para `OPEN_APP` y se documenta el resultado; no se bloquea la Fase 3.
 
 Estimación: 1 semana. A2 es la tarea más riesgosa (servicio en primer plano y descarga grande).
+
+## 15. Fase 5 lista para ejecutar: respuestas sugeridas desde cualquier app
+
+**Objetivo (pedido del usuario, 2 dic 2026):** si la persona está en otra app (Instagram, YouTube…) y le llega un mensaje de WhatsApp, AURA le muestra encima una tarjeta con quién escribió, el mensaje y **3 respuestas sugeridas**; elige una, confirma y se envía sin salir de donde estaba. Es la primera fase con un resultado visible del trabajo de la Fase 2.
+
+**Cambio respecto a la §5:** la §5 suponía leer la pantalla del chat. Ahora la fuente es la **notificación**: un `NotificationListenerService` lee el `MessagingStyle` (contacto y últimos mensajes) y el envío usa la acción «Responder» de la propia notificación (`RemoteInput`). Ventajas: funciona desde cualquier app, no navega pantallas (no depende del diseño de WhatsApp ni del modelo en la nube) y funciona sin internet para generar las respuestas con Gemma. La sugerencia dentro del propio chat («contéstale» en Normal, tarjetas de Simple y Neuro-Switch) queda para las Fases 4 y 6, que reutilizan los mismos contratos.
+
+**Diseño visual (maqueta aprobada en la sesión):** tarjeta arriba con borde `onSurfaceVariant` y esquinas de 16–20 dp (igual que la confirmación); inicial del contacto en un círculo `secondary`; nombre y app; el mensaje en una burbuja `surfaceVariant`; «Responder:» y 3 botones grandes `primaryContainer` con borde `primary` (≥ 68 dp, 20 sp); abajo «Con mi voz» (borde `primary`, ícono de micrófono) y «Ahora no». Al elegir: confirmación «¿Le envío esto a Laura?» con la respuesta citada y Enviar (verde `CONFIRM`) / Cancelar (rojo `CANCEL`); al enviar: banner `SUCCESS` «Le envié tu respuesta a Laura». Mientras piensa: la tarjeta ya aparece con el mensaje y «Pensando respuestas…» en lugar de los botones.
+
+**Criterio de terminado:**
+
+1. Con AURA activa y acceso a notificaciones concedido, estando en otra app, un WhatsApp entrante de un chat individual muestra la tarjeta en ≤ 1 s, y las 3 respuestas en ≤ 8 s con Gemma (≤ 3 s con la nube).
+2. Elegir una respuesta → confirmación → el mensaje llega a WhatsApp (se ve en el chat como enviado) sin abrir WhatsApp. Con turbo activado no pide confirmación.
+3. «Con mi voz» escucha, muestra lo entendido, confirma y envía.
+4. «Ahora no», abrir la notificación o responder desde WhatsApp quita la tarjeta.
+5. Funciona en modo avión con el ayudante descargado (las respuestas se envían cuando WhatsApp recupere la red, como cualquier respuesta desde la notificación).
+6. No aparece: con AURA suspendida (app bancaria), si la app de mensajería ya está en primer plano, durante una petición de AURA en curso, en grupos (v1) ni si la persona desactivó «Sugerirme respuestas».
+7. TalkBack lee «Mensaje de Laura: …» y luego las 3 opciones; `fontScale` 2.0 sin cortes.
+
+### 15.1 Contratos (commiteados por el orquestador)
+
+En `engine/contracts/Replies.kt`: `ChatMessage`, `IncomingChat`, `IncomingChatSource` (flujos `chats` y `dismissed`, `hasAccess()`), `ReplySender`, `ReplySuggester` (exactamente 3 respuestas o null), `ReplyCardState` (`Thinking`, `Ready`, `NoSuggestions`, `Listening`, `Sending`), `ReplyCardCallbacks` y `ReplyCardHost`. Falsos en `app/src/test/.../engine/fakes/ReplyFakes.kt` (`sampleChat`, `FakeIncomingChatSource`, `FakeReplySender`, `FakeReplySuggester`, `FakeReplyCardHost`).
+
+Decisiones:
+
+- **Qué modelo sugiere:** Gemma local si el ayudante está descargado (privado y sin red); si no, la nube solo con «Teléfono y nube» e internet; con «Solo en el teléfono» y sin ayudante → `NoSuggestions` (la tarjeta ofrece «Con mi voz»). El contenido de los mensajes nunca va a los logs.
+- **Apps en v1:** WhatsApp (`com.whatsapp`, `com.whatsapp.w4b`), Telegram (`org.telegram.messenger`) y Mensajes de Google (`com.google.android.apps.messaging`), solo si la notificación trae `MessagingStyle` y una acción con `RemoteInput` de texto libre. Grupos fuera en v1.
+- **Una tarjeta a la vez:** un mensaje nuevo de la misma conversación actualiza la tarjeta (y vuelve a pensar); de otra conversación, espera a que se cierre la actual. La tarjeta se cierra sola a los 60 s sin interacción.
+- **Envío:** siempre con confirmación salvo turbo (misma regla que `FinalActionPolicy`). Después de enviar no se marca como leído ni se toca la notificación más allá de lo que haga la propia app.
+
+### 15.2 Tareas para workers
+
+**Ola A (en paralelo; archivos disjuntos):**
+
+| Tarea | Archivos que toca | Qué entrega | Criterio de aceptación |
+| --- | --- | --- | --- |
+| **A1. Notificaciones y envío** | `AndroidManifest.xml` (servicio con `BIND_NOTIFICATION_LISTENER_SERVICE`), nuevos `system/notifications/AuraNotificationListener.kt`, `system/notifications/ChatNotificationParser.kt`, `system/notifications/RemoteInputReplySender.kt` | `IncomingChatSource` sobre el listener (guarda la acción de respuesta por `key`); el parser convierte una notificación en `IncomingChat` (separando la lectura de `Notification`/`Bundle` de la lógica pura); `ReplySender` con `RemoteInput.addResultsToIntent` + `PendingIntent.send` | Pruebas JVM del parser puro: chat individual, grupo (descartado), sin `RemoteInput` (descartado), último mensaje propio (descartado), apps fuera de la lista, máx. 6 mensajes, notificación de resumen del grupo de WhatsApp ignorada; nada de contenido en logs |
+| **A2. Sugerencias** | nuevos `engine/replies/ReplyPrompt.kt`, `engine/replies/GemmaReplySuggester.kt`, `engine/replies/CloudReplySuggester.kt`, `engine/replies/RoutingReplySuggester.kt`; en `engine/model/` solo lo mínimo para pedir texto libre a Gemini/Groq (una función nueva, sin tocar `decideNextStep`) | Prompt de la Fase 0 (`SISTEMA_RESPUESTAS`) ajustado: tono cálido, ≤ 12 palabras, sin emojis salvo que el chat los use, en el idioma del chat; parser tolerante que exige 3 distintas; un reintento; la política local/nube de la §15.1 | Pruebas con `FakeLocalLlm`/`FakeLocalModelManager` y `MockWebServer`: 3 válidas; 2 o 4 → reintento → null; duplicadas; > 100 caracteres recortadas o descartadas (decide y documenta); modelo no listo → nube solo si la política lo permite; `LOCAL_ONLY` nunca llama a la red |
+| **A3. Tarjeta** | `ui/overlay/ComposeOverlayHost.kt` (implementa `ReplyCardHost`), nuevo `ui/overlay/ReplyCard.kt`; textos en un archivo propio | La tarjeta de la maqueta para los 5 estados, con `AuraPalette` y la tipografía de la app; ventana `TYPE_APPLICATION_OVERLAY` arriba sin bloquear el resto de la pantalla | Reviewer de accesibilidad: orden de lectura, región viva al pasar de «Pensando…» a respuestas, botones ≥ 68 dp, `fontScale` 2.0, modo oscuro, contraste AA |
+
+**Ola B (después de integrar A):**
+
+| Tarea | Archivos que toca | Qué entrega | Criterio de aceptación |
+| --- | --- | --- | --- |
+| **B1. Coordinador** | nuevo `engine/replies/ReplyCoordinator.kt`, `engine/AuraContainer.kt`, `system/window/ConserjeOverlayService.kt` (arranque, voz y confirmación) | Une fuente → sugeridor → tarjeta → confirmación → envío → banner, con las reglas de cuándo NO mostrar (§15 punto 6), una tarjeta a la vez, cierre a los 60 s, «Con mi voz» con la entrada de voz existente | Pruebas con todos los falsos y reloj virtual: flujo feliz, cancelar confirmación, envío fallido (banner de error), mensaje nuevo de la misma conversación, otra conversación en cola, `dismissed`, suspendida, app en primer plano, motor ocupado |
+| **B2. Ajustes y permiso** | `presentation/MainActivity.kt` (o sección nueva), `system/settings/AssistantPreferences.kt` (`suggestReplies`) | Interruptor «Sugerirme respuestas cuando me escriban» y botón que abre el acceso a notificaciones con una explicación de qué se lee y que no se guarda | Reviewer de accesibilidad y de claridad del texto de privacidad |
+
+### 15.3 Riesgos
+
+- **WhatsApp puede no exponer `MessagingStyle` completo** en todas las versiones (a veces solo el último mensaje). La v1 funciona con un solo mensaje; el contexto mejora las respuestas pero no es requisito.
+- **El `RemoteInput` de WhatsApp a veces deja la notificación en «Enviando…»** o la reemplaza; no se toca la notificación después de enviar.
+- **Acceso a notificaciones** es un permiso especial que asusta: la explicación debe ser clara y el interruptor debe apagar todo.
+- **Latencia de Gemma (6–8 s):** la tarjeta aparece de inmediato con el mensaje y «Pensando respuestas…», y si el ayudante no estaba cargado, la primera vez suma ~14 s. Se precarga al llegar el primer mensaje si está descargado.
+
+Puerta con el usuario al cerrar la fase: en el POCO, con otra persona mandando WhatsApps mientras estás en Instagram: los 7 puntos del criterio, con y sin internet.
