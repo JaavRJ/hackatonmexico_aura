@@ -17,7 +17,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -58,6 +64,7 @@ class ComposeOverlayHost(
 ) : OverlayHost {
 
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val banner = ComposeWindow()
     private val confirmation = ComposeWindow()
 
@@ -72,7 +79,7 @@ class ComposeOverlayHost(
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             y = dp(80)
         }
-        this.banner.show(params) { ResultBannerContent(banner, onTap) }
+        this.banner.show(params) { ResultBannerContent(banner) { mainHandler.post(onTap) } }
     }
 
     override fun hideBanner() = banner.hide()
@@ -91,8 +98,11 @@ class ComposeOverlayHost(
         }
         confirmation.show(params, afterShown = { it.announceForAccessibility(question) }) {
             ConfirmationContent(question) { approved ->
-                hideConfirmation()
-                onDecision(approved)
+                // Se quita la ventana después del click, no dentro de él (como hacían las Views).
+                mainHandler.post {
+                    hideConfirmation()
+                    onDecision(approved)
+                }
             }
         }
     }
@@ -117,7 +127,7 @@ class ComposeOverlayHost(
                 setViewTreeLifecycleOwner(newOwner)
                 setViewTreeSavedStateRegistryOwner(newOwner)
                 setViewTreeViewModelStoreOwner(newOwner)
-                setContent(content)
+                setContent { CompositionLocalProvider(LocalIndication provides ripple()) { content() } }
             }
             try {
                 windowManager.addView(composeView, params)
@@ -159,6 +169,7 @@ private fun ResultBannerContent(banner: ResultBanner, onTap: () -> Unit) {
         contentAlignment = Alignment.Center
     ) {
         Text(
+            modifier = Modifier.clearAndSetSemantics { },
             text = banner.displayText,
             color = Color(AuraPalette.ON_SEMANTIC),
             fontSize = 20.sp,
@@ -211,14 +222,20 @@ private fun ConfirmationContent(question: String, onDecision: (Boolean) -> Unit)
  */
 @Composable
 private fun DecisionButton(label: String, color: Int, modifier: Modifier, onClick: () -> Unit) {
-    Box(modifier.padding(3.dp).heightIn(min = 68.dp).padding(horizontal = 4.dp, vertical = 6.dp)) {
+    // Los 68 dp completos son tocables; el margen de 6 dp solo es dibujo.
+    Box(
+        modifier
+            .padding(3.dp)
+            .heightIn(min = 68.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 6.dp)
+    ) {
         Box(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
                 .clip(RoundedCornerShape(2.dp))
                 .background(Color(color))
-                .clickable(role = Role.Button, onClick = onClick)
                 .padding(horizontal = 8.dp),
             contentAlignment = Alignment.Center
         ) {

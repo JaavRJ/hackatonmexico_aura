@@ -55,7 +55,16 @@ class NormalMode(
                     first = false
                     if (state.isTerminal()) return@collect
                 }
-                render(state)
+                try {
+                    render(state)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // El colector no debe morir dejando la pantalla bloqueada.
+                    Timber.e(e, "NormalMode: error dibujando $state")
+                    releaseLock()
+                    surface.showFab()
+                }
             }
         }
     }

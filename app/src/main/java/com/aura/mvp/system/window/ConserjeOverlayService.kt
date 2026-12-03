@@ -83,7 +83,12 @@ class ConserjeOverlayService(private val context: Context) : NormalSurface {
     )
 
     init {
-        normalMode.attach(AuraContainer.engine, composeHost)
+        // Construir el motor crea LLMGateway y compañía: un fallo ahí no debe tumbar el servicio.
+        try {
+            normalMode.attach(AuraContainer.engine, composeHost)
+        } catch (e: Exception) {
+            Timber.e(e, "ConserjeOverlayService: no se pudo conectar el modo Normal")
+        }
     }
 
     // ── Views activos ─────────────────────────────────────────────────────────

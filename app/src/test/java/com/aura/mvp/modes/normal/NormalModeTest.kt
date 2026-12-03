@@ -63,7 +63,8 @@ class NormalModeTest {
         var onTap: (() -> Unit)? = null
         var confirmation: String? = null
         var decide: ((Boolean) -> Unit)? = null
-        override fun showBanner(banner: ResultBanner, onTap: () -> Unit) { this.banner = banner; this.onTap = onTap }
+        var failNextBanner = false
+        override fun showBanner(banner: ResultBanner, onTap: () -> Unit) { if (failNextBanner) { failNextBanner = false; throw IllegalStateException("boom") }; this.banner = banner; this.onTap = onTap }
         override fun hideBanner() { banner = null }
         override fun showConfirmation(question: String, onDecision: (Boolean) -> Unit) { confirmation = question; decide = { a -> confirmation = null; onDecision(a) } }
         override fun hideConfirmation() { confirmation = null }
@@ -219,6 +220,59 @@ class NormalModeTest {
             val mode = NormalMode(FakeSurface(), CoroutineScope(StandardTestDispatcher(testScheduler) + Job()), { false }, { "WhatsApp" })
             mode.attach(engine, host); runCurrent()
             assertNull(host.banner)
+        }
+    }
+
+    @Test fun `detach envia Cancel y limpia la pantalla`() {
+        runTest {
+            val r = rig()
+            r.engine.flow.value = EngineState.Done("Hecho", true); runCurrent()
+            r.engine.flow.value = EngineState.NeedsConfirmation("a", "¿?"); runCurrent()
+            r.mode.detach()
+            assertEquals(EngineEvent.Cancel, r.engine.sent.last())
+            assertNull(r.host.banner)
+            assertNull(r.host.confirmation)
+            assertFalse(r.surface.locked)
+        }
+    }
+
+    @Test fun `cancel con el motor en estado terminal desbloquea y avisa`() {
+        runTest {
+            val r = rig()
+            r.engine.flow.value = EngineState.Thinking("g", "s"); runCurrent()
+            r.engine.flow.value = EngineState.Done("x", true); runCurrent()
+            r.surface.locked = true
+            r.mode.cancel()
+            assertFalse(r.surface.locked)
+            assertEquals(ResultBanner(AuraTexts.TASK_CANCELLED, BannerKind.NEUTRAL), r.host.banner)
+            assertEquals(EngineEvent.Cancel, r.engine.sent.last())
+        }
+    }
+
+    @Test fun `Failed y Done liberan el bloqueo activo`() {
+        runTest {
+            val r = rig()
+            r.engine.flow.value = EngineState.Thinking("g", "s"); runCurrent()
+            assertTrue(r.surface.locked)
+            r.engine.flow.value = EngineState.Failed("x"); runCurrent()
+            assertFalse(r.surface.locked)
+            r.engine.flow.value = EngineState.Thinking("g", "s"); runCurrent()
+            assertTrue(r.surface.locked)
+            r.engine.flow.value = EngineState.Done("ok", true); runCurrent()
+            assertFalse(r.surface.locked)
+        }
+    }
+
+    @Test fun `una excepcion al dibujar libera el bloqueo y el colector sigue vivo`() {
+        runTest {
+            val r = rig()
+            r.engine.flow.value = EngineState.Thinking("g", "s"); runCurrent()
+            r.host.failNextBanner = true
+            r.engine.flow.value = EngineState.Done("ok", true); runCurrent()
+            assertFalse(r.surface.locked)
+            assertEquals("fab+", r.surface.log.last())
+            r.engine.flow.value = EngineState.Thinking("g2", "s"); runCurrent()
+            assertTrue(r.surface.locked)
         }
     }
 }
