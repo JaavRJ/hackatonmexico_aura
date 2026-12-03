@@ -23,7 +23,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.ScrollView
 import com.aura.mvp.system.settings.AssistantPreferences
-import com.aura.mvp.orchestration.FinalActionPolicy
 import com.aura.mvp.presentation.AuraTexts
 import com.aura.mvp.presentation.theme.AuraPalette
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -32,14 +31,14 @@ import kotlinx.coroutines.cancel
 import androidx.core.content.ContextCompat
 import com.aura.mvp.BuildConfig
 import com.aura.mvp.R
-import com.aura.mvp.orchestration.SingleStepExecutor
-import com.aura.mvp.orchestration.agent.AgentAction
-import com.aura.mvp.orchestration.agent.LLMGateway
+import com.aura.mvp.engine.AuraContainer
+import com.aura.mvp.modes.normal.NormalMode
+import com.aura.mvp.modes.normal.NormalSurface
+import com.aura.mvp.ui.overlay.ComposeOverlayHost
 import com.aura.mvp.system.voice.VoiceInputManager
 import com.aura.mvp.system.voice.VoiceOutputManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -53,7 +52,7 @@ import timber.log.Timber
  * Frame 4: Bloqueo táctil con borde cian y banner superior con botón funcional (× Cancelar) vía [TouchLockManager].
  * Frame 5: Snackbar inferior verde "✓ ¡Listo!" durante 4 segundos.
  */
-class ConserjeOverlayService(private val context: Context) {
+class ConserjeOverlayService(private val context: Context) : NormalSurface {
 
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -71,21 +70,31 @@ class ConserjeOverlayService(private val context: Context) {
     private val onPrimaryColor get() = palette.onPrimary
     private var reviewView: View? = null
     private var destroyed = false
-    private var lastFailedGoal: String? = null
     private val touchLock = TouchLockManager(context)
     private val voiceOutputManager by lazy { VoiceOutputManager(context) }
-    private val singleStepExecutor by lazy {
-        SingleStepExecutor(LLMGateway())
-    }
+    private val composeHost = ComposeOverlayHost(context)
 
-    private var executionJob: Job? = null
+    // Modo Normal: envía eventos al motor compartido y dibuja según su estado (Views desde aquí, Compose en el host).
+    private val normalMode = NormalMode(
+        surface = this,
+        scope = serviceScope,
+        turbo = { preferences.turbo },
+        messagingApp = { preferences.messagingApp },
+    )
+
+    init {
+        // Construir el motor crea LLMGateway y compañía: un fallo ahí no debe tumbar el servicio.
+        try {
+            normalMode.attach(AuraContainer.engine, composeHost)
+        } catch (e: Exception) {
+            Timber.e(e, "ConserjeOverlayService: no se pudo conectar el modo Normal")
+        }
+    }
 
     // ── Views activos ─────────────────────────────────────────────────────────
 
     private var fabView: View? = null
     private var bottomSheetView: View? = null
-    private var resultBannerView: View? = null
-    private var bannerDismiss: Runnable? = null
     private var micPulseAnimator: ValueAnimator? = null
     private var voiceInputManager: VoiceInputManager? = null
     private var pendingGoalConfirmationRunnable: Runnable? = null
@@ -102,7 +111,8 @@ class ConserjeOverlayService(private val context: Context) {
     private var sheetWriteModeLink: View? = null
     private var sheetTransitionCallback: ((String) -> Unit)? = null
     private var currentClarificationQuestion: String? = null
-    private var pendingClarificationContext: String? = null
+    /** true mientras la hoja espera la respuesta a una aclaración del motor. */
+    private var clarificationPending = false
 
 
     private fun runOnMain(action: () -> Unit) {
@@ -118,7 +128,7 @@ class ConserjeOverlayService(private val context: Context) {
     /**
      * Muestra el FAB "Conserje" flotante arrastrable.
      */
-    fun showFab() {
+    override fun showFab() {
         runOnMain {
             if (destroyed) return@runOnMain
             try {
@@ -152,7 +162,7 @@ class ConserjeOverlayService(private val context: Context) {
     /**
      * Oculta el FAB "Conserje".
      */
-    fun hideFab() {
+    override fun hideFab() {
         runOnMain {
             try {
                 fabView?.let {
@@ -194,7 +204,7 @@ class ConserjeOverlayService(private val context: Context) {
     /**
      * Cierra y destruye el BottomSheet overlay.
      */
-    fun hideBottomSheet(restoreFab: Boolean = true) {
+    override fun hideBottomSheet(restoreFab: Boolean) {
         runOnMain {
             try {
                 silenceAutoSendRunnable?.let { mainHandler.removeCallbacks(it) }
@@ -224,7 +234,7 @@ class ConserjeOverlayService(private val context: Context) {
                 sheetWriteModeLink = null
                 sheetTransitionCallback = null
                 currentClarificationQuestion = null
-                pendingClarificationContext = null
+                clarificationPending = false
 
                 Timber.d("ConserjeOverlayService: BottomSheet overlay cerrado")
             } catch (e: Exception) {
@@ -235,50 +245,17 @@ class ConserjeOverlayService(private val context: Context) {
         }
     }
 
-    // ── Frame 5: Snackbar de resultado ────────────────────────────────────────
+    // ── Modo Normal: eventos hacia el motor ──────────────────────────────────
 
-    /**
-     * Muestra un Snackbar verde en la parte inferior con el mensaje de resultado.
-     * Se oculta automáticamente tras [autoDismissMs] milisegundos.
-     */
-    fun showResultBanner(text: String, autoDismissMs: Long = 4_000L, success: Boolean = true, neutral: Boolean = false) {
-        mainHandler.post {
-            if (destroyed) return@post
-            try {
-                hideResultBannerInternal()
-                val banner = buildResultBannerView(text, success, neutral)
-                val params = buildBottomBannerLayoutParams()
-                windowManager.addView(banner, params)
-                resultBannerView = banner
-                Timber.d("ConserjeOverlayService: banner de resultado mostrado")
+    // El aviso de resultado (Frame 5) y la confirmación de acción sensible los dibuja Compose
+    // desde [composeHost]; la lógica de cuándo mostrarlos vive en [NormalMode].
 
-                // Pronuncia el resultado en voz alta para adultos mayores
-                if (preferences.spokenResults) voiceOutputManager.speak(text)
+    fun submitGoal(goal: String) { normalMode.submit(goal) }
 
-                // La duración del banner acompaña la longitud del texto hablado (mínimo 4 segundos)
-                val dismissDuration = maxOf(autoDismissMs, text.length * 85L)
-                bannerDismiss = Runnable { hideResultBanner() }
-                mainHandler.postDelayed(bannerDismiss!!, dismissDuration.coerceAtMost(8_000L))
-            } catch (e: Exception) {
-                Timber.e(e, "ConserjeOverlayService: error al mostrar banner de resultado")
-            }
-        }
-    }
-
-    fun hideResultBanner() {
-        mainHandler.post { hideResultBannerInternal() }
-    }
-
-    private fun hideResultBannerInternal() {
-        bannerDismiss?.let { mainHandler.removeCallbacks(it) }
-        bannerDismiss = null
-        try {
-            voiceOutputManager.stop()
-            resultBannerView?.let { if (it.isAttachedToWindow) windowManager.removeView(it) }
-            resultBannerView = null
-        } catch (e: Exception) {
-            Timber.e(e, "ConserjeOverlayService: error al ocultar banner de resultado")
-        }
+    /** Cierre de la hoja inferior: cancela cualquier preparación o tarea pendiente. */
+    private fun closeSheetAndCancel() {
+        normalMode.cancelFromSheet()
+        hideBottomSheet()
     }
 
     // ── Limpieza total ────────────────────────────────────────────────────────
@@ -286,129 +263,43 @@ class ConserjeOverlayService(private val context: Context) {
     fun removeAll() {
         destroyed = true
         mainHandler.post {
+            normalMode.detach()
+            composeHost.hideBanner()
+            composeHost.hideConfirmation()
             voiceOutputManager.shutdown()
             hideFab()
             hideBottomSheet(restoreFab = false)
-            hideResultBannerInternal()
             touchLock.unlockTouches()
-            executionJob?.cancel()
             removeReview()
             serviceScope.cancel()
         }
     }
 
-    // ── Ejecución del Agente (Frame 3 -> 4 -> 5) ───────────────────────────────
+    // ── NormalSurface: lo que NormalMode usa de las Views ─────────────────────
 
-    private fun cancelTask() {
-        voiceOutputManager.stop()
-        executionJob?.cancel()
-        touchLock.unlockTouches()
-        showFab()
-        showResultBanner(AuraTexts.TASK_CANCELLED, neutral = true)
+    override fun lockTouches(message: String, onCancel: () -> Unit) {
+        touchLock.lockTouches(statusMessage = message, onCancel = onCancel)
     }
 
-    fun submitGoal(goal: String) { startAgentExecution(goal) }
+    override fun updateLockMessage(message: String) = touchLock.updateStatusText(message)
 
-    private fun startAgentExecution(goal: String, forceReview: Boolean = false) {
-        val previousJob = executionJob
-        previousJob?.cancel()
+    override fun unlockTouches() { touchLock.unlockTouches() }
 
-        executionJob = serviceScope.launch {
-            previousJob?.join()
-            try {
-                val turbo = preferences.turbo
-                var effectiveGoal = goal
-                hideResultBannerInternal()
-                hideBottomSheet(restoreFab = false)
-                hideFab()
-                if (forceReview) {
-                    effectiveGoal = awaitReview("Revisa tu petición", "Puedes corregirla antes de continuar.", effectiveGoal)
-                        ?: run { showFab(); return@launch }
-                }
-                if (FinalActionPolicy.needsMessagingChoice(effectiveGoal) && preferences.messagingApp == "Preguntar siempre") {
-                    val app = awaitReview("¿Qué aplicación usamos?", "Escribe el nombre de la aplicación para este mensaje.", "WhatsApp")
-                    if (app == null) { showFab(); return@launch }
-                    effectiveGoal = FinalActionPolicy.messagingGoal(effectiveGoal, app)
-                } else {
-                    effectiveGoal = FinalActionPolicy.messagingGoal(effectiveGoal, preferences.messagingApp)
-                }
-                touchLock.lockTouches(AuraTexts.PREPARING, onCancel = ::cancelTask)
-                lastFailedGoal = effectiveGoal
-                singleStepExecutor.processGoal(
-                    goal = effectiveGoal,
-                    turbo = turbo,
-                    onConfirmation = { summary ->
-                        touchLock.unlockTouches()
-                        hideBottomSheet(restoreFab = false)
-                        awaitActionConfirmation(summary)
-                    },
-                    onClarificationNeeded = { question -> showTaskClarification(question, effectiveGoal) },
-                    onBeforeActionExecution = { action ->
-                        Timber.i("ConserjeOverlayService: ejecutando acción ${action::class.simpleName}, cerrando BottomSheet y activando TouchLock")
-                        hideBottomSheet(restoreFab = false)
-                        hideFab()
+    override val isSheetVisible: Boolean get() = bottomSheetView != null
 
-                        // Frame 4: Activa el bloqueo táctil únicamente cuando hay una acción real en pantalla
-                        touchLock.lockTouches(
-                            statusMessage = AuraTexts.WORKING,
-                            onCancel = ::cancelTask
-                        )
-                    },
-                    onStepStatus = { status ->
-                        touchLock.updateStatusText(status)
-                    },
-                    onComplete = { action, success ->
-                        Timber.i("ConserjeOverlayService: acción finalizada, liberando TouchLock")
-                        touchLock.unlockTouches()
-                        hideBottomSheet(restoreFab = false)
-                        showFab()
-
-                        if (success) lastFailedGoal = null
-                        val resultMsg = when {
-                            action is AgentAction.DiagnoseAndLaunchApp -> {
-                                if (success) "Abriendo la aplicación…" else "No encontré esa aplicación."
-                            }
-                            action is AgentAction.GoalReached && success -> action.summary
-                            success -> AuraTexts.TASK_DONE
-                            else -> AuraTexts.TASK_FAILED
-                        }
-                        showResultBanner(resultMsg, success = success)
-                    },
-                    onError = { reason ->
-                        Timber.w("ConserjeOverlayService: error de ejecución: $reason")
-                        touchLock.unlockTouches()
-                        if (reason.startsWith("Acción cancelada.")) {
-                            showFab()
-                            showResultBanner(AuraTexts.TASK_CANCELLED, neutral = true)
-                        } else if (bottomSheetView != null) {
-                            showClarificationInSheet("No pude entenderte bien: $reason")
-                        } else {
-                            showFab()
-                            showResultBanner(reason, success = false)
-                        }
-                    }
-                )
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Timber.e(e, "ConserjeOverlayService: fallo inesperado de ejecución")
-                hideBottomSheet(restoreFab = false)
-                showFab()
-                showResultBanner(AuraTexts.TASK_FAILED, success = false)
-            } finally {
-                removeReview()
-                touchLock.unlockTouches()
-                if (bottomSheetView == null) showFab()
-            }
-        }
-    }
-
-    private fun showTaskClarification(question: String, goal: String) {
-        touchLock.unlockTouches()
-        pendingClarificationContext = goal
+    override fun showClarification(question: String) {
+        clarificationPending = true
         if (bottomSheetView == null) showBottomSheet()
         showClarificationInSheet(question)
     }
+
+    override fun showNoticeInSheet(text: String) = showClarificationInSheet(text)
+
+    override fun speakIfEnabled(text: String) {
+        if (preferences.spokenResults) voiceOutputManager.speak(text)
+    }
+
+    override fun stopSpeaking() = voiceOutputManager.stop()
 
     private fun removeReview() {
         if (reviewView != null) voiceOutputManager.stop()
@@ -416,80 +307,8 @@ class ConserjeOverlayService(private val context: Context) {
         reviewView = null
     }
 
-    /** A compact real window at the top: no scrim or full-screen confirmation surface. */
-    private suspend fun awaitActionConfirmation(question: String): Boolean = suspendCancellableCoroutine { continuation ->
-        removeReview()
-        val card = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dpToPx(16), dpToPx(14), dpToPx(16), dpToPx(14))
-            background = GradientDrawable().apply {
-                setColor(AuraPalette.withAlpha(surfaceColor, 205))
-                setStroke(dpToPx(1), mutedColor)
-                cornerRadius = dpToPx(20).toFloat()
-            }
-        }
-        card.addView(TextView(context).apply {
-            text = question
-            textSize = 21f
-            setTextColor(inkColor)
-            isAccessibilityHeading = true
-            setPadding(0, 0, 0, dpToPx(10))
-        }, LinearLayout.LayoutParams(-1, -2))
-        val buttons = LinearLayout(context).apply {
-            orientation = if (context.resources.configuration.fontScale > 1.4f) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-        }
-        val panel = object : ScrollView(context) {
-            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                val limit = (context.resources.displayMetrics.heightPixels * 0.55f).toInt()
-                val available = View.MeasureSpec.getSize(heightMeasureSpec)
-                super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(
-                    minOf(limit, available.takeIf { it > 0 } ?: limit), View.MeasureSpec.AT_MOST))
-            }
-        }.apply { addView(card) }
-        fun finish(approved: Boolean) {
-            if (!continuation.isActive) return
-            removeReview()
-            continuation.resume(approved)
-        }
-        fun button(label: String, color: Int, approve: Boolean) {
-            val params = if (buttons.orientation == LinearLayout.HORIZONTAL)
-                LinearLayout.LayoutParams(0, -2, 1f) else LinearLayout.LayoutParams(-1, -2)
-            params.setMargins(dpToPx(3), dpToPx(3), dpToPx(3), dpToPx(3))
-            buttons.addView(Button(context).apply {
-                text = label
-                textSize = 20f
-                setAllCaps(false)
-                setMinHeight(dpToPx(68))
-                setTextColor(AuraPalette.ON_SEMANTIC)
-                backgroundTintList = android.content.res.ColorStateList.valueOf(color)
-                setOnClickListener { finish(approve) }
-            }, params)
-        }
-        button(AuraTexts.CONFIRM, AuraPalette.CONFIRM, true)
-        button(AuraTexts.CANCEL, AuraPalette.CANCEL, false)
-        card.addView(buttons, LinearLayout.LayoutParams(-1, -2))
-        try {
-            windowManager.addView(panel, WindowManager.LayoutParams(
-                context.resources.displayMetrics.widthPixels - dpToPx(24), -2,
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-                PixelFormat.TRANSLUCENT
-            ).apply {
-                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                y = dpToPx(80)
-            })
-            reviewView = panel
-            panel.announceForAccessibility(question)
-            if (preferences.spokenResults) voiceOutputManager.speak(question)
-        } catch (error: Exception) {
-            removeReview()
-            if (continuation.isActive) continuation.resume(false)
-        }
-        continuation.invokeOnCancellation { mainHandler.post { if (reviewView === panel) removeReview() } }
-    }
-
     /** Editing a failed request and choosing an app remain separate from final confirmation. */
-    private suspend fun awaitReview(title: String, body: String, editable: String? = null): String? =
+    override suspend fun awaitReview(title: String, body: String, editable: String?): String? =
         suspendCancellableCoroutine { continuation ->
             removeReview()
             val root = FrameLayout(context).apply {
@@ -651,7 +470,7 @@ class ConserjeOverlayService(private val context: Context) {
         } else {
             // Si por alguna razón el BottomSheet ya no estaba visible, muestra banner y habla
             showFab()
-            showResultBanner(question, success = false)
+            normalMode.showErrorBanner(question)
         }
     }
 
@@ -663,8 +482,7 @@ class ConserjeOverlayService(private val context: Context) {
             setBackgroundColor(AuraPalette.SCRIM)
             isClickable = true
             setOnClickListener {
-                executionJob?.cancel()
-                hideBottomSheet()
+                closeSheetAndCancel()
             }
         }
 
@@ -719,8 +537,7 @@ class ConserjeOverlayService(private val context: Context) {
             setPadding(dpToPx(8), dpToPx(4), dpToPx(4), dpToPx(4))
             isClickable = true
             setOnClickListener {
-                executionJob?.cancel()
-                hideBottomSheet()
+                closeSheetAndCancel()
             }
         }
         headerRow.addView(titleText)
@@ -929,19 +746,17 @@ class ConserjeOverlayService(private val context: Context) {
             micLabel.text = AuraTexts.PROCESSING
             micLabel.setTextColor(mutedColor)
 
-            // Si había un contexto de aclaración previo, construimos el objetivo enriquecido
-            val effectiveGoal = if (!pendingClarificationContext.isNullOrBlank()) {
-                "${pendingClarificationContext}. El usuario aclara: $goalText"
-            } else {
-                goalText
-            }
-            pendingClarificationContext = null
+            // Si la hoja estaba esperando una aclaración, la respuesta viaja como Answer (el motor la combina).
+            val isAnswer = clarificationPending
+            clarificationPending = false
 
             // Después de 600ms de mostrar la confirmación, arranca el agente manteniendo el BottomSheet visible
             pendingGoalConfirmationRunnable?.let { mainHandler.removeCallbacks(it) }
             val startTask = Runnable {
                 pendingGoalConfirmationRunnable = null
-                if (bottomSheetView != null) startAgentExecution(effectiveGoal)
+                if (bottomSheetView != null) {
+                    if (isAnswer) normalMode.answer(goalText) else normalMode.submit(goalText)
+                }
             }
             pendingGoalConfirmationRunnable = startTask
             mainHandler.postDelayed(startTask, 600L)
@@ -1287,46 +1102,6 @@ class ConserjeOverlayService(private val context: Context) {
             gravity = Gravity.BOTTOM or Gravity.END
             x = dpToPx(16)
             y = dpToPx(96)
-        }
-    }
-
-    // ── Frame 5: Construcción del Snackbar de resultado ───────────────────────
-
-    private fun buildResultBannerView(text: String, success: Boolean, neutral: Boolean): View {
-        return TextView(context).apply {
-            this.text = if (neutral) text else if (success) "✓  $text" else "$text\n${AuraTexts.TAP_TO_FIX}"
-            setMinHeight(dpToPx(68))
-            setTextColor(AuraPalette.ON_SEMANTIC)
-            textSize = 20f
-            paint.isFakeBoldText = true
-            gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                setColor(if (neutral) AuraPalette.INFO else if (success) AuraPalette.SUCCESS else AuraPalette.ERROR)
-                cornerRadius = dpToPx(14).toFloat()
-            }
-            setPadding(dpToPx(20), dpToPx(14), dpToPx(20), dpToPx(14))
-            isClickable = true
-            contentDescription = if (success || neutral) text else "$text. ${AuraTexts.TAP_TO_FIX}"
-            setOnClickListener {
-                hideResultBanner()
-                if (!success && !neutral) {
-                    startAgentExecution(lastFailedGoal.orEmpty(), forceReview = true)
-                }
-            }
-        }
-    }
-
-    private fun buildBottomBannerLayoutParams(): WindowManager.LayoutParams {
-        val screenWidth = context.resources.displayMetrics.widthPixels
-        return WindowManager.LayoutParams(
-            screenWidth - dpToPx(32),
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            y = dpToPx(80)
         }
     }
 
