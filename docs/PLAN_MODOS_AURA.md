@@ -11,7 +11,8 @@ Origen: *Proyecto 2: Definición de propuestas con Design Thinking* (AURA Lab, I
 | 0. Spikes | **Hecha con pendientes menores** (ver §13) | `docs/spikes/FASE0_*.md`, CSV en `docs/spikes/`, commits `868c736` y `325ed69` |
 | Cadena de compilación | **Hecha** | AGP 8.13.2, Gradle 8.14.7, Kotlin 2.4.21 (`86bdbdd`) |
 | 1. Arquitectura | **Olas A y B integradas; falta la prueba manual en el teléfono** (§12.4) | Contratos `befc6fc`; merges `a540f51` (A2), `fa2ee9e` (A3), `95349ee` (A1), `2c7a2fd` (B1), B2 (ver §12.2.2); 118 pruebas de `:app` en verde |
-| 2 a 7 | Pendientes | — |
+| 2. Gemma local | **Plan y contratos listos** (§14); Ola A sin lanzar | Contratos `engine/contracts/LocalModel.kt` y `GoalRoute.kt`; falsos en `engine/fakes/` |
+| 3 a 7 | Pendientes | — |
 
 Decisiones tomadas con los datos de la Fase 0:
 
@@ -243,7 +244,7 @@ Puntos concretos:
 | 6. Neuro-Switch | Servicio de cámara, calibración, clasificador con sostén y refractario, overlay de 3 tarjetas, confirmación por gesto, pausa. | Responder un WhatsApp con 1 gesto (+1 de confirmación); falsos positivos < 1 por 5 min en reposo durante la prueba. |
 | 7. Selector de modo y validación | Onboarding «¿Cómo quieres usar AURA?», cambio de modo en Configuración, pruebas con usuarios (siguientes pasos del PDF). | Pruebas con 2–3 adultos mayores (Simple) y una persona con discapacidad motriz o simulación (Neuro-Switch); hallazgos en `docs/`. |
 
-El estado de cada fase y las decisiones tomadas están en la §0; la Fase 1 lista para ejecutar, en la §12.
+El estado de cada fase y las decisiones tomadas están en la §0; la Fase 1 lista para ejecutar, en la §12; la Fase 2, en la §14.
 
 Orden recomendado: 0 → 1 → 2 → 3 → 4 → 5 → 6 → 7. Las fases 4 y 6 pueden ir en paralelo una vez terminada la 1 (tocan archivos distintos).
 
@@ -457,4 +458,74 @@ Estimación: 1 a 1.5 semanas, de ellas la Ola B es la más riesgosa (B2 toca el 
 | Probar el **prompt de simplificar pantalla** solo con nodos clicables y respuesta corta | Worker en `:spike-gemma` | Decidir si Simple puede ser local (Fase 4) |
 | **Regresar E2B a AI Edge Gallery** (está movido a la carpeta del spike con permiso `664`) | Orquestador por `adb` | Nada; Gallery no puede usar E2B mientras tanto |
 | Borrar restos de `.claude/worktrees/` (`upgrade-toolchain`, `a3-motor`, `b1-ejecutor`, `b2-normal-mode`): unos bloqueados por el daemon de Gradle (`gradlew --stop`), otros por «Filename too long» (`git config core.longpaths true` y volver a borrar) | Usuario u orquestador con permiso | Nada |
-| Ejemplos de «mándale a…» en el prompt de intención (falló 5/5) | Fase 2 | — |
+| Ejemplos de «mándale a…» en el prompt de intención (falló 5/5) | Fase 2, tarea A1 (§14.2) | — |
+
+## 14. Fase 2 lista para ejecutar: Gemma local
+
+**Objetivo:** que AURA entienda peticiones sin internet (o con «Solo en el teléfono») usando Gemma 4 E2B en el teléfono, sin hacer más lento el camino con internet.
+
+Lo que encontró el orquestador en el código (2 dic 2026), y que ajusta el criterio de la §9:
+
+- «Abre WhatsApp» **ya funciona en modo avión**: `LocalIntentResolver` (reglas fijas, 0 ms) lo resuelve dentro de `SingleStepExecutor` antes de llamar a la nube. Lo que falla sin red es todo lo que no coincide con esas reglas («ábreme lo de los videos», «quiero ver mis fotos de ayer», «mándale a Laura que ya voy»): hoy termina en un error de red genérico.
+- `classifyIntent` no lo llama nadie (`ModelRouter` y `LLMGateway` lo exponen, pero el ejecutor usa `LocalIntentResolver`). Su salida (`FAST_PATH`/`NAVIGATION`) tampoco alcanza para las Fases 3 y 5, que necesitan app, contacto y mensaje.
+- Gemma tarda 4–6 s por intención y 14 s en cargar. Ponerlo delante de la nube cuando hay internet haría más lento el modo Normal sin ganar nada (la nube ya abre apps).
+
+**Criterio de terminado (precisado):** en modo avión, con el modelo descargado:
+
+1. «Abre WhatsApp» sigue en 0 ms por reglas (sin cargar Gemma).
+2. Frases que las reglas no entienden y piden abrir una app («ábreme lo de los videos», «quiero ver mis fotos») abren la app correcta usando Gemma en ≤ 8 s con el modelo ya cargado.
+3. «Mándale a Laura que ya voy» se clasifica como `SEND_MESSAGE` con contacto y mensaje, y AURA dice con claridad que sin internet todavía no puede enviarlo (las rutinas de la Fase 3 lo resolverán).
+4. Sin modelo descargado, el mensaje sin red sugiere descargarlo en lugar del error genérico.
+5. Con internet y «Teléfono y nube», el flujo es idéntico al de hoy y Gemma no se carga.
+
+### 14.1 Contratos (commiteados por el orquestador)
+
+En `engine/contracts/`:
+
+- `LocalModel.kt`: `LocalModelSpec.GEMMA_4_E2B` (URL fijada al commit `2e12bfd` de Hugging Face, 2 588 147 712 bytes, SHA-256 `181938…139a63c`), `LocalLlm` (puerto mínimo de `LiteRtLlm`), `IntentKind`/`ParsedIntent`/`IntentParser`, `LocalModelStatus` y `LocalModelManager`.
+- `GoalRoute.kt`: `ModelPreference` (`LOCAL_AND_CLOUD` predeterminado, `LOCAL_ONLY`), `NetworkMonitor`, `GoalRoute` (`Local`, `Cloud`, `Unavailable`) y `GoalRoutePolicy` con la política escrita en su KDoc.
+- Falsos compartidos en `app/src/test/.../engine/fakes/LocalModelFakes.kt` (`FakeLocalLlm`, `FakeIntentParser`, `FakeLocalModelManager`, `FakeNetworkMonitor`).
+
+Decisiones de diseño:
+
+- **Gemma solo entra sin internet o con `LOCAL_ONLY`.** Con internet, la política devuelve `Cloud` sin consultarlo.
+- **En la Fase 2 Gemma solo ejecuta `OPEN_APP`.** `SEND_MESSAGE`/`SEARCH`/`OTHER` se clasifican (quedan en el log y listos para la Fase 3), pero sin nube se responden con `Unavailable` y un texto claro. No se intenta navegar con Gemma (Fase 0: 40 s y 0/5 válidos en pantallas).
+- **El modelo se descarga desde AURA**, no se reutiliza el de AI Edge Gallery (Android no permite leer su carpeta). Servicio en primer plano con notificación, reanudable con `Range` (la URL redirige a una CDN firmada que caduca: cada reanudación vuelve a pedir la URL original), verificación de tamaño y SHA-256, «solo con Wi-Fi» activado por defecto y comprobación de espacio libre (tamaño + 500 MB).
+- **Memoria:** el modelo se carga al abrir el overlay solo si no hay internet o la preferencia es `LOCAL_ONLY` (la carga de 14 s coincide con el tiempo en que la persona habla), y se libera al cerrar el overlay y en `onTrimMemory`.
+- **GPU con respaldo CPU:** si la carga en GPU lanza, el gestor reintenta en CPU y lo informa en `Ready(backend)`.
+
+### 14.2 Tareas para workers
+
+**Ola A (en paralelo; archivos disjuntos):**
+
+| Tarea | Archivos que toca | Qué entrega | Criterio de aceptación |
+| --- | --- | --- | --- |
+| **A1. Runtime y Gemma** | `gradle/libs.versions.toml` (solo si falta algo), `app/build.gradle.kts` (añadir `litertlm.android`), nuevos `engine/local/LiteRtLocalLlm.kt`, `engine/local/IntentPrompt.kt`, `engine/local/GemmaIntentParser.kt`; `spike-gemma/.../core/Benchmarks.kt` (mismo prompt + 15 frases) | `LocalLlm` sobre LiteRT-LM (puerto de `LiteRtLlm`: `Mutex`, temperatura 0.2, conversación nueva por llamada, 4 096 tokens). `IntentPrompt` con el prompt de la Fase 0 más ejemplos de «mándale a…», «ábreme lo de…», «quiero ver…» y el parser tolerante (cercas de markdown, texto alrededor). `GemmaIntentParser : IntentParser` que usa `LocalModelManager.ensureLoaded()` + `loadedLlm()`, reintenta una vez si la salida no valida y devuelve null después | Pruebas JVM con `FakeLocalLlm`/`FakeLocalModelManager`: JSON limpio, con cercas, con texto extra, intención fuera del catálogo → reintento → null, modelo no listo → null sin llamar al LLM, `app` vacía con `OPEN_APP` → null, cancelación propagada. El spike compila con las 15 frases para medir en el teléfono |
+| **A2. Descarga y gestor** | `AndroidManifest.xml` (servicio `dataSync` y permisos `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`, `POST_NOTIFICATIONS`, `ACCESS_NETWORK_STATE`), nuevos `engine/local/ModelDownloader.kt`, `engine/local/ModelDownloadService.kt`, `engine/local/DefaultLocalModelManager.kt` | Descarga reanudable a `filesDir/models/` con archivo `.part`, renombrado solo tras verificar SHA-256; estados `Downloading`→`Downloaded`/`Failed`; `ensureLoaded` con `Mutex` (GPU y luego CPU); `release`; al arrancar detecta un archivo ya verificado (guarda el hash calculado para no recalcular 2.5 GB en cada inicio) | Pruebas con `MockWebServer` (cuerpo pequeño y `LocalModelSpec` de prueba): descarga completa, reanudación con `Range`/`206`, servidor que ignora `Range` (`200` → reinicia), hash incorrecto → borra y `Failed(retryable=false)`, sin espacio → `Failed(retryable=true)`, cancelación deja el `.part`. Gestor con `FakeLocalLlm`: GPU falla → CPU; llamadas concurrentes a `ensureLoaded` cargan una sola vez |
+| **A3. Política y red** | `system/settings/AssistantPreferences.kt` (`modelPreference`, `wifiOnlyDownload`), nuevos `engine/local/AndroidNetworkMonitor.kt`, `engine/local/DefaultGoalRoutePolicy.kt`; textos nuevos en `AuraTexts` | Política de la KDoc de `GoalRoutePolicy`; recibe `LocalIntentResolver` como función (`(String) -> AgentAction?`) para probarla sin Android | Matriz de pruebas con falsos: reglas ganan siempre y no consultan Gemma; online + `LOCAL_AND_CLOUD` → `Cloud` sin cargar; offline + modelo → `OPEN_APP` → `Local(DiagnoseAndLaunchApp, LOCAL_MODEL)`; `SEND_MESSAGE`/`SEARCH`/`OTHER`/null → `Unavailable` con su texto; offline sin modelo → texto que sugiere descargar; `LOCAL_ONLY` + online se comporta como offline; `onStatus` recibe «Pensando sin internet…» |
+
+`AuraTexts` está en `presentation/AuraTexts.kt`; en la Ola A solo lo toca A3.
+
+**Integración de la Ola A (orquestador):** `AuraContainer` expone `localModelManager`, `intentParser`, `networkMonitor` y `goalRoutePolicy`; `ModelRouter.classifyIntent` delega en el parser local cuando la política lo permite (mapeo `OPEN_APP` → `FAST_PATH`, lo demás → `NAVIGATION`).
+
+**Ola B (en paralelo; archivos disjuntos tras la integración):**
+
+| Tarea | Archivos que toca | Qué entrega | Criterio de aceptación |
+| --- | --- | --- | --- |
+| **B1. Ejecutor y overlay** | `orchestration/SingleStepExecutor.kt`, `system/window/ConserjeOverlayService.kt` (solo precarga y liberación) | El ejecutor llama a `GoalRoutePolicy.route()` en lugar de `LocalIntentResolver.resolve()`: `Local` → mismo camino rápido de hoy; `Cloud` → ciclo de hoy; `Unavailable` → `onError(message)`. El overlay llama `ensureLoaded()` en segundo plano al abrirse si no hay internet o la preferencia es `LOCAL_ONLY`, y `release()` al cerrarse y en `onTrimMemory` | Pruebas actuales en verde sin cambiar su intención; pruebas nuevas del ejecutor con una política falsa para los tres caminos; con internet no cambia ningún texto ni tiempo |
+| **B2. Configuración** | `presentation/MainActivity.kt` (o un nuevo `presentation/LocalModelSection.kt` que la actividad incluye) | Sección «Usar AURA sin internet»: estado del modelo en palabras simples, botón «Descargar (2.6 GB)» con aviso de espacio y casilla «Solo con Wi-Fi», barra de progreso, Cancelar, «Borrar modelo» con confirmación; selector «Teléfono y nube» / «Solo en el teléfono» (el segundo, deshabilitado hasta que el modelo esté descargado, con la razón visible) | Reviewer de accesibilidad: TalkBack lee estado y progreso (`liveRegion` educado, sin repetir cada 1 %), objetivos táctiles ≥ 48 dp, `fontScale` 2.0 sin cortes, contraste AA; textos sin tecnicismos («modelo» → «ayudante sin internet») |
+
+### 14.3 Revisión e integración
+
+- Cada tarea: 1 worker (Sonnet) en su worktree creado a mano desde `feat/modos-aura` → 1 reviewer (Sonnet) de correctitud. A2 lleva además un reviewer de **robustez de la descarga** (reanudación, espacio, hash, servicio en primer plano en Android 14) y B2 uno de **accesibilidad**.
+- Máximo 2 vueltas de corrección por tarea.
+- **Puerta con el usuario al cerrar la fase:** en el POCO X5 Pro, descargar el modelo por Wi-Fi, activar modo avión y probar los 5 puntos del criterio; correr el benchmark de intención del spike con las 15 frases (meta: ≥ 13/15 correctas, ≥ 14/15 JSON válido, p90 ≤ 8 s).
+
+### 14.4 Riesgos de la Fase 2
+
+- **Tamaño del APK:** `litertlm-android` agrega librerías nativas. Si el APK crece demasiado se limita a `arm64-v8a` con `abiFilters` (el POCO y los teléfonos de la población objetivo lo son).
+- **Memoria:** 1.7 GB más el overlay en un teléfono de 4–6 GB puede provocar que Android cierre AURA. Mitigación: cargar solo sin internet o con `LOCAL_ONLY`, liberar al cerrar el overlay y en `onTrimMemory`.
+- **Descarga de 2.6 GB:** puede cortarse o llenar el teléfono. Mitigación: reanudación, comprobación de espacio, Wi-Fi por defecto y verificación de hash antes de usar el archivo.
+- **Calidad de la intención:** si el benchmark queda por debajo de la meta, la política solo usa Gemma para `OPEN_APP` y se documenta el resultado; no se bloquea la Fase 3.
+
+Estimación: 1 semana. A2 es la tarea más riesgosa (servicio en primer plano y descarga grande).
