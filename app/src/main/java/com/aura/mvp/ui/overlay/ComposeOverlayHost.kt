@@ -119,13 +119,31 @@ class ComposeOverlayHost(
     override fun hideConfirmation() = confirmation.hide()
 
     override fun showReplyCard(state: ReplyCardState, callbacks: ReplyCardCallbacks) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { showReplyCard(state, callbacks) }
+            return
+        }
         val previous = replyState
         // Los clics llegan al coordinador fuera del manejador del clic (como la confirmación).
-        replyCallbacks = object : ReplyCardCallbacks {
-            override fun onReplyChosen(text: String) { mainHandler.post { callbacks.onReplyChosen(text) } }
-            override fun onVoiceReply() { mainHandler.post { callbacks.onVoiceReply() } }
-            override fun onDismiss() { mainHandler.post { callbacks.onDismiss() } }
+        // Cada showReplyCard crea su envoltorio: solo el vigente deja pasar, y solo la primera
+        // elección o cierre (evita clics dobles).
+        val wrapper = object : ReplyCardCallbacks {
+            var used = false
+            fun deliver(final: Boolean, action: () -> Unit) {
+                mainHandler.post {
+                    if (replyState == null || replyCallbacks !== this) return@post
+                    if (final) {
+                        if (used) return@post
+                        used = true
+                    }
+                    action()
+                }
+            }
+            override fun onReplyChosen(text: String) = deliver(true) { callbacks.onReplyChosen(text) }
+            override fun onVoiceReply() = deliver(false) { callbacks.onVoiceReply() }
+            override fun onDismiss() = deliver(true) { callbacks.onDismiss() }
         }
+        replyCallbacks = wrapper
         replyState = state
         if (replyCard.isShown) {
             // Mismo contenido observable: no se recrea la ventana.
@@ -150,6 +168,10 @@ class ComposeOverlayHost(
     }
 
     override fun hideReplyCard() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { hideReplyCard() }
+            return
+        }
         replyCard.hide()
         replyState = null
         replyCallbacks = null
@@ -189,7 +211,7 @@ class ComposeOverlayHost(
 
         val isShown: Boolean get() = view != null
 
-        fun announce(text: String) { view?.announceForAccessibility(text) }
+        fun announce(text: String) { view?.let { v -> v.post { v.announceForAccessibility(text) } } }
 
         fun hide() {
             view?.let { runCatching { windowManager.removeView(it) } }

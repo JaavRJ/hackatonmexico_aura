@@ -50,23 +50,25 @@ import com.aura.mvp.presentation.theme.Typography
 @Composable
 internal fun ReplyCardContent(state: ReplyCardState, callbacks: ReplyCardCallbacks) {
     val context = LocalContext.current
-    val scheme = remember { AuraPalette.scheme(context) }
+    val uiMode = context.resources.configuration.uiMode
+    val scheme = remember(uiMode) { AuraPalette.scheme(context) }
     val maxHeight = with(LocalDensity.current) { (context.resources.displayMetrics.heightPixels * 0.70f).toDp() }
     val shape = RoundedCornerShape(20.dp)
     val sections = ReplyCardModel.sections(state)
-    val chat = state.chat
+    val bigText = LocalDensity.current.fontScale > 1.3f
 
     Box(Modifier.fillMaxWidth().heightIn(max = maxHeight).verticalScroll(rememberScrollState())) {
-        Column(
+        Box(
             Modifier
                 .fillMaxWidth()
                 .background(Color(AuraPalette.withAlpha(scheme.surface, 235)), shape)
                 .border(1.dp, Color(scheme.onSurfaceVariant), shape)
                 .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
-            Header(state, scheme, callbacks)
+          Column(Modifier.fillMaxWidth()) {
+            Header(state, scheme, bigText)
             Spacer(Modifier.size(10.dp))
-            Bubble(state, scheme)
+            Bubble(state, scheme, bigText)
             Spacer(Modifier.size(12.dp))
 
             if (sections.thinking) {
@@ -124,17 +126,31 @@ internal fun ReplyCardContent(state: ReplyCardState, callbacks: ReplyCardCallbac
                     textColor = scheme.onSurface, modifier = Modifier.fillMaxWidth()
                 ) { callbacks.onDismiss() }
             }
+          }
+            // Último en el árbol semántico: TalkBack lo lee al final.
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = callbacks::onDismiss)
+                    .semantics { contentDescription = ReplyCardTexts.CLOSE },
+                contentAlignment = Alignment.Center
+            ) {
+                Text("×", color = Color(scheme.onSurface), fontSize = 32.sp, modifier = Modifier.clearAndSetSemantics { })
+            }
         }
     }
 }
 
 @Composable
-private fun Header(state: ReplyCardState, scheme: AuraPalette.Scheme, callbacks: ReplyCardCallbacks) {
+private fun Header(state: ReplyCardState, scheme: AuraPalette.Scheme, bigText: Boolean) {
     val chat = state.chat
     Row(verticalAlignment = Alignment.CenterVertically) {
         Row(
             Modifier
                 .weight(1f)
+                .padding(end = 52.dp)
                 .semantics(mergeDescendants = true) { heading() },
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -151,26 +167,16 @@ private fun Header(state: ReplyCardState, scheme: AuraPalette.Scheme, callbacks:
             Column(Modifier.padding(start = 12.dp)) {
                 Text(
                     chat.contactName, color = Color(scheme.onSurface), style = Typography.titleMedium,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis
+                    maxLines = if (bigText) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis
                 )
                 Text(chat.appLabel, color = Color(scheme.onSurfaceVariant), fontSize = 18.sp)
             }
-        }
-        Box(
-            Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .clickable(role = Role.Button, onClick = callbacks::onDismiss)
-                .semantics { contentDescription = ReplyCardTexts.CLOSE },
-            contentAlignment = Alignment.Center
-        ) {
-            Text("×", color = Color(scheme.onSurface), fontSize = 32.sp, modifier = Modifier.clearAndSetSemantics { })
         }
     }
 }
 
 @Composable
-private fun Bubble(state: ReplyCardState, scheme: AuraPalette.Scheme) {
+private fun Bubble(state: ReplyCardState, scheme: AuraPalette.Scheme, bigText: Boolean) {
     val shown = ReplyCardModel.incomingToShow(state.chat.messages).ifEmpty { listOf(state.chat.lastIncoming) }
     Column(
         Modifier
@@ -184,7 +190,7 @@ private fun Bubble(state: ReplyCardState, scheme: AuraPalette.Scheme) {
         shown.forEach {
             Text(
                 it.text, color = Color(scheme.onSurface), fontSize = 20.sp,
-                maxLines = ReplyCardModel.MAX_BUBBLE_LINES, overflow = TextOverflow.Ellipsis
+                maxLines = if (bigText) Int.MAX_VALUE else ReplyCardModel.MAX_BUBBLE_LINES, overflow = TextOverflow.Ellipsis
             )
         }
     }

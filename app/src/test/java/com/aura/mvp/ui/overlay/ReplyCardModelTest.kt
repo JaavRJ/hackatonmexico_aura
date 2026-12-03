@@ -58,9 +58,17 @@ class ReplyCardModelTest {
     @Test fun anuncioDeTransicion() {
         val thinking = ReplyCardState.Thinking(chat)
         val ready = ReplyCardState.Ready(chat, replies)
-        assertEquals(ReplyCardTexts.READY_ANNOUNCEMENT, ReplyCardModel.transitionAnnouncement(thinking, ready))
+        assertEquals("Hay 3 respuestas sugeridas", ReplyCardModel.transitionAnnouncement(thinking, ready))
         assertNull(ReplyCardModel.transitionAnnouncement(ready, ready.copy(replies = listOf("x", "y", "z"))))
         assertNull(ReplyCardModel.transitionAnnouncement(null, thinking))
-        assertFalse(ReplyCardTexts.READY_ANNOUNCEMENT.isBlank())
+        assertFalse(ReplyCardTexts.readyAnnouncement(2).isBlank())
+    }
+
+    @Test fun ordenDeLecturaTerminaEnCerrar() {
+        assertEquals(
+            listOf("mensaje", "respuesta", "respuesta", "respuesta", "voz", "ahora_no", "cerrar"),
+            ReplyCardModel.readingOrder(ReplyCardState.Ready(chat, replies))
+        )
+        assertEquals("cerrar", ReplyCardModel.readingOrder(ReplyCardState.Sending(chat, "x")).last())
     }
 }

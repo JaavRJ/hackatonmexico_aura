@@ -12,7 +12,7 @@ object ReplyCardTexts {
     const val VOICE = "Con mi voz"
     const val NOT_NOW = "Ahora no"
     const val CLOSE = "Cerrar"
-    const val READY_ANNOUNCEMENT = "Hay 3 respuestas sugeridas"
+    fun readyAnnouncement(count: Int) = if (count == 1) "Hay 1 respuesta sugerida" else "Hay $count respuestas sugeridas"
 
     fun incoming(contact: String, app: String, message: String) =
         "Mensaje de $contact en $app: $message"
@@ -67,10 +67,23 @@ object ReplyCardModel {
         return ReplyCardTexts.incoming(chat.contactName, chat.appLabel, shown)
     }
 
+    /** Orden de lectura de TalkBack (el botón Cerrar va al final). */
+    fun readingOrder(state: ReplyCardState): List<String> = buildList {
+        add("mensaje")
+        val sec = sections(state)
+        if (sec.thinking) add("pensando")
+        if (sec.listening) add("escuchando")
+        if (sec.sending) add("enviando")
+        if (sec.reason) add("motivo")
+        if (state is ReplyCardState.Ready) repeat(state.replies.size) { add("respuesta") }
+        if (sec.footer) { add("voz"); add("ahora_no") }
+        add("cerrar")
+    }
+
     /** Anuncio al cambiar de estado, o null si no hay nada que decir. */
     fun transitionAnnouncement(previous: ReplyCardState?, current: ReplyCardState): String? = when {
         current is ReplyCardState.Ready && previous !is ReplyCardState.Ready ->
-            ReplyCardTexts.READY_ANNOUNCEMENT
+            ReplyCardTexts.readyAnnouncement(current.replies.size)
         else -> null
     }
 }
