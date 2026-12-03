@@ -73,6 +73,8 @@ android {
             excludes += "/META-INF/INDEX.LIST"
             excludes += "/META-INF/DEPENDENCIES"
         }
+        // El runtime LiteRT-LM trae libs nativas; se conservan tal cual (igual que en spike-gemma).
+        jniLibs.useLegacyPackaging = true
     }
     testOptions {
         unitTests.all { it.useJUnitPlatform() }
@@ -94,6 +96,7 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
     implementation(libs.timber)
+    implementation(libs.litertlm.android)
 
     testImplementation(libs.junit5.api)
     testRuntimeOnly(libs.junit5.engine)
