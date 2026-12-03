@@ -8,10 +8,10 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AccessibilityScreenStabilizerTest {
@@ -51,6 +51,7 @@ class AccessibilityScreenStabilizerTest {
         val job = async(start = CoroutineStart.UNDISPATCHED) { s.awaitStable(300, 3_000) }
         delay(100)
         job.cancel()
+        job.join()
         assertTrue(job.isCancelled)
         assertEquals(100L, currentTime)
         assertEquals(0, src.subscriptionCount.value)
