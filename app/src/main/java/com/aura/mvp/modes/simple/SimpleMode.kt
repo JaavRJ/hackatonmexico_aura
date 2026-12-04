@@ -19,6 +19,7 @@ import com.aura.mvp.engine.contracts.SimpleScreenState
 import com.aura.mvp.engine.contracts.SimpleScreenValidator
 import com.aura.mvp.engine.contracts.SimplifyLevel
 import com.aura.mvp.engine.replies.VoiceResult
+import com.aura.mvp.engine.simple.SimpleScreenProducer
 import com.aura.mvp.orchestration.FinalActionPolicy
 import com.aura.mvp.orchestration.agent.ActionSandbox
 import com.aura.mvp.orchestration.agent.AgentAction
@@ -97,6 +98,9 @@ class SimpleMode(
 ) : InteractionMode {
 
     override val id = "simple"
+
+    /** Simplifica y valida con un solo presupuesto de tiempo; reintenta una vez si quedan pocas opciones. */
+    private val producer = SimpleScreenProducer(simplifier, validator)
 
     private var engine: AuraEngine? = null
     private var host: OverlayHost? = null
@@ -206,10 +210,12 @@ class SimpleMode(
             return
         }
         show(SimpleScreenState.Preparing(appLabel(pkg)))
-        val validation = simplifier.simplify(state, currentLevel)?.let { validator.validate(it, state) }
+        val production = producer.produce(state, currentLevel)
+        val validation = production.validation
         val screen = validation?.screen
         if (screen == null) {
-            Timber.i("SimpleMode: sin pantalla simple (quitadas=%d)", validation?.droppedOptions ?: -1)
+            Timber.i("SimpleMode: sin pantalla simple (motivo=%s quitadas=%d)",
+                production.failure?.logName ?: "desconocido", validation?.droppedOptions ?: -1)
             show(SimpleScreenState.Unavailable(SimpleTexts.FAILED))
             notice?.let(::showNotice)
             return
