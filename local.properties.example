@@ -1,0 +1,12 @@
+# Copia este archivo como local.properties (ignorado por Git).
+# Configura la ruta real del Android SDK en tu equipo.
+sdk.dir=/ruta/al/Android/sdk
+# Configura al menos un proveedor para las tareas de navegación.
+# Los comandos directos como "Abre WhatsApp" funcionan sin estas claves.
+GEMINI_API_KEY=
+GROQ_API_KEY=
+
+# Groq vuelve a ser la primera opción; usa gemini para comparar proveedores.
+LLM_PRIMARY_PROVIDER=groq
+GROQ_MODELS=openai/gpt-oss-120b,openai/gpt-oss-20b,qwen/qwen3.8-27b
+GEMINI_MODELS=gemini-3.5-flash-lite,gemini-3.1-flash-lite
