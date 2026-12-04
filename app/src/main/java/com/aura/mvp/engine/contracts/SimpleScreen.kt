@@ -7,7 +7,8 @@ import kotlinx.serialization.json.Json
 
 // ── Fase 4: modo Simple (interfaz generativa) ─────────────────────────────────────────────────
 // AURA lee la pantalla de la app, un modelo decide qué es lo importante y AURA dibuja una pantalla
-// propia con pocas tarjetas grandes. Al tocar una tarjeta, AURA hace los toques reales en la app.
+// propia con pocas tarjetas grandes (demo «AURA Simple»). Al tocar una tarjeta, AURA hace la tarea
+// completa en la app con el motor y muestra la respuesta en grande y en voz alta.
 // Diseño en PLAN §3; tareas en PLAN §16.5.
 //
 // El JSON del modelo usa las claves en español de PLAN §3 (@SerialName); en Kotlin van en inglés.
@@ -31,27 +32,35 @@ data class SimpleDatum(
 )
 
 /**
- * Una tarjeta. Apunta a un nodo real ([nodeId], se toca directo) o a un objetivo de varios pasos
- * ([goal], se manda como [EngineEvent.Goal] o se resuelve con una rutina). Al menos uno de los dos.
- * [sensitive] = pide confirmación (pagos, envíos de dinero, borrados), además de lo que detecte ActionSandbox.
+ * Una tarjeta. [nodeId] es el botón real de la app con el que empieza (ancla: una opción sin un botón
+ * real que la respalde no se dibuja). [goal] es la tarea completa que AURA manda al motor al tocarla
+ * («ver cuánto dinero tengo»); sin objetivo se usa [text]. [icon] es una clave del catálogo fijo
+ * (`SimpleIcons`). [sensitive] = pide confirmación antes de empezar (dinero, borrados, cerrar sesión).
  */
 @Serializable
 data class SimpleOption(
     @SerialName("texto") val text: String,
     @SerialName("objetivo") val goal: String? = null,
     @SerialName("nodo") val nodeId: String? = null,
-    @SerialName("sensible") val sensitive: Boolean = false
+    @SerialName("sensible") val sensitive: Boolean = false,
+    @SerialName("icono") val icon: String? = null
 ) {
-    val hasTarget: Boolean get() = nodeId != null || !goal.isNullOrBlank()
+    /** Lo que se le pide al motor. */
+    val task: String get() = goal?.takeIf { it.isNotBlank() } ?: text
 }
 
 /** Salida del modelo (herramienta `present_simple_screen`) ya parseada. */
 @Serializable
 data class SimpleScreen(
+    /** Cómo se le dice a la app («Tu banco», «Tus mensajes»). */
     @SerialName("titulo") val title: String,
     @SerialName("datos") val data: List<SimpleDatum> = emptyList(),
     @SerialName("opciones") val options: List<SimpleOption>,
-    @SerialName("pregunta_guiada") val guidedQuestion: String? = null
+    @SerialName("pregunta_guiada") val guidedQuestion: String? = null,
+    /** Lo que AURA dice al mostrar la pantalla («Estás en tu banco. ¿Qué quieres hacer?»). */
+    @SerialName("saludo") val greeting: String? = null,
+    /** Clave del catálogo fijo para el encabezado (banco, mensajes…). */
+    @SerialName("icono") val icon: String? = null
 ) {
     companion object {
         const val MIN_OPTIONS = 3
@@ -89,7 +98,7 @@ data class SimpleValidation(
 
 /**
  * T-41. Pura. Reglas (PLAN §3, punto 2):
- * - Opción sin destino, o con [SimpleOption.nodeId] que no existe en [state] o no es clicable → fuera.
+ * - Opción sin [SimpleOption.nodeId], o con uno que no existe en [state] o no es clicable → fuera.
  * - Dato cuyo [SimpleDatum.value] no aparece textual en algún nodo de [state] → fuera (no se inventan saldos).
  * - Más de [SimpleScreen.MAX_OPTIONS] opciones o [SimpleScreen.MAX_DATA] datos → se recortan.
  * - Textos duplicados → se queda la primera.
@@ -119,27 +128,74 @@ interface SimpleScreenCache {
     fun invalidate(packageName: String)
 }
 
+/** Respuesta de una tarea ya hecha, para mostrarla en grande («Tienes en tu cuenta» → «$4,820»). */
+@Serializable
+data class SimpleResult(
+    /** Una o dos oraciones que AURA dice en voz alta. */
+    @SerialName("frase") val phrase: String,
+    /** Cada [SimpleDatum.value] debe aparecer textual en la pantalla, como en [SimpleScreen.data]. */
+    @SerialName("datos") val data: List<SimpleDatum> = emptyList()
+)
+
+/**
+ * Lee la respuesta a [goal] en la pantalla a la que llegó el motor. Valida contra [state]: datos que no
+ * aparecen se quitan y una frase con cifras que no están en la pantalla se descarta. null si no hay
+ * modelo, no está permitido o no salió nada válido. Nunca lanza salvo CancellationException.
+ */
+fun interface TaskResultReader {
+    suspend fun read(goal: String, state: ScreenState): SimpleResult?
+}
+
 /** Lo que dibuja el overlay del modo Simple. */
 sealed interface SimpleScreenState {
-    /** Leyendo y simplificando; se muestra el nombre de la app y «Preparando tu pantalla…». */
-    data class Preparing(val appLabel: String) : SimpleScreenState
+    /** Leyendo y simplificando (o leyendo el resultado); encabezado con el nombre de la app y [message]. */
+    data class Preparing(val appLabel: String, val message: String? = null) : SimpleScreenState
 
-    data class Showing(val screen: SimpleScreen, val level: SimplifyLevel) : SimpleScreenState
+    /**
+     * Tarjetas. [helpName] = nombre del familiar guardado (tarjeta roja «Pedir ayuda a mi familia»), null
+     * si no hay. [confirming] = tarjeta sensible esperando «Sí, continuar» / «No, regresar».
+     * [readOnly] = app protegida (banco, IMSS, SAT): AURA solo lee; tocar una tarjeta dice dónde tocar en
+     * la app, nunca toca ni manda tareas al motor.
+     */
+    data class Showing(
+        val screen: SimpleScreen,
+        val level: SimplifyLevel,
+        val helpName: String? = null,
+        val confirming: SimpleOption? = null,
+        val readOnly: Boolean = false
+    ) : SimpleScreenState
 
-    /** AURA está haciendo los toques en la app; el overlay se oculta y queda el bloqueo táctil. */
+    /** AURA está haciendo la tarea en la app; el overlay se oculta y el modo Normal dibuja el progreso. */
     data class Working(val description: String) : SimpleScreenState
 
+    /** La respuesta en grande con «Regresar». [success] false = no se pudo y [result] explica por qué. */
+    data class Result(
+        val title: String,
+        val icon: String?,
+        val result: SimpleResult,
+        val success: Boolean
+    ) : SimpleScreenState
+
     /** No se pudo simplificar esta pantalla; [reason] es un texto para la persona. */
-    data class Unavailable(val reason: String) : SimpleScreenState
+    data class Unavailable(val reason: String, val helpName: String? = null) : SimpleScreenState
 }
 
 interface SimpleScreenCallbacks {
     fun onOptionChosen(option: SimpleOption)
 
-    /** Grado Guiado o botón de micrófono: la persona contesta hablando. */
+    /** Respuesta a la confirmación de una tarjeta sensible. */
+    fun onConfirm(approved: Boolean)
+
+    /** «Decirlo con mi voz»: la persona contesta hablando. */
     fun onVoice()
 
-    /** «Ver la app como es»: sale del modo Simple en esta pantalla. */
+    /** «Regresar» desde el resultado: vuelve a las tarjetas. */
+    fun onBack()
+
+    /** Tarjeta roja: llamar al familiar guardado. */
+    fun onHelp()
+
+    /** «Ver la app normal»: sale del modo Simple en esta pantalla. */
     fun onExit()
 }
 

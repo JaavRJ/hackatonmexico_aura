@@ -14,6 +14,8 @@ import com.aura.mvp.engine.contracts.SimpleScreenCache
 import com.aura.mvp.engine.contracts.SimpleScreenValidator
 import com.aura.mvp.engine.routines.StructuralScreenSigner
 import com.aura.mvp.engine.simple.CloudScreenSimplifier
+import com.aura.mvp.engine.simple.CloudTaskResultReader
+import com.aura.mvp.engine.contracts.TaskResultReader
 import com.aura.mvp.engine.simple.DefaultSimpleScreenValidator
 import com.aura.mvp.engine.simple.LruSimpleScreenCache
 import com.aura.mvp.engine.local.AndroidNetworkMonitor
@@ -103,6 +105,13 @@ object AuraContainer {
     /** Simplificar va a la nube (PLAN §0, decisión 2): nunca con «Solo en el teléfono» ni sin internet. */
     val screenSimplifier: ScreenSimplifier by lazy {
         CloudScreenSimplifier(allowed = {
+            assistantPreferences.modelPreference == ModelPreference.LOCAL_AND_CLOUD && networkMonitor.isOnline()
+        })
+    }
+
+    /** La pantalla de resultado lee la respuesta con el mismo modelo en la nube y las mismas condiciones. */
+    val taskResultReader: TaskResultReader by lazy {
+        CloudTaskResultReader(allowed = {
             assistantPreferences.modelPreference == ModelPreference.LOCAL_AND_CLOUD && networkMonitor.isOnline()
         })
     }

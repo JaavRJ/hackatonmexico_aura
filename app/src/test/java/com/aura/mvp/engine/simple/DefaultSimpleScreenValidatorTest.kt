@@ -51,10 +51,21 @@ class DefaultSimpleScreenValidatorTest {
         assertEquals(good.map { it.text }, v.screen!!.options.map { it.text })
     }
 
-    @Test fun `opcion solo con objetivo se queda`() {
-        val v = validator.validate(screen(good.take(2) + SimpleOption("Ver mis tarjetas", goal = "ver mis tarjetas")), sampleBankState())
-        assertEquals(3, v.screen!!.options.size)
-        assertNull(v.screen!!.options[2].nodeId)
+    @Test fun `opcion sin boton real se descarta aunque tenga objetivo`() {
+        val v = validator.validate(screen(good + SimpleOption("Ver mis tarjetas", goal = "ver mis tarjetas")), sampleBankState())
+        assertEquals(good.map { it.text }, v.screen!!.options.map { it.text })
+        assertEquals(1, v.droppedOptions)
+        assertNull(validator.validate(screen(good.take(2) + SimpleOption("Ver mis tarjetas", goal = "ver mis tarjetas")), sampleBankState()).screen)
+    }
+
+    @Test fun `iconos fuera del catalogo se quitan y el saludo se recorta`() {
+        val v = validator.validate(
+            screen(listOf(good[0].copy(icon = "Dinero"), good[1].copy(icon = "cohete"), good[2])).copy(icon = "banco", greeting = "  Hola.  "),
+            sampleBankState()
+        ).screen!!
+        assertEquals(listOf("dinero", null, null), v.options.map { it.icon })
+        assertEquals("banco", v.icon)
+        assertEquals("Hola.", v.greeting)
     }
 
     @Test fun `un nodo deshabilitado no sirve`() {
@@ -113,10 +124,14 @@ class DefaultSimpleScreenValidatorTest {
         assertEquals(listOf("$4,820"), v.screen!!.data.map { it.value })
     }
 
+    private val fixtureOptions = listOf(
+        SimpleOption("Pagar", nodeId = "n11"), SimpleOption("Transferir", nodeId = "n10"), SimpleOption("Movimientos", nodeId = "n24")
+    )
+
     @Test fun `el valor debe estar completo dentro del texto, no a medias`() {
         val state = bankFixtureState()
         fun kept(value: String, node: String? = "n7") =
-            validator.validate(screen(good.map { it.copy(nodeId = null, goal = it.text) }, listOf(SimpleDatum("Saldo", value, node))), state)
+            validator.validate(screen(fixtureOptions, listOf(SimpleDatum("Saldo", value, node))), state)
                 .screen!!.data.isNotEmpty()
         assertTrue(kept("$4,820.50"))
         assertTrue(kept("$4,820.50", node = null))

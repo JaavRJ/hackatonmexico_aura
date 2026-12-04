@@ -74,9 +74,10 @@ class NormalModeTest {
         val engine = FakeEngine()
         val surface = FakeSurface()
         val host = FakeHost()
+        var simpleShowsResults = false
         val mode = NormalMode(
             surface, CoroutineScope(StandardTestDispatcher(test.testScheduler) + Job()),
-            turbo = { false }, messagingApp = { messaging }
+            turbo = { false }, messagingApp = { messaging }, resultsShownElsewhere = { simpleShowsResults }
         )
         init { mode.attach(engine, host) }
     }
@@ -106,6 +107,26 @@ class NormalModeTest {
             assertTrue(r.surface.log.contains("speak:Hecho"))
             advanceTimeBy(3_900); assertEquals(BannerKind.SUCCESS, r.host.banner?.kind)
             advanceTimeBy(200); assertNull(r.host.banner)
+        }
+    }
+
+    @Test fun `con el modo Simple abierto el final no pone aviso ni burbuja, pero libera el bloqueo`() {
+        runTest {
+            val r = rig().also { it.simpleShowsResults = true }
+            for (end in listOf(EngineState.Done("Hecho", true), EngineState.Failed("x"), EngineState.Cancelled)) {
+                r.surface.log.clear()
+                r.engine.flow.value = EngineState.Thinking("g", "s"); runCurrent()
+                assertTrue(r.surface.locked)
+                r.engine.flow.value = end; runCurrent()
+                assertFalse(r.surface.locked, "$end")
+                assertNull(r.host.banner, "$end")
+                assertFalse(r.surface.log.contains("fab+"), "$end")
+                assertFalse(r.surface.log.any { it.startsWith("speak:") }, "$end")
+                assertTrue(r.surface.log.contains("sheet-"), "cierra la hoja de una aclaración")
+            }
+            // Las aclaraciones y confirmaciones del motor las sigue dibujando el modo Normal.
+            r.engine.flow.value = EngineState.NeedsClarification("g", "¿Cuál?"); runCurrent()
+            assertTrue(r.surface.log.any { it.contains("¿Cuál?") })
         }
     }
 

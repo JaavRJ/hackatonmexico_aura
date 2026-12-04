@@ -8,20 +8,20 @@ import com.aura.mvp.engine.contracts.OverlayHost
 import com.aura.mvp.engine.contracts.ResultBanner
 import com.aura.mvp.engine.contracts.ScreenStabilizer
 import com.aura.mvp.engine.contracts.SimpleOption
+import com.aura.mvp.engine.contracts.SimpleResult
 import com.aura.mvp.engine.contracts.SimpleScreenState
 import com.aura.mvp.engine.contracts.SimplifyLevel
 import com.aura.mvp.engine.fakes.FakeScreenSigner
 import com.aura.mvp.engine.fakes.FakeScreenSimplifier
 import com.aura.mvp.engine.fakes.FakeSimpleScreenHost
+import com.aura.mvp.engine.fakes.FakeTaskResultReader
 import com.aura.mvp.engine.fakes.InMemorySimpleScreenCache
 import com.aura.mvp.engine.fakes.sampleBankScreen
 import com.aura.mvp.engine.fakes.sampleBankState
-import com.aura.mvp.engine.fakes.sampleWhatsAppChatState
 import com.aura.mvp.engine.replies.VoiceResult
 import com.aura.mvp.engine.simple.DefaultSimpleScreenValidator
 import com.aura.mvp.system.accessibility.ScreenState
 import io.mockk.mockk
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -44,58 +44,45 @@ class SimpleModeTest {
     private class FakeEngine : AuraEngine {
         val flow = MutableStateFlow<EngineState>(EngineState.Idle)
         val sent = mutableListOf<EngineEvent>()
+        var onSend: (EngineEvent) -> Unit = {}
         override val state: StateFlow<EngineState> get() = flow
-        override fun send(event: EngineEvent) { sent += event }
+        override fun send(event: EngineEvent) { sent += event; onSend(event) }
+        val goals get() = sent.filterIsInstance<EngineEvent.Goal>().map { it.text }
     }
 
     private class FakeSurface : SimpleSurface {
         val log = mutableListOf<String>()
-        var locked = false
-        var lockCancel: (() -> Unit)? = null
         var voice: VoiceResult = VoiceResult.NotUnderstood
+        var help: String? = "Laura"
+        var calls = 0
         var exited = 0
-        override fun lockTouches(message: String, onCancel: () -> Unit) { locked = true; lockCancel = onCancel; log += "lock:$message" }
-        override fun unlockTouches() { locked = false; log += "unlock" }
         override fun speak(text: String) { log += "say:$text" }
         override fun speakIfEnabled(text: String) { log += "sayIf:$text" }
         override fun stopSpeaking() { log += "stop" }
         override suspend fun listen(): VoiceResult { log += "listen"; return voice }
+        override fun helpName(): String? = help
+        override fun callHelp() { calls++ }
         override fun onSimpleExited() { exited++ }
     }
 
     private class FakeHost : OverlayHost {
         override val context: Context = mockk(relaxed = true)
         var banner: ResultBanner? = null
-        var confirmation: String? = null
-        var labels: Pair<String, String>? = null
-        var decide: ((Boolean) -> Unit)? = null
         override fun showBanner(banner: ResultBanner, onTap: () -> Unit) { this.banner = banner }
         override fun hideBanner() { banner = null }
-        override fun showConfirmation(question: String, onDecision: (Boolean) -> Unit) = error("usa las etiquetas propias")
-        override fun showConfirmation(question: String, confirmLabel: String, cancelLabel: String, onDecision: (Boolean) -> Unit) {
-            confirmation = question; labels = confirmLabel to cancelLabel
-            decide = { a -> confirmation = null; onDecision(a) }
-        }
-        override fun hideConfirmation() { confirmation = null }
-    }
-
-    private class FakeTapper : NodeTapper {
-        val taps = mutableListOf<Pair<String, ScreenState>>()
-        var result = true
-        var gate: CompletableDeferred<Unit>? = null
-        override suspend fun tap(nodeId: String, state: ScreenState): Boolean {
-            taps += nodeId to state
-            gate?.await()
-            return result
-        }
+        override fun showConfirmation(question: String, onDecision: (Boolean) -> Unit) = error("el modo Simple confirma en su ventana")
+        override fun showConfirmation(question: String, confirmLabel: String, cancelLabel: String, onDecision: (Boolean) -> Unit) =
+            error("el modo Simple confirma en su ventana")
+        override fun hideConfirmation() = Unit
     }
 
     private class Rig(
         test: TestScope,
         var screen: ScreenState? = sampleBankState(),
         var level: SimplifyLevel = SimplifyLevel.CARDS,
-        var turbo: Boolean = false,
-        var blocked: String? = null
+        var blocked: String? = null,
+        readError: Boolean = false,
+        var protectedApp: Boolean = false
     ) {
         val engine = FakeEngine()
         val surface = FakeSurface()
@@ -103,42 +90,59 @@ class SimpleModeTest {
         val screenHost = FakeSimpleScreenHost()
         val simplifier = FakeScreenSimplifier()
         val cache = InMemorySimpleScreenCache()
-        val tapper = FakeTapper()
+        val reader = FakeTaskResultReader()
         var reads = 0
         val mode = SimpleMode(
             surface = surface,
             screenHost = screenHost,
             scope = CoroutineScope(StandardTestDispatcher(test.testScheduler) + Job()),
-            readScreen = { reads++; screen },
+            readScreen = { if (readError) error("árbol roto"); reads++; screen },
             stabilizer = object : ScreenStabilizer { override suspend fun awaitStable(quietMs: Long, timeoutMs: Long) = true },
             simplifier = simplifier,
             validator = DefaultSimpleScreenValidator(),
             cache = cache,
             signer = FakeScreenSigner(),
-            tapper = tapper,
+            resultReader = reader,
             level = { level },
-            turbo = { turbo },
+            turbo = { false },
             messagingApp = { "WhatsApp" },
             blockedReason = { blocked },
-            appLabel = { "Banco $it" }
+            appLabel = { "Banco Demo" },
+            readOnly = { protectedApp }
         )
         init { mode.attach(engine, host) }
         val current get() = screenHost.current
         fun showing() = current as SimpleScreenState.Showing
         fun option(text: String) = showing().screen.options.first { it.text == text }
+        fun engineRuns() { engine.flow.value = EngineState.Thinking("x", "…") }
     }
 
     private fun TestScope.started(rig: Rig = Rig(this)) = rig.also { it.mode.start(); runCurrent() }
 
+    private val talk = "Hablar con el banco"
+    private val send = "Enviar dinero"
+
     // ── Leer y simplificar ─────────────────────────────────────────────────
 
-    @Test fun `al entrar prepara, simplifica y muestra las tarjetas validadas`() = runTest {
+    @Test fun `al entrar prepara, simplifica y muestra las tarjetas con la de ayuda`() = runTest {
         val r = started()
-        assertEquals(SimpleScreenState.Preparing("Banco mx.banco.demo"), r.screenHost.shown.first())
+        assertEquals(SimpleScreenState.Preparing("Banco Demo"), r.screenHost.shown.first())
         assertEquals(SimplifyLevel.CARDS, r.simplifier.calls.single().second)
         assertEquals(sampleBankScreen().options.map { it.text }, r.showing().screen.options.map { it.text })
+        assertEquals("Laura", r.showing().helpName)
+        assertNull(r.showing().confirming)
         assertTrue(r.mode.isActive)
         assertEquals(1, r.cache.entries.size)
+        assertTrue(r.surface.log.contains("sayIf:${SimpleTexts.WHAT_TO_DO}"), "dice el saludo si hay resultados hablados")
+    }
+
+    @Test fun `sin familiar guardado no hay tarjeta de ayuda`() = runTest {
+        val r = Rig(this).also { it.surface.help = null }
+        started(r)
+        assertNull(r.showing().helpName)
+        r.mode.onHelp(); runCurrent()
+        assertEquals(0, r.surface.calls)
+        assertTrue(r.mode.isActive)
     }
 
     @Test fun `la segunda vez sale de la cache sin modelo ni Preparando`() = runTest {
@@ -152,216 +156,232 @@ class SimpleModeTest {
 
     @Test fun `bloqueado no lee ni manda nada`() = runTest {
         val r = started(Rig(this, blocked = SimpleTexts.LOCAL_ONLY))
-        assertEquals(SimpleScreenState.Unavailable(SimpleTexts.LOCAL_ONLY), r.current)
+        assertEquals(SimpleScreenState.Unavailable(SimpleTexts.LOCAL_ONLY, "Laura"), r.current)
         assertEquals(0, r.reads)
         assertTrue(r.simplifier.calls.isEmpty())
     }
 
     @Test fun `sin pantalla legible avisa`() = runTest {
-        assertEquals(SimpleScreenState.Unavailable(SimpleTexts.NO_SCREEN), started(Rig(this, screen = null)).current)
-        assertEquals(SimpleScreenState.Unavailable(SimpleTexts.NO_SCREEN), started(Rig(this, screen = ScreenState(activePackage = "x"))).current)
+        assertEquals(SimpleScreenState.Unavailable(SimpleTexts.NO_SCREEN, "Laura"), started(Rig(this, screen = null)).current)
+        assertEquals(
+            SimpleScreenState.Unavailable(SimpleTexts.NO_SCREEN, "Laura"),
+            started(Rig(this, screen = ScreenState(activePackage = "x"))).current
+        )
     }
 
     @Test fun `si el modelo falla o quedan menos de 3 opciones no se dibuja`() = runTest {
         val r = Rig(this).also { it.simplifier.result = null }
-        assertEquals(SimpleScreenState.Unavailable(SimpleTexts.FAILED), started(r).current)
+        assertEquals(SimpleScreenState.Unavailable(SimpleTexts.FAILED, "Laura"), started(r).current)
         val few = Rig(this).also { it.simplifier.result = sampleBankScreen().copy(options = sampleBankScreen().options.take(2)) }
-        assertEquals(SimpleScreenState.Unavailable(SimpleTexts.FAILED), started(few).current)
+        assertEquals(SimpleScreenState.Unavailable(SimpleTexts.FAILED, "Laura"), started(few).current)
         assertTrue(few.cache.entries.isEmpty())
     }
 
-    @Test fun `un error inesperado deja la pantalla desbloqueada y avisa`() = runTest {
-        val r = Rig(this)
-        val broken = SimpleMode(
-            r.surface, r.screenHost, CoroutineScope(StandardTestDispatcher(testScheduler) + Job()),
-            readScreen = { error("árbol roto") },
-            stabilizer = object : ScreenStabilizer { override suspend fun awaitStable(quietMs: Long, timeoutMs: Long) = true },
-            simplifier = r.simplifier, validator = DefaultSimpleScreenValidator(), cache = r.cache, signer = FakeScreenSigner(),
-            tapper = r.tapper, level = { SimplifyLevel.CARDS }, turbo = { false }, messagingApp = { "" },
-            blockedReason = { null }, appLabel = { it }
-        ).also { it.attach(r.engine, r.host) }
-        broken.start(); runCurrent()
-        assertEquals(SimpleScreenState.Unavailable(SimpleTexts.FAILED), r.current)
-        assertFalse(r.surface.locked)
+    @Test fun `un error inesperado avisa y no deja el modo ocupado`() = runTest {
+        val r = started(Rig(this, readError = true))
+        assertEquals(SimpleScreenState.Unavailable(SimpleTexts.FAILED, "Laura"), r.current)
+        r.surface.voice = VoiceResult.NotUnderstood
+        r.mode.onVoice(); runCurrent()
+        assertTrue(r.surface.log.contains("listen"), "sigue respondiendo")
     }
 
-    @Test fun `en grado Guiado dice la pregunta`() = runTest {
+    @Test fun `en Guiado dice la pregunta siempre`() = runTest {
         val r = started(Rig(this, level = SimplifyLevel.GUIDED))
         assertTrue(r.surface.log.contains("say:${sampleBankScreen().guidedQuestion}"))
     }
 
-    @Test fun `en Tarjetas no habla solo`() = runTest {
-        assertFalse(started().surface.log.any { it.startsWith("say:") })
+    @Test fun `en Ligero no habla al mostrar los atajos`() = runTest {
+        val r = started(Rig(this, level = SimplifyLevel.LIGHT))
+        assertFalse(r.surface.log.any { it.startsWith("say") })
     }
 
-    // ── Tocar tarjetas ─────────────────────────────────────────────────────
+    // ── Tocar una tarjeta = tarea completa ─────────────────────────────────
 
-    @Test fun `tarjeta normal se toca directo con bloqueo y luego se vuelve a simplificar`() = runTest {
+    @Test fun `tarjeta normal manda la tarea al motor y al terminar muestra la respuesta en grande`() = runTest {
         val r = started()
         val readsBefore = r.reads
-        r.mode.onOptionChosen(r.option("Hablar con el banco")); runCurrent()
-        assertNull(r.host.confirmation)
-        assertEquals("n5", r.tapper.taps.single().first)
-        assertEquals(sampleBankState(), r.tapper.taps.single().second)
-        assertTrue(r.screenHost.shown.contains(SimpleScreenState.Working(SimpleTexts.working("Hablar con el banco"))))
-        assertTrue(r.surface.log.containsAll(listOf("lock:${SimpleTexts.working("Hablar con el banco")}", "unlock")))
-        assertFalse(r.surface.locked)
+        r.mode.onOptionChosen(r.option(talk)); runCurrent()
+        assertEquals(listOf("Hablar con el banco (empieza por «Ayuda»)"), r.engine.goals)
+        assertEquals(SimpleScreenState.Working(SimpleTexts.working(talk)), r.current, "la ventana se oculta; el modo Normal dibuja el progreso")
+        r.engineRuns(); runCurrent()
+        r.engine.flow.value = EngineState.Done("Listo", true); runCurrent()
+        assertTrue(r.screenHost.shown.contains(SimpleScreenState.Preparing("Mi Banco", SimpleTexts.READING_RESULT)))
+        assertEquals(talk, r.reader.calls.single().first, "al lector va la tarea, sin la pista del botón")
         assertEquals(readsBefore + 1, r.reads)
-        assertTrue(r.current is SimpleScreenState.Showing)
-        assertTrue(r.engine.sent.isEmpty(), "sin modelo ni motor")
+        val result = r.current as SimpleScreenState.Result
+        assertEquals("Mi Banco", result.title)
+        assertTrue(result.success)
+        assertEquals(r.reader.result, result.result)
+        assertTrue(r.surface.log.contains("sayIf:Tienes en tu cuenta: $4,820. Tienes $4,820 en tu cuenta."))
     }
 
-    @Test fun `tarjeta sensible pide confirmar y al cancelar no toca`() = runTest {
+    @Test fun `Regresar vuelve a las tarjetas sin leer otra vez y sin los datos viejos`() = runTest {
         val r = started()
-        r.mode.onOptionChosen(r.option("Enviar dinero")); runCurrent()
-        assertEquals(SimpleTexts.confirm("Enviar dinero"), r.host.confirmation)
-        assertEquals(SimpleTexts.CONFIRM_LABEL to "Cancelar", r.host.labels)
-        r.host.decide!!(false); runCurrent()
-        assertTrue(r.tapper.taps.isEmpty())
+        assertEquals(1, r.showing().screen.data.size)
+        r.mode.onOptionChosen(r.option(talk)); runCurrent()
+        r.engineRuns(); runCurrent()
+        r.engine.flow.value = EngineState.Done("Listo", true); runCurrent()
+        val reads = r.reads
+        r.mode.onBack(); runCurrent()
+        assertTrue(r.showing().screen.data.isEmpty(), "el saldo pudo cambiar")
+        assertEquals(sampleBankScreen().options.size, r.showing().screen.options.size)
+        assertEquals(reads, r.reads)
+        assertEquals(1, r.simplifier.calls.size)
+    }
+
+    @Test fun `sin lector, el resumen del motor solo si sus cifras estan en la pantalla`() = runTest {
+        val r = started().also { it.reader.result = null }
+        r.mode.onOptionChosen(r.option(talk)); runCurrent()
+        r.engineRuns(); runCurrent()
+        r.engine.flow.value = EngineState.Done("Tu saldo es $4,820.", true); runCurrent()
+        assertEquals(SimpleResult("Tu saldo es $4,820."), (r.current as SimpleScreenState.Result).result)
+
+        r.mode.onBack(); runCurrent()
+        r.mode.onOptionChosen(r.option(talk)); runCurrent()
+        r.engineRuns(); runCurrent()
+        r.engine.flow.value = EngineState.Done("Tu saldo es $9,999.", true); runCurrent()
+        assertEquals(SimpleResult(SimpleTexts.DONE), (r.current as SimpleScreenState.Result).result, "no repite una cifra inventada")
+    }
+
+    @Test fun `si se perdio internet no se lee el resultado`() = runTest {
+        val r = started()
+        r.mode.onOptionChosen(r.option(talk)); runCurrent()
+        r.engineRuns(); runCurrent()
+        r.blocked = SimpleTexts.OFFLINE
+        r.engine.flow.value = EngineState.Done("Listo", true); runCurrent()
+        assertTrue(r.reader.calls.isEmpty())
+        assertEquals(SimpleResult(SimpleTexts.DONE), (r.current as SimpleScreenState.Result).result)
+    }
+
+    @Test fun `si falla se dice por que con Regresar`() = runTest {
+        val r = started()
+        r.mode.onOptionChosen(r.option(talk)); runCurrent()
+        r.engineRuns(); runCurrent()
+        r.engine.flow.value = EngineState.Failed("Sin conexión."); runCurrent()
+        assertEquals(SimpleScreenState.Result("Mi Banco", null, SimpleResult("Sin conexión."), success = false), r.current)
+        assertTrue(r.reader.calls.isEmpty())
+
+        r.mode.onBack(); runCurrent()
+        r.mode.onOptionChosen(r.option(talk)); runCurrent()
+        r.engineRuns(); runCurrent()
+        r.engine.flow.value = EngineState.Done("No pude", false); runCurrent()
+        assertEquals(SimpleResult(SimpleTexts.TASK_FAILED), (r.current as SimpleScreenState.Result).result)
+    }
+
+    @Test fun `cancelado vuelve a las tarjetas sin leer`() = runTest {
+        val r = started()
+        val reads = r.reads
+        r.mode.onOptionChosen(r.option(talk)); runCurrent()
+        r.engineRuns(); runCurrent()
+        r.engine.flow.value = EngineState.Cancelled; runCurrent()
         assertTrue(r.current is SimpleScreenState.Showing)
+        assertEquals(reads, r.reads)
     }
 
-    @Test fun `tarjeta sensible confirmada se toca aunque haya turbo`() = runTest {
-        val r = started(Rig(this, turbo = true))
-        r.mode.onOptionChosen(r.option("Enviar dinero")); runCurrent()
-        r.host.decide!!(true); runCurrent()
-        assertEquals("n4", r.tapper.taps.single().first)
+    @Test fun `espera mientras la persona contesta una aclaracion y vuelve si cierra la hoja`() = runTest {
+        val r = started()
+        r.mode.onOptionChosen(r.option(talk)); runCurrent()
+        r.engine.flow.value = EngineState.NeedsClarification("x", "¿Cuál?"); runCurrent()
+        advanceTimeBy(60_000); runCurrent()
+        assertTrue(r.current is SimpleScreenState.Working, "el modo Normal pregunta en su hoja")
+        r.mode.onClarificationClosed(); runCurrent()
+        assertTrue(r.current is SimpleScreenState.Showing)
+        r.mode.onOptionChosen(r.option(talk)); runCurrent()
+        assertEquals(2, r.engine.goals.size, "ya no está ocupado")
     }
 
-    @Test fun `ActionSandbox pide confirmar aunque el modelo no la marque sensible`() = runTest {
+    @Test fun `una aclaracion vieja del motor no cuenta como arranque`() = runTest {
         val r = Rig(this)
-        // «Transferir» en el nodo n4: el validador la vuelve sensible y ActionSandbox también lo pide.
-        r.simplifier.result = sampleBankScreen().copy(options = sampleBankScreen().options.map { it.copy(sensitive = false, goal = null) }
-            .mapIndexed { i, o -> if (i == 1) o.copy(text = "Opción dos") else o })
+        r.engine.flow.value = EngineState.NeedsClarification("vieja", "¿?")
         started(r)
-        r.mode.onOptionChosen(r.option("Opción dos")); runCurrent()
-        assertTrue(r.host.confirmation != null)
+        r.mode.onOptionChosen(r.option(talk)); runCurrent()
+        advanceTimeBy(SimpleMode.ENGINE_START_TIMEOUT_MS + 1); runCurrent()
+        assertEquals(SimpleResult(SimpleTexts.TASK_FAILED), (r.current as SimpleScreenState.Result).result)
     }
 
-    @Test fun `accion final pide confirmar sin turbo y no con turbo`() = runTest {
-        val chat = sampleWhatsAppChatState()
-        fun rigWith(turbo: Boolean) = Rig(this, screen = chat, turbo = turbo).also {
-            it.simplifier.result = sampleBankScreen().copy(
-                title = "Laura", data = emptyList(),
-                options = listOf(
-                    SimpleOption("Llamar a Laura", nodeId = "n2"),
-                    SimpleOption("Videollamada", nodeId = "n3"),
-                    SimpleOption("Volver", nodeId = "n0")
-                )
-            )
-        }
-        val noTurbo = started(rigWith(false))
-        noTurbo.mode.onOptionChosen(noTurbo.option("Llamar a Laura")); runCurrent()
-        assertTrue(noTurbo.host.confirmation != null, "llamar es acción final")
-        val withTurbo = started(rigWith(true))
-        withTurbo.mode.onOptionChosen(withTurbo.option("Llamar a Laura")); runCurrent()
-        assertNull(withTurbo.host.confirmation)
-        assertEquals("n2", withTurbo.tapper.taps.single().first)
-    }
-
-    @Test fun `si el toque falla avisa y vuelve a simplificar`() = runTest {
+    @Test fun `si el motor termina tan rapido que no se le ve trabajar, igual se muestra el resultado`() = runTest {
         val r = started()
-        r.tapper.result = false
-        r.mode.onOptionChosen(r.option("Hablar con el banco")); runCurrent()
-        assertEquals(SimpleTexts.tapFailed("Hablar con el banco"), r.host.banner?.text)
-        assertNull(r.host.banner?.errorHint)
-        assertTrue(r.current is SimpleScreenState.Showing)
-        advanceTimeBy(9_000); runCurrent()
-        assertNull(r.host.banner, "el aviso se quita solo")
+        r.engine.onSend = { if (it is EngineEvent.Goal) r.engine.flow.value = EngineState.Done("Listo", true) }
+        r.mode.onOptionChosen(r.option(talk)); runCurrent()
+        advanceTimeBy(SimpleMode.ENGINE_START_TIMEOUT_MS + 1); runCurrent()
+        assertTrue((r.current as SimpleScreenState.Result).success)
     }
 
-    @Test fun `doble toque solo toca una vez`() = runTest {
+    @Test fun `doble toque solo manda una tarea`() = runTest {
         val r = started()
-        r.tapper.gate = CompletableDeferred()
-        val option = r.option("Hablar con el banco")
+        val option = r.option(talk)
         r.mode.onOptionChosen(option); runCurrent()
         r.mode.onOptionChosen(option); runCurrent()
         r.mode.onVoice(); runCurrent()
-        r.tapper.gate!!.complete(Unit); runCurrent()
-        assertEquals(1, r.tapper.taps.size)
+        r.mode.onBack(); runCurrent()
+        assertEquals(1, r.engine.goals.size)
+        assertFalse(r.surface.log.contains("listen"))
+        assertTrue(r.current is SimpleScreenState.Working)
+    }
+
+    // ── Confirmación de tarjetas sensibles ────────────────────────────────
+
+    @Test fun `tarjeta sensible pide confirmar en la ventana y al cancelar no hace nada`() = runTest {
+        val r = started()
+        r.mode.onOptionChosen(r.option(send)); runCurrent()
+        assertEquals(send, r.showing().confirming?.text)
+        assertTrue(r.engine.sent.isEmpty())
+        assertTrue(r.surface.log.contains("sayIf:${SimplePresentation.confirmationText(r.option(send))}"))
+        r.mode.onConfirm(false); runCurrent()
+        assertNull(r.showing().confirming)
+        assertTrue(r.engine.sent.isEmpty())
+    }
+
+    @Test fun `tarjeta sensible confirmada manda la tarea`() = runTest {
+        val r = started()
+        r.mode.onOptionChosen(r.option(send)); runCurrent()
+        r.mode.onConfirm(true); runCurrent()
+        assertEquals(listOf("transferir dinero (empieza por «Transferir»)"), r.engine.goals)
+    }
+
+    @Test fun `mientras confirma, otras tarjetas y la voz se ignoran`() = runTest {
+        val r = started()
+        r.mode.onOptionChosen(r.option(send)); runCurrent()
+        r.mode.onOptionChosen(r.option(talk)); runCurrent()
+        r.mode.onVoice(); runCurrent()
+        assertEquals(send, r.showing().confirming?.text)
+        assertTrue(r.engine.sent.isEmpty())
         assertFalse(r.surface.log.contains("listen"))
     }
 
-    @Test fun `mientras confirma, otro toque se ignora`() = runTest {
+    @Test fun `una confirmacion sin tarjeta pendiente no hace nada`() = runTest {
         val r = started()
-        r.mode.onOptionChosen(r.option("Enviar dinero")); runCurrent()
-        r.mode.onOptionChosen(r.option("Hablar con el banco")); runCurrent()
-        assertEquals(SimpleTexts.confirm("Enviar dinero"), r.host.confirmation)
-        r.host.decide!!(false); runCurrent()
-        r.mode.onOptionChosen(r.option("Hablar con el banco")); runCurrent()
-        assertEquals("n5", r.tapper.taps.single().first)
-    }
-
-    @Test fun `Cancelar del bloqueo detiene la espera y vuelve a simplificar`() = runTest {
-        val r = started()
-        r.tapper.gate = CompletableDeferred()
-        r.mode.onOptionChosen(r.option("Hablar con el banco")); runCurrent()
-        assertTrue(r.surface.locked)
-        r.surface.lockCancel!!(); runCurrent()
-        assertFalse(r.surface.locked)
-        assertTrue(r.current is SimpleScreenState.Showing)
-        r.mode.onOptionChosen(r.option("Hablar con el banco")); runCurrent()
-        assertEquals(2, r.tapper.taps.size, "ya no está ocupado")
-    }
-
-    // ── Objetivos de varios pasos (motor) ──────────────────────────────────
-
-    private fun TestScope.goalRig() = Rig(this).also {
-        it.simplifier.result = sampleBankScreen().copy(options = sampleBankScreen().options + SimpleOption("Ver mis tarjetas", goal = "ver mis tarjetas"))
-        started(it)
-    }
-
-    @Test fun `tarjeta solo con objetivo va al motor y al terminar se vuelve a simplificar`() = runTest {
-        val r = goalRig()
-        val readsBefore = r.reads
-        r.mode.onOptionChosen(r.option("Ver mis tarjetas")); runCurrent()
-        assertEquals(listOf<EngineEvent>(EngineEvent.Goal("ver mis tarjetas", false)), r.engine.sent)
-        assertEquals(SimpleScreenState.Working(SimpleTexts.working("Ver mis tarjetas")), r.screenHost.shown.last())
-        r.engine.flow.value = EngineState.Thinking("ver mis tarjetas", "…"); runCurrent()
-        r.engine.flow.value = EngineState.NeedsClarification("ver mis tarjetas", "¿Cuál?"); runCurrent()
-        advanceTimeBy(60_000); runCurrent()
-        assertEquals(readsBefore, r.reads, "espera mientras la persona aclara")
-        r.engine.flow.value = EngineState.Done("Listo", true); runCurrent()
-        advanceTimeBy(SimpleMode.RESUME_DELAY_MS - 1); runCurrent()
-        assertEquals(readsBefore, r.reads, "deja leer el aviso del modo Normal")
-        advanceTimeBy(2); runCurrent()
-        assertEquals(readsBefore + 1, r.reads)
-        assertTrue(r.current is SimpleScreenState.Showing)
-    }
-
-    @Test fun `si nunca se ve al motor trabajar, vuelve tras el tope`() = runTest {
-        val r = goalRig()
-        val readsBefore = r.reads
-        r.mode.onOptionChosen(r.option("Ver mis tarjetas")); runCurrent()
-        advanceTimeBy(SimpleMode.ENGINE_START_TIMEOUT_MS + SimpleMode.RESUME_DELAY_MS + 1); runCurrent()
-        assertEquals(readsBefore + 1, r.reads)
+        r.mode.onConfirm(true); runCurrent()
+        assertTrue(r.engine.sent.isEmpty())
     }
 
     // ── Voz ────────────────────────────────────────────────────────────────
 
-    @Test fun `la voz que coincide con una tarjeta la elige sin modelo`() = runTest {
+    @Test fun `la voz que coincide con una tarjeta hace su tarea`() = runTest {
         val r = started()
         r.surface.voice = VoiceResult.Heard("quiero hablar con el banco")
         r.mode.onVoice(); runCurrent()
-        assertEquals("n5", r.tapper.taps.single().first)
-        assertTrue(r.engine.sent.isEmpty())
+        assertEquals(listOf("Hablar con el banco (empieza por «Ayuda»)"), r.engine.goals)
     }
 
     @Test fun `la voz sensible tambien pide confirmar`() = runTest {
         val r = started()
         r.surface.voice = VoiceResult.Heard("la dos")
         r.mode.onVoice(); runCurrent()
-        assertEquals(SimpleTexts.confirm("Enviar dinero"), r.host.confirmation)
-        assertTrue(r.tapper.taps.isEmpty())
+        assertEquals(send, r.showing().confirming?.text)
+        assertTrue(r.engine.sent.isEmpty())
     }
 
-    @Test fun `la voz que no coincide va al motor`() = runTest {
+    @Test fun `la voz que no coincide va al motor tal cual`() = runTest {
         val r = started()
         r.surface.voice = VoiceResult.Heard("mándale a Laura que ya llegué")
         r.mode.onVoice(); runCurrent()
-        val goal = r.engine.sent.single() as EngineEvent.Goal
-        assertTrue(goal.text.startsWith("mándale a Laura que ya llegué"))
-        assertTrue(goal.text.contains("WhatsApp"), "usa la app de mensajería preferida como el modo Normal")
+        val goal = r.engine.goals.single()
+        assertTrue(goal.startsWith("mándale a Laura que ya llegué"))
+        assertTrue(goal.contains("WhatsApp"), "usa la app de mensajería preferida como el modo Normal")
+        r.engineRuns(); runCurrent()
+        r.engine.flow.value = EngineState.Done("Listo", true); runCurrent()
+        assertEquals("mándale a Laura que ya llegué", r.reader.calls.single().first)
     }
 
     @Test fun `escuchando muestra el aviso y si no entiende lo dice`() = runTest {
@@ -372,6 +392,8 @@ class SimpleModeTest {
         r.surface.voice = VoiceResult.MicUnavailable
         r.mode.onVoice(); runCurrent()
         assertEquals(SimpleTexts.MIC_UNAVAILABLE, r.host.banner?.text)
+        advanceTimeBy(30_000); runCurrent()
+        assertNull(r.host.banner, "el aviso se quita solo")
     }
 
     @Test fun `desde «no se pudo» la voz va al motor`() = runTest {
@@ -379,27 +401,89 @@ class SimpleModeTest {
         started(r)
         r.surface.voice = VoiceResult.Heard("Hablar con el banco")
         r.mode.onVoice(); runCurrent()
-        assertTrue(r.engine.sent.single() is EngineEvent.Goal)
+        assertEquals(listOf("Hablar con el banco"), r.engine.goals)
+        r.engineRuns(); runCurrent()
+        r.engine.flow.value = EngineState.Done("Listo", true); runCurrent()
+        assertEquals("Banco Demo", (r.current as SimpleScreenState.Result).title, "sin tarjetas, el nombre de la app")
     }
 
-    // ── Salir ──────────────────────────────────────────────────────────────
+    // ── Apps protegidas (banco, IMSS, SAT): solo lectura ──────────────────
 
-    @Test fun `Ver la app como es oculta todo y devuelve la burbuja`() = runTest {
+    @Test fun `en una app protegida se simplifica y se muestran los datos en solo lectura`() = runTest {
+        val r = started(Rig(this, protectedApp = true))
+        assertTrue(r.showing().readOnly)
+        assertEquals(listOf("Tu saldo" to "$4,820"), r.showing().screen.data.map { it.label to it.value })
+        assertTrue(r.surface.log.contains("sayIf:${SimpleTexts.WHAT_TO_DO} ${SimpleTexts.READ_ONLY_NOTE}"))
+    }
+
+    @Test fun `en solo lectura tocar una tarjeta dice donde tocar y nunca usa el motor`() = runTest {
+        val r = started(Rig(this, protectedApp = true))
+        r.mode.onOptionChosen(r.option(talk)); runCurrent()
+        assertEquals(SimpleResult("En la app, toca «Ayuda»."), (r.current as SimpleScreenState.Result).result)
+        assertTrue(r.surface.log.contains("sayIf:En la app, toca «Ayuda»."))
+        r.mode.onBack(); runCurrent()
+        r.mode.onOptionChosen(r.option(send)); runCurrent()
+        assertEquals(SimpleResult("En la app, toca «Transferir»."), (r.current as SimpleScreenState.Result).result, "sin confirmación: AURA no hace nada")
+        assertTrue(r.engine.sent.isEmpty())
+        assertTrue(r.reader.calls.isEmpty())
+    }
+
+    @Test fun `en solo lectura la voz guia si coincide y si no, no manda nada`() = runTest {
+        val r = started(Rig(this, protectedApp = true))
+        r.surface.voice = VoiceResult.Heard("la dos")
+        r.mode.onVoice(); runCurrent()
+        assertEquals(SimpleResult("En la app, toca «Transferir»."), (r.current as SimpleScreenState.Result).result)
+        r.mode.onBack(); runCurrent()
+        r.surface.voice = VoiceResult.Heard("transfiere quinientos pesos a Laura")
+        r.mode.onVoice(); runCurrent()
+        assertEquals(SimpleTexts.READ_ONLY_VOICE, r.host.banner?.text)
+        assertTrue(r.engine.sent.isEmpty())
+    }
+
+    @Test fun `si la app protegida aparece despues de leer, tampoco se manda la tarea`() = runTest {
+        val r = started()
+        r.protectedApp = true
+        r.mode.onOptionChosen(r.option(talk)); runCurrent()
+        assertTrue(r.engine.sent.isEmpty(), "segunda barrera en runTask")
+        assertEquals(SimpleTexts.READ_ONLY_VOICE, r.host.banner?.text)
+    }
+
+    @Test fun `desde «no se pudo» en una app protegida la voz no manda nada`() = runTest {
+        val r = Rig(this, protectedApp = true).also { it.simplifier.result = null }
+        started(r)
+        r.surface.voice = VoiceResult.Heard("ver mi saldo")
+        r.mode.onVoice(); runCurrent()
+        assertTrue(r.engine.sent.isEmpty())
+        assertEquals(SimpleTexts.READ_ONLY_VOICE, r.host.banner?.text)
+    }
+
+    // ── Ayuda y salir ──────────────────────────────────────────────────────
+
+    @Test fun `la tarjeta de ayuda sale del modo y llama al familiar`() = runTest {
+        val r = started()
+        r.mode.onHelp(); runCurrent()
+        assertEquals(1, r.surface.calls)
+        assertFalse(r.mode.isActive)
+        assertFalse(r.screenHost.visible)
+        assertEquals(1, r.surface.exited)
+    }
+
+    @Test fun `Ver la app normal oculta todo y devuelve la burbuja`() = runTest {
         val r = started()
         r.screenHost.callbacks!!.onExit(); runCurrent()
         assertFalse(r.mode.isActive)
         assertFalse(r.screenHost.visible)
         assertEquals(1, r.surface.exited)
         r.mode.onOptionChosen(sampleBankScreen().options[2]); runCurrent()
-        assertTrue(r.tapper.taps.isEmpty())
+        assertTrue(r.engine.sent.isEmpty())
     }
 
-    @Test fun `salir mientras confirma quita la confirmacion`() = runTest {
+    @Test fun `salir mientras confirma no deja nada pendiente`() = runTest {
         val r = started()
-        r.mode.onOptionChosen(r.option("Enviar dinero")); runCurrent()
+        r.mode.onOptionChosen(r.option(send)); runCurrent()
         r.mode.stop(); runCurrent()
-        assertNull(r.host.confirmation)
-        assertTrue(r.tapper.taps.isEmpty())
+        r.mode.onConfirm(true); runCurrent()
+        assertTrue(r.engine.sent.isEmpty())
     }
 
     @Test fun `salir mientras prepara no dibuja despues`() = runTest {
@@ -409,6 +493,16 @@ class SimpleModeTest {
         runCurrent()
         assertFalse(r.screenHost.visible)
         assertTrue(r.screenHost.shown.isEmpty())
+    }
+
+    @Test fun `salir mientras el motor trabaja no dibuja el resultado`() = runTest {
+        val r = started()
+        r.mode.onOptionChosen(SimpleOption(talk, nodeId = "n5")); runCurrent()
+        r.engineRuns(); runCurrent()
+        r.mode.stop(); runCurrent()
+        r.engine.flow.value = EngineState.Done("Listo", true); runCurrent()
+        assertFalse(r.screenHost.visible)
+        assertTrue(r.reader.calls.isEmpty())
     }
 
     @Test fun `detach sale del modo y start sin motor no hace nada`() = runTest {

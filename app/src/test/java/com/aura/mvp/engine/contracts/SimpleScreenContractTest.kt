@@ -30,11 +30,21 @@ class SimpleScreenContractTest {
         assertEquals(sampleBankScreen(), screen)
     }
 
-    @Test fun `una opcion sin nodo ni objetivo no tiene destino`() {
-        assertFalse(SimpleOption("Algo").hasTarget)
-        assertFalse(SimpleOption("Algo", goal = " ").hasTarget)
-        assertTrue(SimpleOption("Algo", nodeId = "n3").hasTarget)
-        assertTrue(SimpleOption("Algo", goal = "pagar").hasTarget)
+    @Test fun `la tarea para el motor es el objetivo o, sin objetivo, el texto`() {
+        assertEquals("pagar la luz", SimpleOption("Pagar luz", goal = "pagar la luz", nodeId = "n3").task)
+        assertEquals("Pagar luz", SimpleOption("Pagar luz", goal = " ", nodeId = "n3").task)
+        assertEquals("Pagar luz", SimpleOption("Pagar luz", nodeId = "n3").task)
+    }
+
+    @Test fun `icono y saludo se leen con sus claves en espanol`() {
+        val screen = SimpleScreenJson.decodeFromString(
+            SimpleScreen.serializer(),
+            """{"titulo": "Tu banco", "icono": "banco", "saludo": "Estás en tu banco.",
+               "opciones": [{"texto": "Ver cuánto dinero tengo", "nodo": "n1", "icono": "dinero"}]}"""
+        )
+        assertEquals("banco", screen.icon)
+        assertEquals("Estás en tu banco.", screen.greeting)
+        assertEquals("dinero", screen.options.single().icon)
     }
 
     @Test fun `sin pregunta guiada queda null`() {

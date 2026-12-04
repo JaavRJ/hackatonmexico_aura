@@ -16,7 +16,7 @@ Origen: *Proyecto 2: Definición de propuestas con Design Thinking* (AURA Lab, I
 | 2. Gemma local | **Olas A y B integradas; falta la prueba en el teléfono** (§14.3) | Contratos `1e9b447`; merges A3 `f1beebc`, A1 `1fa83cc`, A2 `5a168b3`, B2 `e0b6b9d`, B1 `e4f7deb`; 228 pruebas de `:app` en verde |
 | 5. Respuestas sugeridas | **Olas A y B integradas, con búsqueda de bugs; instalada en el POCO. Falta la prueba en el teléfono** (§15.4) | Contratos `49329ab`; merges A2 `ef4827d`, A3 `d3e7490`, A1 `2613169`, B2 `63bf035`, B1 `aeb05b5`, arreglos `5339fae`; 334 pruebas de `:app` en verde |
 | 3. Rutinas | **Contratos listos; la firma de pantalla de T-31 ya está (la pidió la Fase 4); lo demás, libre** (§16.4) | `engine/contracts/Routines.kt`, falsos en `engine/fakes/RoutineFakes.kt`; 344 pruebas de `:app` en verde |
-| 4. Modo Simple | **T-41 a T-45 hechas en la rama `fase4/modo-simple`; falta la prueba en el teléfono** (§16.5, «Resultado») | `engine/simple/`, `modes/simple/`, `ui/simple/`; 443 pruebas de `:app` en verde, lint sin errores |
+| 4. Modo Simple | **T-41 a T-45 hechas y rediseñadas con el demo «AURA Simple» en la rama `fase4/modo-simple` (PR #1); falta la prueba en el teléfono** (§16.5, «Resultado» y «Rediseño») | `engine/simple/`, `modes/simple/`, `ui/simple/`; 480 pruebas de `:app` en verde, lint sin errores |
 | 6. Neuro-Switch | **Desglosada en tareas para el equipo** (§16.6) | Base en `spike-gestos/` (clasificador y calibrador ya probados en JVM) |
 | 7. Selector de modo y validación | **Desglosada** (§16.7); va al final | — |
 | Pruebas en el teléfono de las Fases 1, 2 y 5 | **Pendientes; son las tareas más urgentes** (§16.3) | — |
@@ -70,7 +70,9 @@ Problemas que afectan al upgrade:
 
 ### Idea
 
-AURA lee la pantalla de la app abierta, un modelo decide qué es lo importante y AURA dibuja **una pantalla nueva propia**: pocas tarjetas grandes, lenguaje cotidiano, alto contraste y siempre el mismo diseño, sin importar la app. Al tocar una tarjeta, AURA hace los toques reales en la app original. Ejemplo del PDF: la app del banco con 40+ elementos se convierte en «Tu saldo $4,820», «Pagar un servicio», «Enviar dinero (te pido confirmar)», «Hablar con el banco».
+AURA lee la pantalla de la app abierta, un modelo decide qué es lo importante y AURA dibuja **una pantalla nueva propia**: pocas tarjetas grandes, lenguaje cotidiano, alto contraste y siempre el mismo diseño, sin importar la app. Al tocar una tarjeta, AURA hace **la tarea completa** en la app original y muestra la respuesta en grande y en voz alta.
+
+**Referencia visual y de comportamiento: el demo «AURA Simple»** (artefacto del equipo, 3 dic 2026): encabezado «🏦 Tu banco» con la insignia AURA, globo de voz negro con 🔊 («Estás en tu banco. ¿Qué quieres hacer?»), tarjetas blancas con borde negro grueso e ícono («💰 Ver cuánto dinero tengo», «📤 Mandar dinero (te pido confirmar)»), tarjeta roja «🆘 Pedir ayuda a mi familia» y «Ver la app normal» subrayado abajo. Al tocar «Ver cuánto dinero tengo», AURA navega y muestra «Tienes en tu cuenta $4,250» con «⬅ Regresar». Lo sensible abre una hoja «⚠️ Esto mueve tu dinero». Ejemplo del PDF: la app del banco con 40+ elementos se convierte en «Tu saldo $4,820», «Pagar un servicio», «Enviar dinero (te pido confirmar)», «Hablar con el banco».
 
 El PDF propone que la simplificación se ajuste a la persona en tres grados. Los implementamos como una sola preferencia, «Qué tan simple»:
 
@@ -99,7 +101,7 @@ El PDF propone que la simplificación se ajuste a la persona en tres grados. Los
 3. **Catálogo fijo de componentes Compose** (`presentation/simple/`): `DatoGrande`, `TarjetaAccion`, `TarjetaSensible`, `PreguntaGuiada`, `BarraAtajos`. Mismos tamaños (mín. 72 dp), tipografía y colores en todas las apps.
 4. **Overlay a pantalla completa** con `ComposeView` en `TYPE_ACCESSIBILITY_OVERLAY` (requiere `ViewTreeLifecycleOwner` y `SavedStateRegistryOwner` propios del servicio).
 5. **Caché por pantalla**: clave = paquete + firma estructural de la pantalla (ids de recurso y clases, sin textos variables). Si la firma ya se simplificó, se dibuja al instante y se refrescan solo los `datos`.
-6. **Ejecución**: tocar tarjeta → oculta el overlay → `TapElement` o ciclo multi-paso → al estabilizarse la pantalla, se genera la siguiente pantalla simple. Lo sensible pasa por `ActionSandbox` como hoy.
+6. **Ejecución** (cambiada el 3 dic 2026, ver §16.5): tocar tarjeta → (si es sensible, hoja de confirmación en la ventana) → oculta el overlay → el `objetivo` va al motor como `Goal` (el modo Normal dibuja progreso, bloqueo, confirmaciones del motor y aclaraciones) → al terminar, AURA lee la pantalla a la que llegó y muestra la respuesta («Tienes en tu cuenta $4,820») con «Regresar» a las tarjetas. Lo sensible pasa además por `ActionSandbox` dentro del motor, como hoy.
 7. **Voz**: cada tarjeta se lee al enfocarla; en grado Guiado, la respuesta por voz se compara con los textos de las opciones antes de llamar al modelo.
 
 Pain points: PR1, PR2, PR3, PR4.
@@ -669,7 +671,7 @@ Hasta aquí el plan lo ejecutó un orquestador con agentes (§9.1). Desde ahora 
    ```
    ./gradlew :app:testDebugUnitTest :spike-gemma:testDebugUnitTest :spike-gestos:testDebugUnitTest lint
    ```
-   Hoy: 443 pruebas de `:app`, 29 de `:spike-gemma`, 26 de `:spike-gestos`, lint 0 errores.
+   Hoy: 480 pruebas de `:app`, 29 de `:spike-gemma`, 26 de `:spike-gestos`, lint 0 errores.
 5. Para probar en teléfono: activar el servicio de accesibilidad de AURA, «Mostrar sobre otras apps» y, para la Fase 5, «Acceso a notificaciones» (pasos de HyperOS en §15.4). El modelo Gemma no se descarga en cada prueba: se copia con `adb` (§14.2.2).
 
 Para entender el código en 15 minutos: §2 (qué había), §8 (arquitectura nueva), `engine/contracts/` (todas las interfaces) y `engine/AuraContainer.kt` (cómo se conectan).
@@ -759,7 +761,19 @@ Orden: Paso 0 → T-41, T-42, T-43 en paralelo → T-44 → T-45.
 - **T-44:** `SimpleMode` + `SimplePresentation` + `ComposeOverlayHost` (pantalla completa en Tarjetas/Guiado, barra abajo en Ligero). Tarjeta con nodo: toque directo sin modelo, con ActionSandbox, confirmación si es sensible o acción final (sin turbo) y bloqueo táctil; doble toque = un solo toque. Tarjeta solo con objetivo o voz sin coincidencia: `EngineEvent.Goal` y el modo Normal dibuja el resto; al terminar, 4 s después, se simplifica la pantalla nueva.
 - **T-45:** `VoiceOptionMatcher` (ordinales, texto completo, palabras en común; con empate o negación no adivina y la frase va al modelo).
 - **Cómo se abre (mientras no exista T-71):** botón «Ver esta pantalla más simple» en la hoja de AURA. El grado se elige en la app, sección «Pantallas más simples».
-- **Falta en teléfono:** banco/IMSS/WhatsApp reales (con apps de prueba: las de banco reales están en la lista de suspensión), TalkBack, `fontScale` 2.0, modo oscuro, Ligero con la barra sobre la navegación por gestos, y que el toque directo funcione con la ventana oculta.
+
+**Rediseño con el demo «AURA Simple» (3 dic 2026, misma rama).** La primera versión seguía este plan (toque directo y volver a simplificar) y no se parecía al demo. Decisiones del equipo:
+
+1. **Aspecto del demo** (§3): `SimpleColors` propios (crema `#FDFCF8`, tinta `#111`, guinda `#7A1F45`, rojo de ayuda `#C4152F`; variante oscura), tarjetas con ícono de un **catálogo fijo** (`engine/simple/SimpleIcons.kt`: el modelo elige una clave, AURA dibuja siempre el mismo emoji), globo de voz, encabezado con «AURA», «Ver la app normal». Componentes: `Encabezado`, `GloboVoz`, `DatoGrande`, `TarjetaOpcion`, `TarjetaAyuda`, `BotonVoz`, `BotonPrincipal`, `HojaConfirmacion`, `BarraAtajos`, `BarraConfirmacion`. Ya no se usa `AuraPalette` en el modo Simple.
+2. **Tocar = tarea completa y resultado:** toda tarjeta manda su `objetivo` al motor (con la pista «empieza por «botón»»); al terminar, `TaskResultReader` (`CloudTaskResultReader`, misma nube y mismas condiciones que simplificar) lee la respuesta y se muestra `SimpleScreenState.Result`. La frase y los datos se validan contra la pantalla (una cifra que no aparece entera no se dice). Si no hay lector, el resumen del motor solo si sus cifras están en pantalla; si no, «Listo.». Mientras el modo Simple está abierto, el modo Normal no pone su aviso ni la burbuja al terminar (`resultsShownElsewhere`).
+3. **Se quedan los tres grados**, con el mismo estilo. Ligero: barra de 3 lugares (uno es la ayuda si hay familiar). Tarjetas: hasta 4 + ayuda. Guiado: la pregunta se dice siempre en voz alta.
+4. **Tarjeta de ayuda sin aviso al mover dinero:** la persona guarda un familiar (nombre y teléfono) en «Pantallas más simples»; la tarjeta roja sale del modo y **llama directo** (permiso `CALL_PHONE`, pedido al guardar; si no se da, abre el marcador). La confirmación de dinero no avisa a nadie (pendiente si se quiere después).
+5. **Cambios de contrato:** `SimpleOption.icon`, `SimpleScreen.greeting`/`icon`, `SimpleResult`, `TaskResultReader`, estados `Showing(helpName, confirming)` y `Result`, callbacks `onConfirm`/`onBack`/`onHelp`. Toda opción necesita un `nodo` real (antes bastaba un objetivo): AURA solo ofrece lo que la pantalla de verdad permite. Se quitó el toque directo (`NodeTapper`).
+
+6. **Ejemplos de varias apps en el prompt** (mensajes, salud, compras, ajustes, videos, banco) y la regla «puede ser cualquier app; usa solo lo que hay en esta pantalla»: la interfaz es para cualquier app difícil de usar, no solo para bancos.
+7. **Apps protegidas en solo lectura** (decisión del equipo, 3 dic 2026): en las apps de la lista de pausa (bancos, IMSS Digital, SAT…) el modo Simple ya no se bloquea. Lee la pantalla abierta, muestra los datos en grande con voz y avisa «Aquí solo te leo la pantalla; los botones los tocas tú». Tocar una tarjeta (o nombrarla por voz) dice dónde tocar en la app («toca «Movimientos», abajo a la izquierda»). **Nunca toca**: no se manda nada al motor (dos barreras en `SimpleMode` más la pausa del servicio, que sigue bloqueando todos los gestos) y no se lee resultado. El texto de esa pantalla sí va a la nube para simplificarla; la sección de la app lo dice.
+
+- **Falta en teléfono:** que el demo se vea igual en un teléfono real (no hay emulador ni capturas: solo compila y pasa pruebas JVM), banco/IMSS/WhatsApp de prueba, cuánto tarda una tarjeta (motor + lector), TalkBack, `fontScale` 2.0, modo oscuro, la barra de Ligero sobre la navegación por gestos, la hoja de aclaración del motor encima del modo Simple y la llamada directa.
 
 ### 16.6 Fase 6: Neuro-Switch
 
