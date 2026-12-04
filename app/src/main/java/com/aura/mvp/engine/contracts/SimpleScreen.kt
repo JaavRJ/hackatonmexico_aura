@@ -141,9 +141,11 @@ data class SimpleResult(
  * Lee la respuesta a [goal] en la pantalla a la que llegó el motor. Valida contra [state]: datos que no
  * aparecen se quitan y una frase con cifras que no están en la pantalla se descarta. null si no hay
  * modelo, no está permitido o no salió nada válido. Nunca lanza salvo CancellationException.
+ * [done] = lo que el motor dice que hizo (su resumen al terminar), para no responder «Ya abrí…» cuando la
+ * tarea se completó (p. ej. tras preguntar la hora de una alarma).
  */
 fun interface TaskResultReader {
-    suspend fun read(goal: String, state: ScreenState): SimpleResult?
+    suspend fun read(goal: String, state: ScreenState, done: String?): SimpleResult?
 }
 
 /** Lo que dibuja el overlay del modo Simple. */

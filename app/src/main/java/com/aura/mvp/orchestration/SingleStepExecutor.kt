@@ -115,6 +115,8 @@ class SingleStepExecutor(
         var lastAction: AgentAction? = null
         var lastForegroundPackage: String? = null
         val loopGuard = NavigationLoopGuard()
+        val saveGuard = RepeatAfterSaveGuard()
+        var inventedNumbers = 0
         var previousActionSucceeded = true
         val attemptedCommits = mutableSetOf<List<String>>()
         var lastWrittenAction: AgentAction.TypeText? = null
@@ -150,6 +152,14 @@ class SingleStepExecutor(
                 }
                 kotlinx.coroutines.delay(pollIntervalMs)
                 waitedMs += pollIntervalMs
+            }
+
+            // Tras una acción, que la pantalla deje de moverse (ventanas que entran con animación).
+            if (currentStep > 1 && screenState != null && screenState.nodes.isNotEmpty()) {
+                val first: ScreenState = screenState
+                screenState = SteadyScreen.await(first) { service.captureScreenState() }
+                    .takeIf { it.nodes.isNotEmpty() && it.activePackage != service.packageName } ?: first
+                lastForegroundPackage = screenState.activePackage
             }
 
             if (screenState == null || screenState.nodes.isEmpty()) {
@@ -190,6 +200,11 @@ class SingleStepExecutor(
             }
 
             Timber.i("SingleStepExecutor: paso $currentStep — acción decidida: ${action::class.simpleName}")
+            if (action is AgentAction.TapElement) {
+                // Solo en depuración (Timber no se planta en release): qué botón se eligió.
+                val target = screenState.resolveNode(action.elementId)
+                Timber.d("SingleStepExecutor: paso %d toca «%s»", currentStep, (target?.text ?: target?.contentDescription ?: target?.viewIdResourceName)?.take(40))
+            }
 
             // 3. Casos terminales
             if (action is AgentAction.RequestClarification) {
@@ -220,6 +235,38 @@ class SingleStepExecutor(
                     onError("No pude escribir el texto. Detuve la tarea para no buscar ni enviar con el campo vacío.")
                     return
                 }
+            }
+            if (action is AgentAction.TypeText && !TypedNumbers.fromGoal(goal, action.text)) {
+                inventedNumbers++
+                if (inventedNumbers > 1) {
+                    onClarificationNeeded("Me falta un dato para seguir. ¿Qué quieres que ponga?")
+                    return
+                }
+                stepHistory.add("No escribí '${action.text.take(40)}': la persona no dijo ese número. " +
+                    "No inventes horas, fechas, cantidades ni teléfonos: usa request_clarification para preguntarlo.")
+                continue
+            }
+            if (action is AgentAction.TapElement) when (saveGuard.check(target)) {
+                RepeatAfterSaveGuard.Verdict.WARN -> {
+                    stepHistory.add("No toqué '${saveGuard.label(target)}': ya lo usaste y después guardaste, así que eso ya quedó hecho. " +
+                        "No lo empieces otra vez: si la pantalla muestra el resultado, usa goal_reached.")
+                    continue
+                }
+                RepeatAfterSaveGuard.Verdict.STOP -> {
+                    Timber.i("SingleStepExecutor: el agente quiso repetir lo que ya guardó; la tarea ya está hecha")
+                    onComplete(AgentAction.GoalReached("Ya quedó guardado."), true)
+                    return
+                }
+                RepeatAfterSaveGuard.Verdict.FILL_FIRST -> {
+                    stepHistory.add("No toqué '${saveGuard.label(target)}': acabas de abrir algo nuevo y aún no pusiste ningún dato; " +
+                        "guardar así deja lo que la app trae por defecto. Pon el dato que pidió la persona o, si no lo dijo, usa request_clarification.")
+                    continue
+                }
+                RepeatAfterSaveGuard.Verdict.ASK -> {
+                    onClarificationNeeded("Antes de guardar necesito el dato. ¿Qué quieres que ponga?")
+                    return
+                }
+                RepeatAfterSaveGuard.Verdict.ALLOW -> Unit
             }
             if (loopGuard.isStuck(screenState, action)) {
                 onClarificationNeeded("La pantalla no está respondiendo como esperaba. ¿Qué necesitas encontrar o hacer?")
@@ -321,6 +368,8 @@ class SingleStepExecutor(
             }
             if (action is AgentAction.TypeText) failedTextWrite = if (success) null else action
             if (success && action is AgentAction.TypeText) lastWrittenAction = action
+            if (success && action is AgentAction.TapElement) saveGuard.onTapped(target)
+            if (success && action is AgentAction.TypeText) saveGuard.onTyped()
             previousActionSucceeded = success
             lastAction = if (success) action else null
             Timber.i("SingleStepExecutor: paso $currentStep — ejecución ${if (success) "exitosa" else "fallida"}")

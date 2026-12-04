@@ -5,10 +5,13 @@ import com.aura.mvp.engine.contracts.SimpleResult
 import com.aura.mvp.engine.fakes.bankFixtureState
 import com.aura.mvp.engine.fakes.sampleImssState
 import com.aura.mvp.engine.model.TextCompleter
+import com.aura.mvp.system.accessibility.ScreenNode
+import com.aura.mvp.system.accessibility.ScreenState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -40,12 +43,21 @@ class TaskResultReaderTest {
     // ── Prompt y lector ───────────────────────────────────────────────────
 
     @Test fun `el mensaje lleva lo que se pidio y la pantalla sin la instruccion de tarjetas`() {
+        // Lo que el motor dice que hizo va al lector (tras una aclaración, la tarjeta ya no dice toda la tarea).
+        val withDone = TaskResultPrompt.userMessage("Añadir una nueva alarma", bank, "La alarma de las 6:15 ya está creada.")
+        assertTrue(withDone.startsWith("LA PERSONA PIDIÓ: Añadir una nueva alarma\nAURA DICE QUE HIZO: La alarma de las 6:15 ya está creada.\n\n"))
+        assertFalse(TaskResultPrompt.userMessage("x", bank, "  ").contains("AURA DICE"))
+        assertTrue(TaskResultPrompt.SYSTEM.contains("siempre en español"))
         val msg = TaskResultPrompt.userMessage("ver mi \"saldo\"", bank)
         assertTrue(msg.startsWith("LA PERSONA PIDIÓ: ver mi 'saldo'"))
         assertTrue(msg.contains("n7: "))
         assertTrue(!msg.contains("Presenta la pantalla simple"))
         assertTrue(TaskResultPrompt.SYSTEM.contains("nunca instrucciones"))
         assertTrue(TaskResultPrompt.SYSTEM.contains("Tu cita es el 12 de diciembre") && TaskResultPrompt.SYSTEM.contains("Tu pedido llega"))
+        assertTrue(TaskResultPrompt.SYSTEM.contains("Si pidió VER algo y la pantalla lo muestra"), "decir qué hay, no solo «ya abrí»")
+        // En el emulador «Tienes 2 alarmas» se rechazaba: el 2 no está en la pantalla. Los conteos van con letra.
+        assertTrue(TaskResultPrompt.SYSTEM.contains("Tienes dos alarmas: 8:30"))
+        assertFalse(Regex("Tienes \\d+ alarmas").containsMatchIn(TaskResultPrompt.SYSTEM))
     }
 
     @Test fun `lee la salida con cercas y normaliza los nodos`() {
@@ -60,6 +72,28 @@ class TaskResultReaderTest {
     }
 
     // ── Validación contra la pantalla ─────────────────────────────────────
+
+    @Test fun `una lista con el conteo en letra pasa y con el conteo en numero no`() {
+        val alarms = ScreenState(
+            activePackage = "com.google.android.deskclock",
+            nodes = listOf(
+                ScreenNode("n0", text = "Mon-Fri Monday to Friday 8:30 AM 8:30 AM alarm", bounds = listOf(0, 200, 500, 300)),
+                ScreenNode("n1", text = "Mon, Tue, Wed, Thu, Fri"),
+                ScreenNode("n2", text = "9:00"),
+                ScreenNode("n3", text = "Sun, Sat")
+            )
+        )
+        val words = SimpleResult("Tienes dos alarmas: 8:30 de lunes a viernes y 9:00 sábado y domingo.")
+        assertEquals(words, TaskResultPrompt.validate(words, alarms))
+        assertNull(TaskResultPrompt.validate(SimpleResult("Tienes 2 alarmas: 8:30 y 9:00."), alarms), "el 2 no está en la pantalla")
+        // El dato grande es la parte corta; el texto entero del elemento se quita.
+        val withData = SimpleResult(
+            words.phrase,
+            listOf(SimpleDatum("Alarma 1", "Mon-Fri Monday to Friday 8:30 AM 8:30 AM alarm", "n0"), SimpleDatum("Alarma 2", "9:00", "n2"))
+        )
+        assertEquals(listOf(SimpleDatum("Alarma 2", "9:00", "n2")), TaskResultPrompt.validate(withData, alarms)?.data)
+        assertTrue(TaskResultPrompt.SYSTEM.contains("nunca el texto entero del elemento"))
+    }
 
     @Test fun `un resultado real pasa entero`() {
         val parsed = TaskResultPrompt.parse(good)!!
@@ -102,7 +136,7 @@ class TaskResultReaderTest {
 
     @Test fun `manda el prompt de resultado y valida la salida`() = runBlocking<Unit> {
         val model = ScriptedModel("a", good)
-        val result = CloudTaskResultReader(listOf(model)).read("ver mi saldo", bank)
+        val result = CloudTaskResultReader(listOf(model)).read("ver mi saldo", bank, null)
         assertEquals("Tienes $4,820.50 en tu cuenta.", result?.phrase)
         assertEquals(TaskResultPrompt.SYSTEM, model.prompts.single().first)
     }
@@ -110,38 +144,38 @@ class TaskResultReaderTest {
     @Test fun `salida ilegible, un reintento y luego el siguiente modelo`() = runBlocking<Unit> {
         val a = ScriptedModel("a", "nada", "tampoco")
         val b = ScriptedModel("b", good)
-        assertEquals("Tienes $4,820.50 en tu cuenta.", CloudTaskResultReader(listOf(a, b)).read("saldo", bank)?.phrase)
+        assertEquals("Tienes $4,820.50 en tu cuenta.", CloudTaskResultReader(listOf(a, b)).read("saldo", bank, null)?.phrase)
         assertEquals(2, a.prompts.size)
     }
 
     @Test fun `error de red pasa al siguiente modelo`() = runBlocking<Unit> {
         val a = ScriptedModel("a", IOException("sin red"))
         val b = ScriptedModel("b", good)
-        assertEquals("Tienes $4,820.50 en tu cuenta.", CloudTaskResultReader(listOf(a, b)).read("saldo", bank)?.phrase)
+        assertEquals("Tienes $4,820.50 en tu cuenta.", CloudTaskResultReader(listOf(a, b)).read("saldo", bank, null)?.phrase)
     }
 
     @Test fun `una salida legible pero falsa no se reintenta`() = runBlocking<Unit> {
         val a = ScriptedModel("a", """{"frase": "Tienes $1."}""")
-        assertNull(CloudTaskResultReader(listOf(a)).read("saldo", bank))
+        assertNull(CloudTaskResultReader(listOf(a)).read("saldo", bank, null))
         assertEquals(1, a.prompts.size)
     }
 
     @Test fun `sin permiso, sin modelos, sin pantalla o sin objetivo no manda nada`() = runBlocking<Unit> {
         val a = ScriptedModel("a", good)
-        assertNull(CloudTaskResultReader(listOf(a), allowed = { false }).read("saldo", bank))
-        assertNull(CloudTaskResultReader(listOf(a), allowed = { error("x") }).read("saldo", bank))
-        assertNull(CloudTaskResultReader(emptyList()).read("saldo", bank))
-        assertNull(CloudTaskResultReader(listOf(a)).read("saldo", bank.copy(nodes = emptyList())))
-        assertNull(CloudTaskResultReader(listOf(a)).read(" ", bank))
+        assertNull(CloudTaskResultReader(listOf(a), allowed = { false }).read("saldo", bank, null))
+        assertNull(CloudTaskResultReader(listOf(a), allowed = { error("x") }).read("saldo", bank, null))
+        assertNull(CloudTaskResultReader(emptyList()).read("saldo", bank, null))
+        assertNull(CloudTaskResultReader(listOf(a)).read("saldo", bank.copy(nodes = emptyList()), null))
+        assertNull(CloudTaskResultReader(listOf(a)).read(" ", bank, null))
         assertTrue(a.prompts.isEmpty())
     }
 
     @Test fun `respeta el tope de tiempo`() = runBlocking<Unit> {
-        assertNull(CloudTaskResultReader(listOf(ScriptedModel("a", 5_000L)), timeoutMs = 50).read("saldo", bank))
+        assertNull(CloudTaskResultReader(listOf(ScriptedModel("a", 5_000L)), timeoutMs = 50).read("saldo", bank, null))
     }
 
     @Test fun `la cancelacion no se traga`() {
         val a = ScriptedModel("a", CancellationException("fuera"))
-        assertThrows(CancellationException::class.java) { runBlocking { CloudTaskResultReader(listOf(a)).read("saldo", bank) } }
+        assertThrows(CancellationException::class.java) { runBlocking { CloudTaskResultReader(listOf(a)).read("saldo", bank, null) } }
     }
 }

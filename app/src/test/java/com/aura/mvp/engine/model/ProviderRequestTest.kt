@@ -29,6 +29,15 @@ class ProviderRequestTest {
         assertEquals("user", messages.getJSONObject(1).getString("role"))
     }
 
+    @Test fun `el agente pregunta el dato que falta antes de crear y no acepta valores por defecto`() {
+        // En el emulador, «Añadir una nueva alarma» guardaba una alarma a la 1:00 con OK y después preguntaba la hora.
+        val prompt = PromptBuilder.systemPrompt
+        org.junit.jupiter.api.Assertions.assertTrue(prompt.contains("ANTES de empezar"))
+        org.junit.jupiter.api.Assertions.assertTrue(prompt.contains("¿A qué hora quieres la alarma?"))
+        org.junit.jupiter.api.Assertions.assertTrue(prompt.contains("Nunca toques OK, Guardar"))
+        org.junit.jupiter.api.Assertions.assertTrue(prompt.contains("Nunca crees otro igual"), "tras guardar, terminar; no volver a crear")
+    }
+
     @Test fun `gemini request shape`() {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody(ok))

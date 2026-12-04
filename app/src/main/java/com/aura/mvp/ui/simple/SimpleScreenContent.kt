@@ -19,8 +19,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.aura.mvp.engine.contracts.SimpleDatum
 import com.aura.mvp.engine.contracts.SimpleOption
@@ -64,13 +67,16 @@ fun SimpleScreenContent(state: SimpleScreenState, callbacks: SimpleScreenCallbac
  */
 @Composable
 private fun FullScreen(colors: SimpleColors, overlay: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxSize().background(colors.background)) {
+    // La franja de la barra de estado se deja transparente: así se ve la de la app de abajo, con sus íconos
+    // (hora, batería) en el color que contrasta. Con fondo propio salían blancos sobre crema.
+    val statusBar = statusBarHeight()
+    Box(Modifier.fillMaxSize().padding(top = statusBar).background(colors.background)) {
         Column(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                // Margen fijo: la ventana cubre la barra de estado y la de navegación.
-                .padding(start = 16.dp, end = 16.dp, top = 44.dp, bottom = 28.dp)
+                // La ventana también cubre la barra de navegación.
+                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 28.dp)
                 // Con la hoja abierta, TalkBack no debe llegar a las tarjetas de atrás.
                 .then(if (overlay != null) Modifier.clearAndSetSemantics { } else Modifier),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -85,6 +91,19 @@ private fun FullScreen(colors: SimpleColors, overlay: (@Composable () -> Unit)? 
             )
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) { overlay() }
         }
+    }
+}
+
+/** Alto de la barra de estado; la ventana flotante no siempre recibe los insets del sistema. */
+@Composable
+private fun statusBarHeight(): Dp {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    return remember(context, density) {
+        @android.annotation.SuppressLint("DiscouragedApi", "InternalInsetResource")
+        val id = context.resources.getIdentifier("status_bar_height", "dimen", "android")
+        val px = if (id > 0) context.resources.getDimensionPixelSize(id) else 0
+        with(density) { if (px > 0) px.toDp() else 28.dp }
     }
 }
 

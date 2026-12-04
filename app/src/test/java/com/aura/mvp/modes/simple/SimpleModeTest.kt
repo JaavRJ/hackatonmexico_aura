@@ -126,7 +126,8 @@ class SimpleModeTest {
 
     @Test fun `al entrar prepara, simplifica y muestra las tarjetas con la de ayuda`() = runTest {
         val r = started()
-        assertEquals(SimpleScreenState.Preparing("Banco Demo"), r.screenHost.shown.first())
+        assertEquals(SimpleScreenState.Preparing(SimpleTexts.BADGE), r.screenHost.shown.first(), "aviso inmediato, antes de esperar la pantalla")
+        assertEquals(SimpleScreenState.Preparing("Banco Demo"), r.screenHost.shown[1])
         assertEquals(SimplifyLevel.CARDS, r.simplifier.calls.single().second)
         assertEquals(sampleBankScreen().options.map { it.text }, r.showing().screen.options.map { it.text })
         assertEquals("Laura", r.showing().helpName)
@@ -145,13 +146,15 @@ class SimpleModeTest {
         assertTrue(r.mode.isActive)
     }
 
-    @Test fun `la segunda vez sale de la cache sin modelo ni Preparando`() = runTest {
+    @Test fun `la segunda vez sale de la cache sin modelo, solo con el aviso inmediato`() = runTest {
         val r = started()
         r.mode.stop()
         r.screenHost.shown.clear()
         r.mode.start(); runCurrent()
         assertEquals(1, r.simplifier.calls.size)
-        assertTrue(r.screenHost.shown.single() is SimpleScreenState.Showing)
+        assertEquals(SimpleScreenState.Preparing(SimpleTexts.BADGE), r.screenHost.shown.first())
+        assertEquals(2, r.screenHost.shown.size)
+        assertTrue(r.screenHost.shown.last() is SimpleScreenState.Showing)
     }
 
     @Test fun `bloqueado no lee ni manda nada`() = runTest {
@@ -207,6 +210,7 @@ class SimpleModeTest {
         r.engine.flow.value = EngineState.Done("Listo", true); runCurrent()
         assertTrue(r.screenHost.shown.contains(SimpleScreenState.Preparing("Mi Banco", SimpleTexts.READING_RESULT)))
         assertEquals(talk, r.reader.calls.single().first, "al lector va la tarea, sin la pista del botón")
+        assertEquals(listOf<String?>("Listo"), r.reader.done, "y lo que el motor dice que hizo (tras una aclaración la tarjeta no lo dice todo)")
         assertEquals(readsBefore + 1, r.reads)
         val result = r.current as SimpleScreenState.Result
         assertEquals("Mi Banco", result.title)

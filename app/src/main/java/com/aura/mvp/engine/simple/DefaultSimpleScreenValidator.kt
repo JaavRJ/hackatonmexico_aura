@@ -65,6 +65,9 @@ class DefaultSimpleScreenValidator : SimpleScreenValidator {
          * Los datos cuyo valor aparece de verdad en [state] (en su nodo si lo trae y existe; si no, en
          * cualquiera), sin etiquetas repetidas. Lo usa también el lector del resultado.
          */
+        /** Largo máximo del valor de un dato grande (en el emulador, el texto entero de una alarma ocupaba 4 renglones). */
+        internal const val MAX_DATA_VALUE = 28
+
         internal fun realData(data: List<SimpleDatum>, state: ScreenState): List<SimpleDatum> {
             val byId = state.nodes.associateBy { it.nodeId }
             val usedLabels = mutableSetOf<String>()
@@ -72,6 +75,8 @@ class DefaultSimpleScreenValidator : SimpleScreenValidator {
                 val label = datum.label.trim()
                 val value = datum.value.trim()
                 if (label.isEmpty() || value.isEmpty()) return@mapNotNull null
+                // Un dato grande es una cifra, hora, fecha o nombre; el texto entero de un elemento no cabe.
+                if (value.length > MAX_DATA_VALUE) return@mapNotNull null
                 val anchored = datum.nodeId?.let { byId[it] }
                 val found = if (anchored != null) containsValue(anchored, value) else state.nodes.any { containsValue(it, value) }
                 if (!found) return@mapNotNull null
