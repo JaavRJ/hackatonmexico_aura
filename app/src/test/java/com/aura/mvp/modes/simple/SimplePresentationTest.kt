@@ -1,6 +1,7 @@
 package com.aura.mvp.modes.simple
 
 import com.aura.mvp.engine.contracts.ModelPreference
+import com.aura.mvp.engine.contracts.SimpleDatum
 import com.aura.mvp.engine.contracts.SimpleOption
 import com.aura.mvp.engine.contracts.SimpleScreenState
 import com.aura.mvp.engine.contracts.SimplifyLevel
@@ -79,5 +80,26 @@ class SimplePresentationTest {
         assertTrue(p.needsConfirmation(plain, false, isCommit = true, turbo = false))
         assertFalse(p.needsConfirmation(plain, false, isCommit = true, turbo = true))
         assertFalse(p.needsConfirmation(plain, false, false, false))
+    }
+
+    @Test fun `solo Tarjetas muestra datos y con tope de 2`() {
+        val many = five.copy(data = listOf(SimpleDatum("A", "1"), SimpleDatum("B", "2"), SimpleDatum("C", "3")))
+        assertEquals(2, SimplePresentation.visibleData(many, SimplifyLevel.CARDS).size)
+        assertTrue(SimplePresentation.visibleData(many, SimplifyLevel.LIGHT).isEmpty())
+        assertTrue(SimplePresentation.visibleData(many, SimplifyLevel.GUIDED).isEmpty())
+    }
+
+    @Test fun `Ligero pasa a 2 columnas con palabras largas y a 1 con letra grande`() {
+        val short = listOf("Mensajes", "Llamadas", "Estados").map { SimpleOption(it, nodeId = it) }
+        val long = listOf("Chats", "Notificaciones", "Comentarios").map { SimpleOption(it, nodeId = it) }
+        assertEquals(3, SimplePresentation.lightColumns(short, 1f))
+        assertEquals(2, SimplePresentation.lightColumns(long, 1f))
+        assertEquals(1, SimplePresentation.lightColumns(short, 1.5f))
+    }
+
+    @Test fun `detecta palabras partidas entre lineas`() {
+        assertTrue(SimplePresentation.splitsWord("Notificaciones", listOf(9)))
+        assertFalse(SimplePresentation.splitsWord("Ver mensajes", listOf(4)))
+        assertFalse(SimplePresentation.splitsWord("Ver mensajes", emptyList()))
     }
 }

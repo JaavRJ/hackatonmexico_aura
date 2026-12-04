@@ -8,7 +8,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -17,6 +20,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,12 +38,14 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aura.mvp.R
 import com.aura.mvp.engine.contracts.SimpleDatum
 import com.aura.mvp.engine.contracts.SimpleOption
+import com.aura.mvp.modes.simple.SimplePresentation
 import com.aura.mvp.modes.simple.SimpleTexts
 import com.aura.mvp.presentation.theme.AuraPalette
 
@@ -48,23 +57,53 @@ val SIMPLE_MIN_TOUCH = 72.dp
 
 private val CARD_SHAPE = RoundedCornerShape(18.dp)
 
-/** Con letra muy grande, las filas se apilan. */
+/**
+ * Texto que nunca parte palabras: si una línea termina a media palabra o no cabe en [maxLines], baja la letra
+ * de a 1 sp hasta [minSp] (mínimo legible).
+ */
 @Composable
-internal fun bigFont(): Boolean = LocalDensity.current.fontScale > 1.3f
+fun FitText(
+    text: String,
+    color: Color,
+    startSp: Float,
+    modifier: Modifier = Modifier,
+    minSp: Float = 16f,
+    maxLines: Int = Int.MAX_VALUE,
+    fontWeight: FontWeight? = null,
+    textAlign: TextAlign? = null
+) {
+    var size by remember(text, startSp) { mutableFloatStateOf(startSp) }
+    Text(
+        text, color = color, fontSize = size.sp, lineHeight = (size * 1.3f).sp, fontWeight = fontWeight,
+        textAlign = textAlign, maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = modifier,
+        onTextLayout = { r ->
+            val ends = (0 until r.lineCount - 1).map { r.getLineEnd(it, visibleEnd = false) }
+            val bad = r.didOverflowHeight || r.didOverflowWidth || SimplePresentation.splitsWord(text, ends)
+            if (bad && size > minSp) size = maxOf(minSp, size - 1f)
+        }
+    )
+}
 
-/** «Tu saldo» / «$4,820» en grande. TalkBack lo lee como una sola frase. */
+/** «Tu saldo» / «$4,820». Compacto: etiqueta chica y valor de hasta 2 líneas con elipsis. TalkBack lo lee como una frase. */
 @Composable
-fun DatoGrande(datum: SimpleDatum, scheme: AuraPalette.Scheme, modifier: Modifier = Modifier) {
+fun DatoGrande(datum: SimpleDatum, scheme: AuraPalette.Scheme, modifier: Modifier = Modifier, compact: Boolean = true) {
     Column(
         modifier
             .fillMaxWidth()
             .clip(CARD_SHAPE)
             .background(Color(scheme.surfaceVariant))
-            .padding(horizontal = 20.dp, vertical = 14.dp)
+            .padding(horizontal = 16.dp, vertical = if (compact) 8.dp else 12.dp)
             .clearAndSetSemantics { contentDescription = "${datum.label}: ${datum.value}" }
     ) {
-        Text(datum.label, color = Color(scheme.onSurfaceVariant), fontSize = 20.sp)
-        Text(datum.value, color = Color(scheme.onSurface), fontSize = 34.sp, fontWeight = FontWeight.Bold, lineHeight = 42.sp)
+        Text(
+            datum.label, color = Color(scheme.onSurfaceVariant), fontSize = if (compact) 15.sp else 18.sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            datum.value, color = Color(scheme.onSurface), fontSize = if (compact) 22.sp else 28.sp,
+            fontWeight = FontWeight.Bold, lineHeight = if (compact) 28.sp else 36.sp,
+            maxLines = 2, overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -76,9 +115,9 @@ fun TarjetaAccion(text: String, scheme: AuraPalette.Scheme, modifier: Modifier =
         background = scheme.primaryContainer, border = scheme.primary,
         description = text, onClick = onClick
     ) {
-        Text(
-            text, color = Color(scheme.onPrimaryContainer), fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center, lineHeight = 30.sp
+        FitText(
+            text, Color(scheme.onPrimaryContainer), startSp = 22f, maxLines = 3,
+            fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center
         )
     }
 }
@@ -92,13 +131,13 @@ fun TarjetaSensible(text: String, scheme: AuraPalette.Scheme, modifier: Modifier
         description = SimpleTexts.sensitiveDescription(text), onClick = onClick
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text, color = Color(scheme.onSurface), fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center, lineHeight = 30.sp
+            FitText(
+                text, Color(scheme.onSurface), startSp = 22f, maxLines = 3,
+                fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center
             )
-            Text(
-                "⚠ ${SimpleTexts.SENSITIVE_NOTE}", color = Color(scheme.onSurfaceVariant), fontSize = 18.sp,
-                textAlign = TextAlign.Center, modifier = Modifier.padding(top = 2.dp)
+            FitText(
+                "⚠ ${SimpleTexts.SENSITIVE_NOTE}", Color(scheme.onSurfaceVariant), startSp = 18f, minSp = 14f,
+                maxLines = 2, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 2.dp)
             )
         }
     }
@@ -111,27 +150,27 @@ fun TarjetaOpcion(option: SimpleOption, scheme: AuraPalette.Scheme, modifier: Mo
     else TarjetaAccion(option.text, scheme, modifier, onClick)
 }
 
-/** Grado Guiado: una pregunta grande, 2 o 3 respuestas y el micrófono. */
+/** Grado Guiado: una pregunta grande y 2 o 3 respuestas grandes. El micrófono y la salida los fija la pantalla abajo. */
 @Composable
 fun PreguntaGuiada(
     question: String,
     options: List<SimpleOption>,
     scheme: AuraPalette.Scheme,
     onOption: (SimpleOption) -> Unit,
-    onVoice: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(
-            question, color = Color(scheme.onSurface), fontSize = 28.sp, fontWeight = FontWeight.Bold, lineHeight = 36.sp,
-            modifier = Modifier.semantics { heading() }
+            question, color = Color(scheme.onSurface), fontSize = 30.sp, fontWeight = FontWeight.Bold, lineHeight = 38.sp,
+            modifier = Modifier.padding(bottom = 6.dp).semantics { heading() }
         )
-        options.forEach { option -> TarjetaOpcion(option, scheme, Modifier.fillMaxWidth()) { onOption(option) } }
-        BotonVoz(scheme, Modifier.fillMaxWidth(), onVoice)
+        options.forEach { option ->
+            TarjetaOpcion(option, scheme, Modifier.fillMaxWidth().heightIn(min = 96.dp)) { onOption(option) }
+        }
     }
 }
 
-/** Grado Ligero: 3 atajos encima de la app y la salida. */
+/** Grado Ligero: atajos encima de la app (3 o 2 columnas según el largo de las palabras) y la salida. */
 @Composable
 fun BarraAtajos(
     options: List<SimpleOption>,
@@ -141,6 +180,7 @@ fun BarraAtajos(
     modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
+    val columns = SimplePresentation.lightColumns(options, LocalDensity.current.fontScale)
     Column(
         modifier
             .fillMaxWidth()
@@ -149,11 +189,12 @@ fun BarraAtajos(
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        if (bigFont()) {
-            options.forEach { option -> TarjetaOpcion(option, scheme, Modifier.fillMaxWidth()) { onOption(option) } }
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                options.forEach { option -> TarjetaOpcion(option, scheme, Modifier.weight(1f)) { onOption(option) } }
+        options.chunked(columns).forEach { row ->
+            // IntrinsicSize.Min: las tarjetas de una fila miden lo mismo aunque una tenga más líneas.
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { option ->
+                    TarjetaOpcion(option, scheme, Modifier.weight(1f).fillMaxHeight()) { onOption(option) }
+                }
             }
         }
         BotonSecundario(SimpleTexts.EXIT, scheme, Modifier.fillMaxWidth(), onExit)
@@ -232,8 +273,14 @@ private fun TarjetaSensiblePreview() = TarjetaSensible("Enviar dinero", AuraPale
 @Preview(name = "PreguntaGuiada (letra 2.0)", widthDp = 360, fontScale = 2f, showBackground = true)
 @Composable
 private fun PreguntaGuiadaPreview() =
-    PreguntaGuiada("¿Quieres ver tu saldo o pagar algo?", previewOptions, AuraPalette.Light, {}, {})
+    PreguntaGuiada("¿Quieres ver tu saldo o pagar algo?", previewOptions, AuraPalette.Light, {})
 
 @Preview(name = "BarraAtajos", widthDp = 400)
 @Composable
 private fun BarraAtajosPreview() = BarraAtajos(previewOptions, AuraPalette.Light, {}, {})
+
+@Preview(name = "BarraAtajos palabras largas", widthDp = 360)
+@Composable
+private fun BarraAtajosLargasPreview() = BarraAtajos(
+    listOf("Chats", "Notificaciones", "Comentarios").map { SimpleOption(it, nodeId = it) }, AuraPalette.Light, {}, {}
+)

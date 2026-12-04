@@ -1,6 +1,7 @@
 package com.aura.mvp.modes.simple
 
 import com.aura.mvp.engine.contracts.ModelPreference
+import com.aura.mvp.engine.contracts.SimpleDatum
 import com.aura.mvp.engine.contracts.SimpleOption
 import com.aura.mvp.engine.contracts.SimpleScreen
 import com.aura.mvp.engine.contracts.SimpleScreenState
@@ -24,6 +25,31 @@ object SimplePresentation {
         SimplifyLevel.LIGHT -> screen.options.take(SimpleScreen.LIGHT_OPTIONS)
         SimplifyLevel.GUIDED -> screen.options.take(GUIDED_OPTIONS)
         SimplifyLevel.CARDS -> screen.options
+    }
+
+    /**
+     * Datos que se dibujan: solo en Tarjetas y como máximo [MAX_DATA], para que las opciones y los botones
+     * fijos quepan siempre sin scroll. Ligero y Guiado no muestran datos.
+     */
+    fun visibleData(screen: SimpleScreen, level: SimplifyLevel): List<SimpleDatum> =
+        if (level == SimplifyLevel.CARDS) screen.data.take(MAX_DATA) else emptyList()
+
+    /**
+     * Columnas de la barra Ligera: 3 si las palabras son cortas; 2 si alguna es larga («Notificaciones»,
+     * «Comentarios»), porque con 3 no cabe sin partirla; 1 con letra muy grande.
+     */
+    fun lightColumns(options: List<SimpleOption>, fontScale: Float): Int {
+        if (fontScale > BIG_FONT_SCALE) return 1
+        val longest = options.maxOfOrNull { o -> o.text.split(' ').maxOfOrNull { it.length } ?: 0 } ?: 0
+        return if (options.size >= 3 && longest <= MAX_WORD_FOR_3_COLUMNS) 3 else 2
+    }
+
+    /**
+     * ¿Alguna línea termina en medio de una palabra? [lineEnds] son los índices donde termina cada línea
+     * (sin la última). Lo usa el texto auto-ajustable para reducir la letra en vez de partir palabras.
+     */
+    fun splitsWord(text: String, lineEnds: List<Int>): Boolean = lineEnds.any { end ->
+        end in 1 until text.length && !text[end - 1].isWhitespace() && !text[end].isWhitespace() && text[end - 1] != '-'
     }
 
     /** La pregunta del modelo o, si no dio una, «¿Quieres A, B o C?» con las tarjetas a la vista. */
@@ -75,4 +101,7 @@ object SimplePresentation {
         option.sensitive || sandboxAsksConfirmation || (isCommit && !turbo)
 
     const val GUIDED_OPTIONS = 3
+    const val MAX_DATA = 2
+    const val BIG_FONT_SCALE = 1.3f
+    const val MAX_WORD_FOR_3_COLUMNS = 10
 }
