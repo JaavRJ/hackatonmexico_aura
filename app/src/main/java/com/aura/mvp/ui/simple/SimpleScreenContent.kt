@@ -1,7 +1,21 @@
 package com.aura.mvp.ui.simple
 
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
@@ -41,49 +55,81 @@ import com.aura.mvp.modes.simple.SimplePresentation
 import com.aura.mvp.modes.simple.SimpleTexts
 import com.aura.mvp.presentation.theme.AuraPalette
 
+/** Un solo contenido por tipo de estado y grado: si solo cambia el aviso, no hay fundido. */
+private fun stateKey(s: SimpleScreenState): String = when (s) {
+    is SimpleScreenState.Showing -> "showing-${s.level}"
+    is SimpleScreenState.Preparing -> "preparing"
+    is SimpleScreenState.Working -> "working"
+    is SimpleScreenState.Unavailable -> "unavailable"
+}
+
 /** Contenido de la ventana del modo Simple según el estado (T-44). Los cambios de estado se funden, sin parpadeo. */
 @Composable
 fun SimpleScreenContent(state: SimpleScreenState, callbacks: SimpleScreenCallbacks) {
     val context = LocalContext.current
     val uiMode = context.resources.configuration.uiMode
     val scheme = remember(uiMode) { AuraPalette.scheme(context) }
-    Crossfade(targetState = state, animationSpec = tween(220), label = "simple-state") { s ->
-        when (s) {
-            is SimpleScreenState.Showing ->
-                if (s.level == SimplifyLevel.LIGHT) {
-                    BarraAtajos(
-                        SimplePresentation.visibleOptions(s.screen, s.level), scheme,
-                        onOption = callbacks::onOptionChosen, onExit = callbacks::onExit
-                    )
-                } else {
-                    ShowingScreen(s.screen, s.level, scheme, callbacks)
-                }
-            is SimpleScreenState.Preparing ->
-                StatusScreen(scheme, s.appLabel, SimpleTexts.PREPARING, callbacks::onExit)
-            is SimpleScreenState.Working ->
-                StatusScreen(scheme, null, s.description, null)
-            is SimpleScreenState.Unavailable -> UnavailableScreen(s.reason, scheme, callbacks)
+    AnimatedContent(
+        targetState = state,
+        transitionSpec = {
+            (fadeIn(tween(150)) togetherWith fadeOut(tween(150))).using(SizeTransform(clip = false) { _, _ -> snap() })
+        },
+        contentAlignment = Alignment.BottomCenter,
+        contentKey = ::stateKey,
+        label = "simple-state"
+    ) { s ->
+        // El contenido que se va no recibe toques ni lo lee TalkBack.
+        val leaving = transition.targetState != EnterExitState.Visible
+        Box(if (leaving) Modifier.blockInput() else Modifier) {
+            when (s) {
+                is SimpleScreenState.Showing ->
+                    if (s.level == SimplifyLevel.LIGHT) {
+                        BarraAtajos(
+                            SimplePresentation.visibleOptions(s.screen, s.level), scheme,
+                            onOption = callbacks::onOptionChosen, onExit = callbacks::onExit
+                        )
+                    } else {
+                        ShowingScreen(s.screen, s.level, scheme, callbacks)
+                    }
+                is SimpleScreenState.Preparing ->
+                    StatusScreen(scheme, s.appLabel, SimpleTexts.PREPARING, callbacks::onExit)
+                is SimpleScreenState.Working -> StatusScreen(scheme, null, s.description, null)
+                is SimpleScreenState.Unavailable -> UnavailableScreen(s.reason, scheme, callbacks)
+            }
         }
     }
 }
 
-/** Pantalla completa: [body] con scroll (solo si la letra es enorme) y [bottom] fijo, siempre a la vista. */
+private fun Modifier.blockInput(): Modifier = this
+    .clearAndSetSemantics { }
+    .pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+        }
+    }
+
+/**
+ * Pantalla completa con márgenes que respetan barras del sistema y recorte (mínimo 40 arriba y 28 abajo).
+ * [body] con scroll solo si [scroll] (letra enorme); [bottom] fijo, siempre a la vista.
+ */
 @Composable
 private fun FullScreen(
     scheme: AuraPalette.Scheme,
+    scroll: Boolean = true,
     bottom: @Composable ColumnScope.() -> Unit,
     body: @Composable ColumnScope.() -> Unit
 ) {
+    val floor = WindowInsets(left = 20.dp, top = 40.dp, right = 20.dp, bottom = 28.dp)
     Column(
         Modifier
             .fillMaxSize()
             .background(Color(scheme.background))
-            // Margen fijo: la ventana cubre la barra de estado y la de navegación.
-            .padding(start = 20.dp, end = 20.dp, top = 40.dp, bottom = 28.dp)
+            .windowInsetsPadding(WindowInsets.safeDrawing.union(floor))
     ) {
         Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.weight(1f).fillMaxWidth().then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+            verticalArrangement = if (scroll) Arrangement.spacedBy(12.dp) else Arrangement.Center,
+            horizontalAlignment = if (scroll) Alignment.Start else Alignment.CenterHorizontally,
             content = body
         )
         Column(
@@ -124,16 +170,12 @@ private fun ShowingScreen(screen: SimpleScreen, level: SimplifyLevel, scheme: Au
 @Composable
 private fun StatusScreen(scheme: AuraPalette.Scheme, appLabel: String?, text: String, onExit: (() -> Unit)?) {
     FullScreen(
-        scheme,
+        scheme, scroll = false,
         bottom = { if (onExit != null) BotonSecundario(SimpleTexts.EXIT, scheme, Modifier.fillMaxWidth(), onExit) }
     ) {
         Column(
-            Modifier
-                .fillMaxWidth()
-                .weight(1f, fill = true)
-                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            Modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             if (appLabel != null) {
                 Text(
@@ -159,14 +201,14 @@ private fun StatusScreen(scheme: AuraPalette.Scheme, appLabel: String?, text: St
 @Composable
 private fun UnavailableScreen(reason: String, scheme: AuraPalette.Scheme, callbacks: SimpleScreenCallbacks) {
     FullScreen(
-        scheme,
+        scheme, scroll = false,
         bottom = {
             BotonVoz(scheme, Modifier.fillMaxWidth(), callbacks::onVoice)
             BotonSecundario(SimpleTexts.EXIT, scheme, Modifier.fillMaxWidth(), callbacks::onExit)
         }
     ) {
         Text(
-            reason, color = Color(scheme.onSurface), fontSize = 24.sp, lineHeight = 32.sp,
+            reason, color = Color(scheme.onSurface), fontSize = 24.sp, lineHeight = 32.sp, textAlign = TextAlign.Center,
             modifier = Modifier.padding(vertical = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }
         )
     }

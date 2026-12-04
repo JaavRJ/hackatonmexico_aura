@@ -8,10 +8,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -20,10 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,7 +34,10 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -58,8 +59,9 @@ val SIMPLE_MIN_TOUCH = 72.dp
 private val CARD_SHAPE = RoundedCornerShape(18.dp)
 
 /**
- * Texto que nunca parte palabras: si una línea termina a media palabra o no cabe en [maxLines], baja la letra
- * de a 1 sp hasta [minSp] (mínimo legible).
+ * Texto que nunca parte palabras. Calcula la letra ANTES de dibujar (con [rememberTextMeasurer] y el ancho
+ * disponible): baja de 1 en 1 sp hasta [minSp] mientras una línea corte a media palabra o no quepa en
+ * [maxLines]. Así no hay parpadeo ni saltos de alto.
  */
 @Composable
 fun FitText(
@@ -67,21 +69,37 @@ fun FitText(
     color: Color,
     startSp: Float,
     modifier: Modifier = Modifier,
-    minSp: Float = 16f,
+    minSp: Float = 18f,
     maxLines: Int = Int.MAX_VALUE,
     fontWeight: FontWeight? = null,
     textAlign: TextAlign? = null
 ) {
-    var size by remember(text, startSp) { mutableFloatStateOf(startSp) }
-    Text(
-        text, color = color, fontSize = size.sp, lineHeight = (size * 1.3f).sp, fontWeight = fontWeight,
-        textAlign = textAlign, maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = modifier,
-        onTextLayout = { r ->
-            val ends = (0 until r.lineCount - 1).map { r.getLineEnd(it, visibleEnd = false) }
-            val bad = r.didOverflowHeight || r.didOverflowWidth || SimplePresentation.splitsWord(text, ends)
-            if (bad && size > minSp) size = maxOf(minSp, size - 1f)
+    val measurer = rememberTextMeasurer()
+    val fontScale = LocalDensity.current.fontScale
+    BoxWithConstraints(modifier) {
+        val widthPx = constraints.maxWidth
+        val bounded = constraints.hasBoundedWidth
+        val size = remember(text, widthPx, fontScale, startSp, minSp, maxLines, fontWeight) {
+            if (!bounded) startSp else {
+                var s = startSp
+                while (s > minSp) {
+                    val r = measurer.measure(
+                        text, TextStyle(fontSize = s.sp, lineHeight = (s * 1.3f).sp, fontWeight = fontWeight),
+                        overflow = TextOverflow.Ellipsis, maxLines = maxLines, constraints = Constraints(maxWidth = widthPx)
+                    )
+                    val ends = (0 until r.lineCount - 1).map { r.getLineEnd(it, visibleEnd = false) }
+                    if (!r.didOverflowHeight && !r.didOverflowWidth && !SimplePresentation.splitsWord(text, ends)) break
+                    s -= 1f
+                }
+                maxOf(s, minSp)
+            }
         }
-    )
+        Text(
+            text, color = color, fontSize = size.sp, lineHeight = (size * 1.3f).sp, fontWeight = fontWeight,
+            textAlign = textAlign, maxLines = maxLines, overflow = TextOverflow.Ellipsis,
+            modifier = if (textAlign == TextAlign.Center) Modifier.fillMaxWidth() else Modifier
+        )
+    }
 }
 
 /** «Tu saldo» / «$4,820». Compacto: etiqueta chica y valor de hasta 2 líneas con elipsis. TalkBack lo lee como una frase. */
@@ -136,7 +154,7 @@ fun TarjetaSensible(text: String, scheme: AuraPalette.Scheme, modifier: Modifier
                 fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center
             )
             FitText(
-                "⚠ ${SimpleTexts.SENSITIVE_NOTE}", Color(scheme.onSurfaceVariant), startSp = 18f, minSp = 14f,
+                "⚠ ${SimpleTexts.SENSITIVE_NOTE}", Color(scheme.onSurfaceVariant), startSp = 18f, minSp = 16f,
                 maxLines = 2, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 2.dp)
             )
         }
@@ -180,24 +198,24 @@ fun BarraAtajos(
     modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
-    val columns = SimplePresentation.lightColumns(options, LocalDensity.current.fontScale)
-    Column(
-        modifier
-            .fillMaxWidth()
-            .background(Color(AuraPalette.withAlpha(scheme.surface, 245)), shape)
-            .border(1.dp, Color(scheme.outline), shape)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        options.chunked(columns).forEach { row ->
-            // IntrinsicSize.Min: las tarjetas de una fila miden lo mismo aunque una tenga más líneas.
-            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { option ->
-                    TarjetaOpcion(option, scheme, Modifier.weight(1f).fillMaxHeight()) { onOption(option) }
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val columns = SimplePresentation.lightColumns(options, maxWidth.value, LocalDensity.current.fontScale)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(Color(AuraPalette.withAlpha(scheme.surface, 245)), shape)
+                .border(1.dp, Color(scheme.outline), shape)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            options.chunked(columns).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { option -> TarjetaOpcion(option, scheme, Modifier.weight(1f)) { onOption(option) } }
                 }
             }
+            BotonSecundario(SimpleTexts.EXIT, scheme, Modifier.fillMaxWidth(), onExit)
         }
-        BotonSecundario(SimpleTexts.EXIT, scheme, Modifier.fillMaxWidth(), onExit)
     }
 }
 

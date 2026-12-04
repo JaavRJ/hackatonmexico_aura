@@ -28,20 +28,47 @@ object SimplePresentation {
     }
 
     /**
-     * Datos que se dibujan: solo en Tarjetas y como máximo [MAX_DATA], para que las opciones y los botones
-     * fijos quepan siempre sin scroll. Ligero y Guiado no muestran datos.
+     * Datos que se dibujan: solo en Tarjetas y su tope baja con el número de opciones (2 con 3 o menos, 1 con 4,
+     * 0 con 5), para que opciones y botones fijos quepan siempre sin scroll. Ligero y Guiado no muestran datos.
      */
     fun visibleData(screen: SimpleScreen, level: SimplifyLevel): List<SimpleDatum> =
-        if (level == SimplifyLevel.CARDS) screen.data.take(MAX_DATA) else emptyList()
+        if (level == SimplifyLevel.CARDS) screen.data.take(maxData(screen.options.size)) else emptyList()
+
+    fun maxData(optionCount: Int): Int = when {
+        optionCount <= 3 -> MAX_DATA
+        optionCount == 4 -> 1
+        else -> 0
+    }
 
     /**
-     * Columnas de la barra Ligera: 3 si las palabras son cortas; 2 si alguna es larga («Notificaciones»,
-     * «Comentarios»), porque con 3 no cabe sin partirla; 1 con letra muy grande.
+     * Alto estimado (dp) del cuerpo de Tarjetas: título, «¿Qué quieres hacer?», opciones y datos compactos, con
+     * separación de 12 dp. Sin los botones fijos ni los márgenes. Usa las medidas mínimas (tarjeta de 72 dp).
      */
-    fun lightColumns(options: List<SimpleOption>, fontScale: Float): Int {
-        if (fontScale > BIG_FONT_SCALE) return 1
-        val longest = options.maxOfOrNull { o -> o.text.split(' ').maxOfOrNull { it.length } ?: 0 } ?: 0
-        return if (options.size >= 3 && longest <= MAX_WORD_FOR_3_COLUMNS) 3 else 2
+    fun cardsBodyHeightDp(optionCount: Int, dataCount: Int, titleLines: Int = 2): Int {
+        val title = titleLines * TITLE_LINE_DP + GAP_DP
+        val prompt = PROMPT_DP + GAP_DP
+        val options = optionCount * OPTION_DP + maxOf(0, optionCount - 1) * GAP_DP + GAP_DP
+        val data = dataCount * (DATUM_DP + GAP_DP)
+        return title + prompt + options + data
+    }
+
+    /** Alto disponible para el cuerpo en un teléfono de 411×914 dp: 914 − márgenes (68) − botones fijos (166). */
+    const val BODY_BUDGET_DP = 914 - 68 - 166
+
+    /**
+     * Columnas de la barra Ligera (3, 2 o 1): la mayor con la que la palabra más larga cabe sin partirse a la
+     * letra mínima. Estimación: `letras × 0,6 × minSp × fontScale ≤ ancho de la columna − relleno`. Con letra
+     * mayor que 1,3 siempre es 1.
+     */
+    fun lightColumns(options: List<SimpleOption>, widthDp: Float, fontScale: Float): Int {
+        if (options.isEmpty() || fontScale > BIG_FONT_SCALE) return 1
+        val longest = options.maxOf { o -> o.text.split(' ').maxOf { it.length } }
+        val wordDp = longest * CHAR_EM * LIGHT_MIN_SP * fontScale
+        for (c in minOf(3, options.size) downTo 2) {
+            val column = (widthDp - BAR_PADDING_DP - COLUMN_GAP_DP * (c - 1)) / c
+            if (wordDp <= column - CARD_PADDING_DP) return c
+        }
+        return 1
     }
 
     /**
@@ -103,5 +130,14 @@ object SimplePresentation {
     const val GUIDED_OPTIONS = 3
     const val MAX_DATA = 2
     const val BIG_FONT_SCALE = 1.3f
-    const val MAX_WORD_FOR_3_COLUMNS = 10
+    const val CHAR_EM = 0.6f
+    const val LIGHT_MIN_SP = 18f
+    const val BAR_PADDING_DP = 24f
+    const val COLUMN_GAP_DP = 8f
+    const val CARD_PADDING_DP = 32f
+    private const val TITLE_LINE_DP = 32
+    private const val GAP_DP = 12
+    private const val PROMPT_DP = 24
+    private const val OPTION_DP = 72
+    private const val DATUM_DP = 62
 }

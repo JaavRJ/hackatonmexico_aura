@@ -82,24 +82,66 @@ class SimplePresentationTest {
         assertFalse(p.needsConfirmation(plain, false, false, false))
     }
 
-    @Test fun `solo Tarjetas muestra datos y con tope de 2`() {
-        val many = five.copy(data = listOf(SimpleDatum("A", "1"), SimpleDatum("B", "2"), SimpleDatum("C", "3")))
-        assertEquals(2, SimplePresentation.visibleData(many, SimplifyLevel.CARDS).size)
-        assertTrue(SimplePresentation.visibleData(many, SimplifyLevel.LIGHT).isEmpty())
-        assertTrue(SimplePresentation.visibleData(many, SimplifyLevel.GUIDED).isEmpty())
+    private fun opts(vararg t: String) = t.map { SimpleOption(it, nodeId = it) }
+    private fun withOptions(n: Int) = five.copy(
+        options = (1..n).map { SimpleOption("Opción $it", nodeId = "n$it") },
+        data = listOf(SimpleDatum("A", "1"), SimpleDatum("B", "2"), SimpleDatum("C", "3"))
+    )
+
+    @Test fun `solo Tarjetas muestra datos y el tope baja con las opciones`() {
+        val table = mapOf(3 to 2, 4 to 1, 5 to 0)
+        table.forEach { (n, expected) ->
+            assertEquals(expected, SimplePresentation.visibleData(withOptions(n), SimplifyLevel.CARDS).size, "opciones=$n")
+        }
+        assertTrue(SimplePresentation.visibleData(withOptions(3), SimplifyLevel.LIGHT).isEmpty())
+        assertTrue(SimplePresentation.visibleData(withOptions(3), SimplifyLevel.GUIDED).isEmpty())
     }
 
-    @Test fun `Ligero pasa a 2 columnas con palabras largas y a 1 con letra grande`() {
-        val short = listOf("Mensajes", "Llamadas", "Estados").map { SimpleOption(it, nodeId = it) }
-        val long = listOf("Chats", "Notificaciones", "Comentarios").map { SimpleOption(it, nodeId = it) }
-        assertEquals(3, SimplePresentation.lightColumns(short, 1f))
-        assertEquals(2, SimplePresentation.lightColumns(long, 1f))
-        assertEquals(1, SimplePresentation.lightColumns(short, 1.5f))
+    @Test fun `presupuesto de alto de Tarjetas cabe en 411 x 914 con titulo de 2 lineas`() {
+        for (n in 3..5) {
+            val data = SimplePresentation.maxData(n)
+            val h = SimplePresentation.cardsBodyHeightDp(n, data)
+            assertTrue(h <= SimplePresentation.BODY_BUDGET_DP, "opciones=$n alto=$h")
+        }
+        // Sin el tope, 5 opciones con 2 datos se pasarian del presupuesto con margen real de tarjetas altas.
+        assertTrue(SimplePresentation.cardsBodyHeightDp(5, 2) > SimplePresentation.cardsBodyHeightDp(5, 0))
+    }
+
+    @Test fun `Ligero elige columnas segun ancho y letra`() {
+        val short = opts("Chats", "Citas", "Ver")
+        val mid = opts("Mensajes", "Llamadas", "Estados")
+        val long = opts("Chats", "Notificaciones", "Comentarios")
+        assertEquals(3, SimplePresentation.lightColumns(short, 360f, 1f))
+        assertEquals(2, SimplePresentation.lightColumns(mid, 360f, 1f))
+        assertEquals(3, SimplePresentation.lightColumns(mid, 411f, 1f))
+        assertEquals(2, SimplePresentation.lightColumns(mid, 411f, 1.15f))
+        assertEquals(1, SimplePresentation.lightColumns(long, 360f, 1.3f))
+        assertEquals(2, SimplePresentation.lightColumns(long, 411f, 1f))
+        assertEquals(3, SimplePresentation.lightColumns(short, 411f, 1.3f))
+        assertEquals(1, SimplePresentation.lightColumns(short, 411f, 1.31f))
+    }
+
+    @Test fun `Ligero con listas raras y palabras de 10 u 11 letras`() {
+        assertEquals(1, SimplePresentation.lightColumns(emptyList(), 411f, 1f))
+        assertEquals(1, SimplePresentation.lightColumns(opts("Pagar"), 411f, 1f).coerceAtMost(1))
+        assertEquals(2, SimplePresentation.lightColumns(opts("Pagar", "Ver"), 411f, 1f))
+        // En 2 columnas a 360 dp caben 12 letras: 10 y 11 sí, 14 no.
+        assertEquals(2, SimplePresentation.lightColumns(opts("Comentario", "Ver"), 360f, 1f))
+        assertEquals(2, SimplePresentation.lightColumns(opts("Comentarios", "Ver"), 360f, 1f))
+        assertEquals(1, SimplePresentation.lightColumns(opts("Notificaciones", "Ver"), 360f, 1f))
+        assertEquals(1, SimplePresentation.lightColumns(opts("Notificaciones", "Ver", "Ir"), 360f, 1f))
     }
 
     @Test fun `detecta palabras partidas entre lineas`() {
         assertTrue(SimplePresentation.splitsWord("Notificaciones", listOf(9)))
         assertFalse(SimplePresentation.splitsWord("Ver mensajes", listOf(4)))
         assertFalse(SimplePresentation.splitsWord("Ver mensajes", emptyList()))
+        assertFalse(SimplePresentation.splitsWord("", listOf(0)))
+        assertFalse(SimplePresentation.splitsWord("Co-mentarios", listOf(3)))
+        assertTrue(SimplePresentation.splitsWord("Canción pequeña", listOf(4)))
+        assertFalse(SimplePresentation.splitsWord("Canción pequeña", listOf(8)))
+        assertFalse(SimplePresentation.splitsWord("Ver  mensajes", listOf(4)))
+        assertTrue(SimplePresentation.splitsWord("Supercalifragilistico", listOf(10)))
+        assertTrue(SimplePresentation.splitsWord("Ver Notificaciones", listOf(4, 9)))
     }
 }
