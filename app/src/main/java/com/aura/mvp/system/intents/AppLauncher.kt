@@ -159,23 +159,6 @@ class AppLauncher(private val context: Context) {
             }
         }
 
-        // 5. Fallback: Search among installed apps for any keyword
-        val pm = context.packageManager
-        val mainIntent = Intent(Intent.ACTION_MAIN, null).apply {
-            addCategory(Intent.CATEGORY_LAUNCHER)
-        }
-        val resolveInfos = pm.queryIntentActivities(mainIntent, 0)
-        for (candidate in candidates) {
-            if (candidate.length >= 3) {
-                for (info in resolveInfos) {
-                    val label = normalizeString(info.loadLabel(pm).toString())
-                    if (label.contains(candidate) || candidate.contains(label)) {
-                        return launchPackage(info.activityInfo.packageName)
-                    }
-                }
-            }
-        }
-
         // 6. App not installed: Redirect to Google Play Store using the best candidate
         val bestCandidate = candidates.firstOrNull() ?: normalizedInput
         val targetPackage = KNOWN_APP_PACKAGES[bestCandidate] ?: bestCandidate
@@ -183,8 +166,7 @@ class AppLauncher(private val context: Context) {
     }
 
     private fun containsAnyWord(text: String, words: List<String>): Boolean {
-        val tokenList = text.split(" ", ",", ".", ";")
-        return words.any { word -> tokenList.contains(word) || text.contains(word) }
+        return words.any { word -> AppNameMatcher.containsPhrase(text, word) }
     }
 
     private fun extractCandidateNames(input: String): List<String> {
@@ -194,7 +176,7 @@ class AppLauncher(private val context: Context) {
         // Sort by length descending so longer phrases ("google photos", "google maps") match before short prefixes ("google").
         val sortedKnown = KNOWN_APP_PACKAGES.keys.sortedByDescending { it.length }
         for (known in sortedKnown) {
-            if (input.contains(known)) {
+            if (AppNameMatcher.containsPhrase(input, known)) {
                 if (known == "google" && (input.contains("google photos") || input.contains("google fotos") || input.contains("google maps"))) {
                     continue
                 }
@@ -283,15 +265,11 @@ class AppLauncher(private val context: Context) {
             }
         }
 
-        // Partial match
-        for (info in resolveInfos) {
-            val label = normalizeString(info.loadLabel(pm).toString())
-            if (label.contains(searchQuery) || searchQuery.contains(label)) {
-                return info.activityInfo.packageName
-            }
-        }
-
-        return null
+        // Avoid a one-letter alias or ambiguous partial label opening another app.
+        if (searchQuery.length < 3) return null
+        return resolveInfos.filter {
+            AppNameMatcher.containsPhrase(normalizeString(it.loadLabel(pm).toString()), searchQuery)
+        }.singleOrNull()?.activityInfo?.packageName
     }
 
     private fun redirectToPlayStore(appName: String, packageOrQuery: String): AppLaunchResult {

@@ -1,0 +1,85 @@
+package com.aura.mvp.engine.simple
+
+import com.aura.mvp.BuildConfig
+import com.aura.mvp.engine.contracts.ScreenSimplifier
+import com.aura.mvp.engine.contracts.SimpleScreen
+import com.aura.mvp.engine.contracts.SimplifyLevel
+import com.aura.mvp.engine.model.TextCompleter
+import com.aura.mvp.system.accessibility.ScreenState
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.OkHttpClient
+import timber.log.Timber
+import java.util.concurrent.TimeUnit
+
+/**
+ * T-41. Simplifica con Gemini/Groq (decisión 2 de PLAN §0: simplificar va a la nube hasta que T-05 diga
+ * otra cosa). Prueba los modelos en el orden del proveedor primario; si uno falla por red pasa al siguiente;
+ * si su salida no se puede leer, UN reintento con el mismo modelo y luego el siguiente.
+ * [allowed] false (p. ej. «Solo en el teléfono» o sin internet) → null sin mandar nada.
+ * Nunca registra el contenido de la pantalla. Nunca lanza salvo cancelación.
+ */
+class CloudScreenSimplifier internal constructor(
+    private val models: List<TextCompleter>,
+    private val allowed: () -> Boolean = { true },
+    private val clock: () -> Long = System::nanoTime,
+    private val timeoutMs: Long = TIMEOUT_MS
+) : ScreenSimplifier {
+
+    constructor(allowed: () -> Boolean) : this(defaultModels(), allowed)
+
+    override val isLocal: Boolean = false
+
+    override suspend fun simplify(state: ScreenState, level: SimplifyLevel): SimpleScreen? {
+        if (models.isEmpty() || state.nodes.isEmpty()) return null
+        if (!runCatching(allowed).getOrDefault(false)) return null
+        return withContext(Dispatchers.IO) {
+            withTimeoutOrNull(timeoutMs) { simplifyWithin(state, level) }
+        }
+    }
+
+    private suspend fun simplifyWithin(state: ScreenState, level: SimplifyLevel): SimpleScreen? {
+        val started = clock()
+        val user = SimplifyPrompt.userMessage(state, level)
+        var result: SimpleScreen? = null
+        for (model in models) {
+            for (attempt in 1..MAX_ATTEMPTS) {
+                val output = try {
+                    model.completeText(SimplifyPrompt.SYSTEM, user)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Timber.w("Simple: falló %s (%s)", model.name, e::class.simpleName)
+                    break // red/HTTP: siguiente modelo
+                }
+                result = SimplifyPrompt.parse(output)
+                if (result != null) break
+                Timber.w("Simple: salida ilegible de %s (intento %d de %d)", model.name, attempt, MAX_ATTEMPTS)
+            }
+            if (result != null) break
+        }
+        Timber.i("Simple: pantalla=%s opciones=%d latencia=%d ms",
+            result != null, result?.options?.size ?: 0, (clock() - started) / 1_000_000)
+        return result
+    }
+
+    private companion object {
+        const val MAX_ATTEMPTS = 2
+        const val TIMEOUT_MS = 20_000L
+
+        fun defaultModels(): List<TextCompleter> = TextCompleter.forProviders(
+            primaryProvider = BuildConfig.LLM_PRIMARY_PROVIDER,
+            geminiApiKey = BuildConfig.GEMINI_API_KEY,
+            geminiModels = BuildConfig.GEMINI_MODELS.split(","),
+            groqApiKey = BuildConfig.GROQ_API_KEY,
+            groqModels = BuildConfig.GROQ_MODELS.split(","),
+            httpClient = OkHttpClient.Builder()
+                .connectTimeout(8, TimeUnit.SECONDS)
+                .readTimeout(20, TimeUnit.SECONDS)
+                .callTimeout(25, TimeUnit.SECONDS)
+                .build()
+        )
+    }
+}

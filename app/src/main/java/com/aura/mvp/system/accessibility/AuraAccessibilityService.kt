@@ -4,6 +4,16 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
 import android.graphics.Rect
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import android.os.Handler
+import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.aura.mvp.orchestration.agent.AgentAction
@@ -26,10 +36,38 @@ import timber.log.Timber
 class AuraAccessibilityService : AccessibilityService() {
 
     companion object {
+        private val _screenChanges = MutableSharedFlow<Long>(
+            extraBufferCapacity = 64,
+            onBufferOverflow = BufferOverflow.DROP_OLDEST,
+        )
+
+        /**
+         * Un tick (eventTime) por cada cambio de ventana/contenido/scroll de apps ajenas a AURA.
+         * Alimenta a ScreenStabilizer. Se ignoran los eventos del propio paquete para que el overlay/banner
+         * de AURA no impida que la pantalla se considere estable.
+         */
+        val screenChanges: SharedFlow<Long> = _screenChanges.asSharedFlow()
+
         /** Singleton reference so the orchestration layer can call into this service directly. */
         @Volatile
         var instance: AuraAccessibilityService? = null
             private set
+
+        /**
+         * Paquete de la última ventana de app en primer plano (sin AURA ni diálogos del sistema como
+         * la barra de notificaciones). Lo usa el coordinador de respuestas para no mostrar la tarjeta
+         * sobre la propia app de mensajería.
+         */
+        @Volatile
+        var foregroundPackage: String? = null
+            private set
+
+        /**
+         * Paquete de la app en primer plano, decidido ahora: la ventana de aplicación activa (sin
+         * teclados ni AURA) y, si no hay, el último valor guardado.
+         */
+        fun currentForegroundPackage(): String? =
+            runCatching { instance?.resolveForegroundPackage() }.getOrNull() ?: foregroundPackage
 
         /**
          * Whether AURA is currently in suspended mode due to a sensitive app being in the foreground.
@@ -107,19 +145,75 @@ class AuraAccessibilityService : AccessibilityService() {
 
     /** Timestamp of when the last suspension started. */
     private var suspendedSinceMs = 0L
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val resumeAfterCooldown = Runnable {
+        val roots = getScreenRoots()
+        try {
+            val pkg = roots.firstOrNull()?.packageName?.toString()
+            if (pkg != null && pkg !in SENSITIVE_PACKAGES && pkg !in SYSTEM_DIALOG_PACKAGES) {
+                isSuspended = false
+            }
+        } finally { roots.forEach { it.recycle() } }
+    }
 
     /** Manages the touch-lock overlay; lazily initialized when needed for suspend/resume. */
     private var touchLockManager: TouchLockManager? = null
 
+    /** Al apagar o bloquear la pantalla se olvida la app en primer plano (puede ser la de antes). */
+    private val screenReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: android.content.Intent?) {
+            foregroundPackage = null
+        }
+    }
+
+    /** Paquetes de los teclados instalados: su ventana nunca cuenta como app en primer plano. */
+    private fun imePackages(): Set<String> = try {
+        val imm = getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+        imm?.enabledInputMethodList?.map { it.packageName }?.toSet().orEmpty()
+    } catch (e: Exception) {
+        emptySet()
+    }
+
+    /** Ventana de aplicación activa (o con foco), sin AURA ni teclados. null si no se puede saber. */
+    internal fun resolveForegroundPackage(): String? {
+        val ime = imePackages()
+        val apps = windows.filter { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION }
+        val window = apps.firstOrNull { it.isActive } ?: apps.firstOrNull { it.isFocused } ?: return null
+        val root = window.root ?: return null
+        return try {
+            root.packageName?.toString()?.takeIf { it != packageName && it !in ime }
+        } finally {
+            @Suppress("DEPRECATION") root.recycle()
+        }
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        try {
+            val filter = android.content.IntentFilter().apply {
+                addAction(android.content.Intent.ACTION_SCREEN_OFF)
+                addAction(android.content.Intent.ACTION_USER_PRESENT)
+            }
+            registerReceiver(screenReceiver, filter)
+        } catch (e: Exception) {
+            Timber.w("AuraAccessibilityService: no se pudo registrar el receptor de pantalla")
+        }
+        isSuspended = false
         touchLockManager = TouchLockManager(this)
         Timber.i("AuraAccessibilityService connected — agent is ready")
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
+
+        when (event.eventType) {
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
+            AccessibilityEvent.TYPE_WINDOWS_CHANGED,
+            AccessibilityEvent.TYPE_VIEW_SCROLLED ->
+                if (event.packageName != packageName) _screenChanges.tryEmit(event.eventTime)
+        }
 
         // Only react to foreground app changes
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
@@ -131,14 +225,16 @@ class AuraAccessibilityService : AccessibilityService() {
 
         val isSensitive = pkg in SENSITIVE_PACKAGES
         val isSystemDialog = pkg in SYSTEM_DIALOG_PACKAGES
+        if (!isSystemDialog && pkg !in imePackages() && isApplicationWindow(event)) foregroundPackage = pkg
 
         when {
             // ── Case 1: a sensitive app came to the foreground ──────────────
             isSensitive -> {
+                mainHandler.removeCallbacks(resumeAfterCooldown)
                 if (!isSuspended) {
                     isSuspended = true
                     suspendedSinceMs = System.currentTimeMillis()
-                    touchLockManager?.unlockTouches()
+                    TouchLockManager.activeInstance?.unlockTouches()
                     Timber.w("AuraAccessibilityService: sensitive app detected ('$pkg') — auto-suspending AURA")
                     Timber.i("AuraAccessibilityService: overlay removed, gestures halted for '$pkg'")
                 } else {
@@ -162,9 +258,22 @@ class AuraAccessibilityService : AccessibilityService() {
                     isSuspended = false
                     Timber.i("AuraAccessibilityService: left sensitive app context (after ${elapsed}ms), AURA is active again — app: '$pkg'")
                 } else {
+                    mainHandler.removeCallbacks(resumeAfterCooldown)
+                    mainHandler.postDelayed(resumeAfterCooldown, SUSPENSION_COOLDOWN_MS - elapsed)
                     Timber.d("AuraAccessibilityService: cooldown not elapsed yet (${elapsed}ms / ${SUSPENSION_COOLDOWN_MS}ms) for '$pkg'")
                 }
             }
+        }
+    }
+
+    /** false solo si se sabe que el evento viene de una ventana que no es de aplicación. */
+    private fun isApplicationWindow(event: AccessibilityEvent): Boolean {
+        val source = event.source ?: return true
+        return try {
+            val type = source.window?.type
+            type == null || type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION
+        } finally {
+            @Suppress("DEPRECATION") source.recycle()
         }
     }
 
@@ -173,6 +282,11 @@ class AuraAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        mainHandler.removeCallbacksAndMessages(null)
+        isSuspended = false
+        foregroundPackage = null
+        try { unregisterReceiver(screenReceiver) } catch (e: Exception) { /* no estaba registrado */ }
+        TouchLockManager.activeInstance?.unlockTouches()
         touchLockManager?.unlockTouches()
         touchLockManager = null
         instance = null
@@ -182,67 +296,44 @@ class AuraAccessibilityService : AccessibilityService() {
 
     // ── Perception ──────────────────────────────────────────────────
 
-    /**
-     * Returns the root [AccessibilityNodeInfo] of the currently active window,
-     * or null if the tree is unavailable.
-     */
-    /**
-     * Returns the root [AccessibilityNodeInfo] of the currently active window,
-     * or null if the tree is unavailable.
-     */
-    /**
-     * Devuelve las raíces de accesibilidad de todas las ventanas relevantes de la aplicación
-     * en primer plano, ordenadas por prioridad (capa superior / diálogos y popups primero).
-     */
+    /** Excludes the keyboard, AURA overlays and background applications. */
     fun getScreenRoots(): List<AccessibilityNodeInfo> {
-        val result = mutableListOf<AccessibilityNodeInfo>()
-        try {
-            val appWindows = windows.filter { w ->
-                val r = w.root
-                val pkg = r?.packageName?.toString() ?: ""
-                pkg.isNotEmpty() && pkg != packageName && 
-                w.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY
-            }
-
-            // Ordenamos ventanas:
-            // 1. Con foco de accesibilidad / input
-            // 2. Activas
-            // 3. Capa superior (layer más alto = más al frente / diálogos sobre la actividad base)
-            val sortedWindows = appWindows.sortedWith(
-                compareByDescending<android.view.accessibility.AccessibilityWindowInfo> { it.isFocused }
-                    .thenByDescending { it.isActive }
-                    .thenByDescending { it.layer }
-            )
-
-            for (w in sortedWindows) {
-                w.root?.let { result.add(it) }
-            }
-        } catch (e: Exception) {
-            Timber.w(e, "getScreenRoots: error al obtener ventanas")
-        }
-
-        // Si rootInActiveWindow no está en la lista y pertenece a la app externa, lo añadimos
+        val candidates = windows
+            .filter { (it.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_SYSTEM || it.isFocused || it.isActive) &&
+                it.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD &&
+                it.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY }
+            .sortedWith(compareByDescending<android.view.accessibility.AccessibilityWindowInfo> { it.isActive }
+                .thenByDescending { it.isFocused }.thenByDescending { it.layer })
+            .mapNotNull { it.root }
         val active = rootInActiveWindow
-        if (active != null && active.packageName?.toString() != packageName) {
-            if (!result.any { it == active }) {
+        val activePackage = active?.takeIf { node -> candidates.any { it.windowId == node.windowId } }
+            ?.packageName?.toString()?.takeIf { it != packageName }
+            ?: candidates.firstOrNull { it.packageName?.toString() != packageName }?.packageName?.toString()
+        val result = candidates.filter {
+            val keep = it.packageName?.toString() == activePackage && activePackage != null
+            if (!keep) it.recycle()
+            keep
+        }.toMutableList()
+        if (active != null) {
+            if (active.packageName?.toString() == activePackage && result.none { it.windowId == active.windowId }) {
                 result.add(0, active)
-            }
+            } else active.recycle()
         }
-
         return result
     }
 
-    /**
-     * Returns the root [AccessibilityNodeInfo] of the currently active/topmost window with content,
-     * or null if the tree is unavailable.
-     */
+    /** Captures and releases all roots; no node objects survive the snapshot. */
+    fun captureScreenState(): ScreenState {
+        val roots = getScreenRoots()
+        return try { ScreenTreeSerializer().serialize(roots) }
+        finally { roots.forEach { it.recycle() } }
+    }
+
     fun getScreenRoot(): AccessibilityNodeInfo? {
         val roots = getScreenRoots()
-        // Buscamos la primera ventana que tenga contenido interactivo o texto
-        for (r in roots) {
-            if (hasUsableContent(r)) return r
-        }
-        return roots.firstOrNull() ?: rootInActiveWindow
+        val chosen = roots.firstOrNull { hasUsableContent(it) } ?: roots.firstOrNull()
+        roots.filter { it !== chosen }.forEach { it.recycle() }
+        return chosen
     }
 
     private fun hasUsableContent(node: AccessibilityNodeInfo): Boolean {
@@ -267,81 +358,6 @@ class AuraAccessibilityService : AccessibilityService() {
         return count
     }
 
-    /**
-     * Finds a node in the tree matching the given [targetNodeId] assigned by [ScreenTreeSerializer].
-     * Traverses in the same deterministic order as [ScreenTreeSerializer], or searches by viewId.
-     */
-    fun findNodeById(root: AccessibilityNodeInfo, targetNodeId: String): AccessibilityNodeInfo? {
-        val targetIndex = targetNodeId.removePrefix("n").toIntOrNull()
-        if (targetIndex != null) {
-            val found = searchNodeByIndex(root, targetIndex, IntArray(1) { 0 })
-            if (found != null) return found
-        }
-        return findNodeByViewId(root, targetNodeId)
-    }
-
-    private fun findNodeByViewId(root: AccessibilityNodeInfo, viewId: String): AccessibilityNodeInfo? {
-        val directList = root.findAccessibilityNodeInfosByViewId(viewId)
-        if (!directList.isNullOrEmpty()) return directList.first()
-
-        val pkg = root.packageName?.toString() ?: ""
-        if (pkg.isNotEmpty() && !viewId.contains(":id/")) {
-            val fullId = "$pkg:id/$viewId"
-            val fullList = root.findAccessibilityNodeInfosByViewId(fullId)
-            if (!fullList.isNullOrEmpty()) return fullList.first()
-        }
-        return null
-    }
-
-
-    private fun isRelevantNode(node: AccessibilityNodeInfo): Boolean {
-        val bounds = android.graphics.Rect()
-        node.getBoundsInScreen(bounds)
-        if (bounds.width() <= 0 || bounds.height() <= 0) return false
-        if (bounds.bottom <= 0 || bounds.right <= 0) return false
-        val isClickableOrEditable = node.isClickable || node.isEditable
-        val hasText = !node.text.isNullOrBlank() || !node.contentDescription.isNullOrBlank()
-        return isClickableOrEditable || hasText
-    }
-
-    private fun hasInteractiveDescendants(node: AccessibilityNodeInfo): Boolean {
-        for (i in 0 until node.childCount) {
-            val child = node.getChild(i) ?: continue
-            val isInteractive = child.isClickable || child.isEditable || child.isScrollable
-            val hasMore = if (!isInteractive) hasInteractiveDescendants(child) else true
-            child.recycle()
-            if (isInteractive || hasMore) return true
-        }
-        return false
-    }
-
-    private fun searchNodeByIndex(
-        node: AccessibilityNodeInfo,
-        targetIndex: Int,
-        counter: IntArray
-    ): AccessibilityNodeInfo? {
-        val isRelevant = isRelevantNode(node)
-        if (isRelevant) {
-            if (counter[0] == targetIndex) {
-                return node
-            }
-            counter[0]++
-
-            if ((node.isClickable || node.isEditable) && !hasInteractiveDescendants(node)) {
-                return null
-            }
-        }
-
-        for (i in 0 until node.childCount) {
-            val child = node.getChild(i) ?: continue
-            val found = searchNodeByIndex(child, targetIndex, counter)
-            if (found != null) return found
-            child.recycle()
-        }
-
-        return null
-    }
-
     // ── Action primitives ───────────────────────────────────────────
 
     /**
@@ -349,17 +365,18 @@ class AuraAccessibilityService : AccessibilityService() {
      * Walks up the tree if the node itself is not clickable.
      */
     fun tapNode(node: AccessibilityNodeInfo): Boolean {
-        var current: AccessibilityNodeInfo? = node
-        while (current != null) {
-            if (current.isClickable) {
-                val result = current.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                Timber.d("tapNode: clicked '${node.text ?: node.contentDescription}' → $result")
-                return result
+        var current: AccessibilityNodeInfo? = AccessibilityNodeInfo.obtain(node)
+        try {
+            while (current != null) {
+                if (current.isClickable && current.isEnabled) {
+                    return current.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                }
+                val parent = current.parent
+                current.recycle()
+                current = parent
             }
-            current = current.parent
-        }
-        Timber.w("tapNode: no clickable ancestor found for '${node.text ?: node.contentDescription}'")
-        return false
+            return false
+        } finally { current?.recycle() }
     }
 
     /**
@@ -367,91 +384,17 @@ class AuraAccessibilityService : AccessibilityService() {
      */
     fun typeText(
         node: AccessibilityNodeInfo,
-        text: String,
-        root: AccessibilityNodeInfo? = null
+        text: String
     ): Boolean {
-        var targetNode: AccessibilityNodeInfo = node
-        if (!targetNode.isEditable) {
-            val editableChild = findEditableChild(node)
-            if (editableChild != null) {
-                targetNode = editableChild
-            }
-        }
-
-        // Si el nodo seleccionado por el LLM no era editable (ej: burbuja de mensaje seleccionada por error),
-        // buscamos el campo editable principal de la pantalla actual (ej: compositor de chat)
-        if (!targetNode.isEditable && root != null) {
-            val screenEditable = findFirstEditableNode(root)
-            if (screenEditable != null) {
-                Timber.i("typeText: nodo no era editable; redirigiendo al campo editable de pantalla: '${screenEditable.className}' (${screenEditable.viewIdResourceName})")
-                targetNode = screenEditable
-            }
-        }
-
-        targetNode.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        // Never redirect a mistaken target to another editable field or overwrite the clipboard.
+        if (!node.isEditable || !node.isEnabled) return false
+        node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
         val arguments = android.os.Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
         }
-        var result = targetNode.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments)
-        if (!result) {
-            // Reintento: tocar primero para ganar foco del teclado y reintentar
-            val tapped = tapNode(targetNode)
-            if (!tapped) {
-                val bounds = android.graphics.Rect()
-                targetNode.getBoundsInScreen(bounds)
-                if (bounds.width() > 0 && bounds.height() > 0) {
-                    dispatchTap(bounds.centerX().toFloat(), bounds.centerY().toFloat())
-                }
-            }
-            try {
-                Thread.sleep(200)
-            } catch (_: InterruptedException) {}
-            result = targetNode.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments)
-            if (!result) {
-                val focused = findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-                if (focused != null && focused.isEditable) {
-                    result = focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments)
-                    focused.recycle()
-                }
-            }
-
-            // Fallback universal: Copiar al portapapeles y pegar con ACTION_PASTE
-            if (!result) {
-                try {
-                    val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-                    val clip = android.content.ClipData.newPlainText("aura_text", text)
-                    clipboard?.setPrimaryClip(clip)
-                    result = targetNode.performAction(AccessibilityNodeInfo.ACTION_PASTE)
-                    Timber.d("typeText: intento con ACTION_PASTE → $result")
-                } catch (e: Exception) {
-                    Timber.w(e, "typeText: error en fallback ACTION_PASTE")
-                }
-            }
-        }
-        Timber.d("typeText: set '$text' → $result")
-        return result
-    }
-
-    private fun findFirstEditableNode(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-        if (node.isEditable) return node
-        for (i in 0 until node.childCount) {
-            val child = node.getChild(i) ?: continue
-            val found = findFirstEditableNode(child)
-            if (found != null) return found
-            child.recycle()
-        }
-        return null
-    }
-
-    private fun findEditableChild(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-        for (i in 0 until node.childCount) {
-            val child = node.getChild(i) ?: continue
-            if (child.isEditable) return child
-            val nested = findEditableChild(child)
-            if (nested != null) return nested
-            child.recycle()
-        }
-        return null
+        val applied = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments)
+        if (!applied) Timber.w("typeText: ACTION_SET_TEXT rejected; field=%s focused=%s", node.viewIdResourceName, node.isFocused)
+        return applied
     }
 
     /**
@@ -510,62 +453,68 @@ class AuraAccessibilityService : AccessibilityService() {
      * Injects a physical tap gesture at the specified screen coordinates.
      * Essential for vision-based fallback or when accessibility nodes don't respond to ACTION_CLICK.
      */
-    fun dispatchTap(x: Float, y: Float, durationMs: Long = 80L): Boolean {
-        TouchLockManager.activeInstance?.setPassthrough(true)
+    private class PendingGesture(
+        val result: CompletableDeferred<Boolean>,
+        val lock: TouchLockManager?,
+        val start: Runnable
+    )
+    private var pendingGesture: PendingGesture? = null
 
-        val path = android.graphics.Path().apply {
-            moveTo(x, y)
+    /** The navigation loop waits for completion, not merely dispatchGesture acceptance. */
+    suspend fun awaitPendingGesture(): Boolean? {
+        val pending = pendingGesture ?: return null
+        return try {
+            withTimeoutOrNull(3_000L) { pending.result.await() } ?: false
+        } finally {
+            mainHandler.removeCallbacks(pending.start)
+            if (!pending.result.isCompleted) pending.result.cancel()
+            runCatching { pending.lock?.setPassthrough(false) }
+            if (pendingGesture === pending) pendingGesture = null
         }
-        val stroke = android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, durationMs)
-        val gesture = android.accessibilityservice.GestureDescription.Builder()
-            .addStroke(stroke)
-            .build()
-
-        Timber.d("dispatchTap at ($x, $y)")
-        return dispatchGesture(gesture, object : GestureResultCallback() {
-            override fun onCompleted(gestureDescription: android.accessibilityservice.GestureDescription?) {
-                Timber.d("dispatchTap: gesture completed at ($x, $y)")
-                TouchLockManager.activeInstance?.setPassthrough(false)
-            }
-            override fun onCancelled(gestureDescription: android.accessibilityservice.GestureDescription?) {
-                Timber.w("dispatchTap: gesture cancelled at ($x, $y)")
-                TouchLockManager.activeInstance?.setPassthrough(false)
-            }
-        }, null)
     }
 
-    /**
-     * Injects a swipe gesture on screen from (startX, startY) to (endX, endY).
-     */
-    fun dispatchSwipe(
-        startX: Float,
-        startY: Float,
-        endX: Float,
-        endY: Float,
-        durationMs: Long = 300L
-    ): Boolean {
-        TouchLockManager.activeInstance?.setPassthrough(true)
-
-        val path = android.graphics.Path().apply {
-            moveTo(startX, startY)
-            lineTo(endX, endY)
+    private fun submitGesture(gesture: GestureDescription): Boolean {
+        if (pendingGesture != null) return false
+        val lock = TouchLockManager.activeInstance
+        val result = CompletableDeferred<Boolean>()
+        try { lock?.setPassthrough(true) }
+        catch (error: Exception) { return false }
+        fun complete(success: Boolean) {
+            if (result.isCompleted) return
+            runCatching { lock?.setPassthrough(false) }
+            result.complete(success)
         }
-        val stroke = android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, durationMs)
-        val gesture = android.accessibilityservice.GestureDescription.Builder()
-            .addStroke(stroke)
-            .build()
+        val start = Runnable {
+            if (result.isCompleted) return@Runnable
+            if (isSuspended) { complete(false); return@Runnable }
+            try {
+                val accepted = dispatchGesture(gesture, object : GestureResultCallback() {
+                    override fun onCompleted(description: GestureDescription?) { complete(true) }
+                    override fun onCancelled(description: GestureDescription?) { complete(false) }
+                }, mainHandler)
+                if (!accepted) complete(false)
+            } catch (error: Exception) {
+                Timber.w(error, "Gesture dispatch failed")
+                complete(false)
+            }
+        }
+        pendingGesture = PendingGesture(result, lock, start)
+        // Give WindowManager time to withdraw the overlay's input surface before injecting.
+        mainHandler.postDelayed(start, 120L)
+        return true
+    }
 
-        Timber.d("dispatchSwipe from ($startX, $startY) to ($endX, $endY)")
-        return dispatchGesture(gesture, object : GestureResultCallback() {
-            override fun onCompleted(gestureDescription: android.accessibilityservice.GestureDescription?) {
-                Timber.d("dispatchSwipe: gesture completed")
-                TouchLockManager.activeInstance?.setPassthrough(false)
-            }
-            override fun onCancelled(gestureDescription: android.accessibilityservice.GestureDescription?) {
-                Timber.w("dispatchSwipe: gesture cancelled")
-                TouchLockManager.activeInstance?.setPassthrough(false)
-            }
-        }, null)
+    fun dispatchTap(x: Float, y: Float, durationMs: Long = 80L): Boolean {
+        val path = Path().apply { moveTo(x, y) }
+        Timber.d("dispatchTap at ($x, $y)")
+        return submitGesture(GestureDescription.Builder().addStroke(
+            GestureDescription.StrokeDescription(path, 0, durationMs)).build())
+    }
+
+    fun dispatchSwipe(startX: Float, startY: Float, endX: Float, endY: Float, durationMs: Long = 300L): Boolean {
+        val path = Path().apply { moveTo(startX, startY); lineTo(endX, endY) }
+        return submitGesture(GestureDescription.Builder().addStroke(
+            GestureDescription.StrokeDescription(path, 0, durationMs)).build())
     }
 
     /**
@@ -582,8 +531,6 @@ class AuraAccessibilityService : AccessibilityService() {
             return false
         }
 
-        val root = getScreenRoot()
-
         return when (action) {
             is com.aura.mvp.orchestration.agent.AgentAction.TapElement -> {
                 // If coordinates explicitly provided, dispatch physical tap directly
@@ -592,140 +539,49 @@ class AuraAccessibilityService : AccessibilityService() {
                     return dispatchTap(action.x, action.y)
                 }
 
-                val targetScreenNode = screenState?.resolveNode(action.elementId)
-
-                // 1. Prioridad: clic nativo por accesibilidad vía ACTION_CLICK (ignora overlays y es instantáneo)
-                if (action.elementId != null) {
-                    val targetId = targetScreenNode?.nodeId ?: action.elementId
-                    val allRoots = getScreenRoots().ifEmpty { listOfNotNull(root) }
-                    var node: AccessibilityNodeInfo? = null
-                    for (r in allRoots) {
-                        node = findNodeById(r, targetId)
-                            ?: (targetScreenNode?.let { findNodeByScreenNode(r, it) })
-                        if (node != null) break
+                val target = screenState?.resolveNode(action.elementId) ?: return false
+                val node = resolveLiveNode(target, screenState.activePackage) ?: return false
+                try {
+                    if (!node.isEnabled) false
+                    else if (tapNode(node)) true
+                    else {
+                        val b = Rect().also { node.getBoundsInScreen(it) }
+                        dispatchTap(b.centerX().toFloat(), b.centerY().toFloat())
                     }
-
-                    if (node != null) {
-                        val tapped = tapNode(node)
-                        if (tapped) {
-                            Timber.i("executeAction: tapNode (ACTION_CLICK) exitoso en elemento '${action.elementId}' (resuelto como $targetId)")
-                            return true
-                        }
-                    }
-                }
-
-                // 2. Fallback: toque físico por coordenadas si ACTION_CLICK no respondió o el nodo no se halló
-                if (targetScreenNode != null && targetScreenNode.bounds.size == 4) {
-                    val cx = (targetScreenNode.bounds[0] + targetScreenNode.bounds[2]) / 2f
-                    val cy = (targetScreenNode.bounds[1] + targetScreenNode.bounds[3]) / 2f
-                    Timber.d("executeAction: fallback dispatchTap en ($cx, $cy) para elemento '${action.elementId}' (nodo ${targetScreenNode.nodeId})")
-                    return dispatchTap(cx, cy)
-                }
-
-                Timber.w("executeAction: TapElement could not resolve elementId '${action.elementId}' or coordinates")
-                false
+                } finally { node.recycle() }
             }
 
             is com.aura.mvp.orchestration.agent.AgentAction.TypeText -> {
-                val targetScreenNode = screenState?.resolveNode(action.elementId)
-                val targetId = targetScreenNode?.nodeId ?: action.elementId
-                val allRoots = getScreenRoots().ifEmpty { listOfNotNull(root) }
-                var node: AccessibilityNodeInfo? = null
-                var activeNodeRoot: AccessibilityNodeInfo? = null
-                for (r in allRoots) {
-                    node = findNodeById(r, targetId)
-                        ?: (targetScreenNode?.let { findNodeByScreenNode(r, it) })
-                        ?: findFirstEditableNode(r)
-                    if (node != null) {
-                        activeNodeRoot = r
-                        break
-                    }
-                }
-
-                if (node != null) {
-                    typeText(node, action.text, activeNodeRoot)
-                } else {
-                    // Fallback: si tenemos las coordenadas en screenState, tocamos primero para enfocar el teclado
-                    if (targetScreenNode != null && targetScreenNode.bounds.size == 4) {
-                        val cx = (targetScreenNode.bounds[0] + targetScreenNode.bounds[2]) / 2f
-                        val cy = (targetScreenNode.bounds[1] + targetScreenNode.bounds[3]) / 2f
-                        dispatchTap(cx, cy)
-                        val freshRoot = getScreenRoot()
-                        val freshNode = freshRoot?.let { findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: findFirstEditableNode(it) ?: findNodeById(it, targetId) }
-                        if (freshNode != null) {
-                            typeText(freshNode, action.text, freshRoot)
-                        } else {
-                            Timber.w("executeAction: TypeText node '${action.elementId}' not found after tap")
-                            false
-                        }
-                    } else {
-                        Timber.w("executeAction: TypeText node '${action.elementId}' not found")
-                        false
-                    }
-                }
+                val target = screenState?.resolveNode(action.elementId) ?: return false
+                if (!target.isEditable || !target.isEnabled) return false
+                val node = resolveLiveNode(target, screenState.activePackage) ?: return false
+                try { typeText(node, action.text) }
+                finally { node.recycle() }
             }
 
             is com.aura.mvp.orchestration.agent.AgentAction.Scroll -> {
-                var midX: Float
-                var midY: Float
-                var deltaY = 300f
-                var deltaX = 250f
-
-                // 1. First priority: find container from screenState
-                val containerFromState = if (action.elementId != null) {
-                    screenState?.resolveNode(action.elementId)
-                } else {
-                    screenState?.nodes?.find { it.isScrollable }
-                }
-
-                if (containerFromState != null && containerFromState.bounds.size == 4) {
-                    val b = containerFromState.bounds
-                    midX = (b[0] + b[2]) / 2f
-                    midY = (b[1] + b[3]) / 2f
-                    deltaY = ((b[3] - b[1]) * 0.35f).coerceIn(150f, 500f)
-                    deltaX = ((b[2] - b[0]) * 0.35f).coerceIn(100f, 400f)
-                    Timber.d("executeAction: scrolling inside container '${containerFromState.nodeId}' at ($midX, $midY), deltaY=$deltaY")
-                } else if (root != null) {
-                    // 2. Second priority: find scrollable node in live tree
-                    val scrollableNode = if (action.elementId != null) {
-                        findNodeById(root, action.elementId)
-                    } else {
-                        findFirstScrollableNode(root)
+                val target = if (action.elementId != null) screenState?.resolveNode(action.elementId)
+                    else screenState?.nodes?.firstOrNull { it.isScrollable && it.isEnabled }
+                if (action.elementId != null && target == null) return false
+                val node = target?.let { resolveLiveNode(it, screenState?.activePackage) }
+                if (target != null && node == null) return false
+                try {
+                    if (node != null && action.direction in listOf(ScrollDirection.UP, ScrollDirection.DOWN) &&
+                        scrollNode(node, action.direction == ScrollDirection.DOWN)) return true
+                    val metrics = resources.displayMetrics
+                    val b = if (node != null) Rect().also { node.getBoundsInScreen(it) }
+                        else Rect(0, 0, metrics.widthPixels, metrics.heightPixels)
+                    val x = b.centerX().toFloat()
+                    val y = b.centerY().toFloat()
+                    val dy = b.height() * 0.3f
+                    val dx = b.width() * 0.3f
+                    when (action.direction) {
+                        ScrollDirection.UP -> dispatchSwipe(x, y - dy, x, y + dy)
+                        ScrollDirection.DOWN -> dispatchSwipe(x, y + dy, x, y - dy)
+                        ScrollDirection.LEFT -> dispatchSwipe(x - dx, y, x + dx, y)
+                        ScrollDirection.RIGHT -> dispatchSwipe(x + dx, y, x - dx, y)
                     }
-
-                    if (scrollableNode != null) {
-                        val bounds = android.graphics.Rect()
-                        scrollableNode.getBoundsInScreen(bounds)
-                        midX = bounds.centerX().toFloat()
-                        midY = bounds.centerY().toFloat()
-                        deltaY = (bounds.height() * 0.35f).coerceIn(150f, 500f)
-                        deltaX = (bounds.width() * 0.35f).coerceIn(100f, 400f)
-                        Timber.d("executeAction: scrolling live node bounds=$bounds at ($midX, $midY)")
-                    } else {
-                        val displayMetrics = resources.displayMetrics
-                        midX = displayMetrics.widthPixels / 2f
-                        midY = displayMetrics.heightPixels / 2f
-                    }
-                } else {
-                    val displayMetrics = resources.displayMetrics
-                    midX = displayMetrics.widthPixels / 2f
-                    midY = displayMetrics.heightPixels / 2f
-                }
-
-                when (action.direction) {
-                    com.aura.mvp.orchestration.agent.ScrollDirection.UP -> {
-                        dispatchSwipe(midX, midY - deltaY, midX, midY + deltaY)
-                    }
-                    com.aura.mvp.orchestration.agent.ScrollDirection.DOWN -> {
-                        dispatchSwipe(midX, midY + deltaY, midX, midY - deltaY)
-                    }
-                    com.aura.mvp.orchestration.agent.ScrollDirection.LEFT -> {
-                        dispatchSwipe(midX - deltaX, midY, midX + deltaX, midY)
-                    }
-                    com.aura.mvp.orchestration.agent.ScrollDirection.RIGHT -> {
-                        dispatchSwipe(midX + deltaX, midY, midX - deltaX, midY)
-                    }
-                }
+                } finally { node?.recycle() }
             }
 
             is com.aura.mvp.orchestration.agent.AgentAction.GoBack -> {
@@ -769,42 +625,46 @@ class AuraAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun findFirstScrollableNode(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-        if (node.isScrollable) return node
-        for (i in 0 until node.childCount) {
-            val child = node.getChild(i) ?: continue
-            val found = findFirstScrollableNode(child)
-            if (found != null) return found
-            child.recycle()
-        }
-        return null
-    }
-
-    private fun findNodeByScreenNode(root: AccessibilityNodeInfo, target: com.aura.mvp.system.accessibility.ScreenNode): AccessibilityNodeInfo? {
-        if (target.bounds.size == 4) {
-            val targetRect = android.graphics.Rect(target.bounds[0], target.bounds[1], target.bounds[2], target.bounds[3])
-            val byBounds = findNodeByBounds(root, targetRect)
-            if (byBounds != null) return byBounds
-        }
-        if (!target.viewIdResourceName.isNullOrBlank()) {
-            val byId = root.findAccessibilityNodeInfosByViewId(target.viewIdResourceName).firstOrNull()
-            if (byId != null) return byId
-        }
-        return null
-    }
-
-    private fun findNodeByBounds(node: AccessibilityNodeInfo, targetRect: android.graphics.Rect): AccessibilityNodeInfo? {
-        val bounds = android.graphics.Rect()
-        node.getBoundsInScreen(bounds)
-        if (bounds == targetRect && (node.isClickable || node.isEditable || !node.text.isNullOrBlank() || !node.contentDescription.isNullOrBlank())) {
-            return node
-        }
-        for (i in 0 until node.childCount) {
-            val child = node.getChild(i) ?: continue
-            val found = findNodeByBounds(child, targetRect)
-            if (found != null) return found
-            child.recycle()
-        }
-        return null
+    /** Resolve the original window/path and reject nodes changed while the LLM was thinking. */
+    private fun resolveLiveNode(target: ScreenNode, expectedPackage: String?): AccessibilityNodeInfo? {
+        val roots = getScreenRoots()
+        try {
+            val root = roots.firstOrNull {
+                it.windowId == target.windowId && it.packageName?.toString() == expectedPackage
+            } ?: return null
+            var current: AccessibilityNodeInfo? = AccessibilityNodeInfo.obtain(root)
+            try {
+                for (index in target.treePath) {
+                    val parent = current ?: return null
+                    // The tree may have shrunk since the snapshot was taken.
+                    if (index < 0 || index >= parent.childCount) {
+                        Timber.w("resolveLiveNode: stale path index=$index childCount=${parent.childCount}")
+                        return null
+                    }
+                    val child = parent.getChild(index)
+                    current = null
+                    parent.recycle()
+                    current = child ?: return null
+                }
+                val node = current ?: return null
+                val fresh = ScreenTreeSerializer().serialize(node).nodes.firstOrNull()
+                if (fresh != null && target.matchesControl(fresh)) {
+                    current = null // ownership transferred to caller
+                    return node
+                }
+                Timber.w("resolveLiveNode: target identity changed; resource=%s editable=%s boundsChanged=%s", target.viewIdResourceName,
+                    target.isEditable, fresh?.bounds != target.bounds)
+                return null
+            } catch (e: IndexOutOfBoundsException) {
+                // childCount can still change between the check and getChild() (race with the UI thread).
+                Timber.w(e, "resolveLiveNode: view tree changed during resolution")
+                return null
+            } catch (e: IllegalStateException) {
+                Timber.w(e, "resolveLiveNode: node no longer valid")
+                return null
+            } finally {
+                current?.recycle()
+            }
+        } finally { roots.forEach { it.recycle() } }
     }
 }

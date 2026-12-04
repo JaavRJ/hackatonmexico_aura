@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>AURA · Sprint 2</title>
+<style>
+  @page { size: 1600px 900px; margin: 0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #D3D9E0; }
+  body { font-family: "Helvetica Neue", Arial, "Segoe UI", sans-serif; color: #404040;
+         -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .slide { width: 1600px; height: 900px; position: relative; overflow: hidden;
+           background: #D3D9E0; page-break-after: always; break-after: page; }
+  .slide:last-child { page-break-after: auto; break-after: auto; }
+
+  /* Manchas suaves del fondo (degradados, no imágenes) */
+  .blob { position: absolute; border-radius: 50%; pointer-events: none; }
+  .b-blue  { background: radial-gradient(circle at 50% 50%, rgba(122,165,214,.75) 0%, rgba(122,165,214,.35) 40%, rgba(211,217,224,0) 70%); }
+  .b-teal  { background: radial-gradient(circle at 50% 50%, rgba(150,205,205,.55) 0%, rgba(150,205,205,.2) 45%, rgba(211,217,224,0) 70%); }
+  .b-peach { background: radial-gradient(circle at 50% 50%, rgba(235,200,170,.5) 0%, rgba(235,200,170,.15) 45%, rgba(211,217,224,0) 70%); }
+
+  .content { position: absolute; inset: 0; }
+
+  /* Encabezado: logo + línea */
+  .head { position: absolute; left: 92px; right: 92px; top: 56px; height: 74px;
+          border-bottom: 1.5px solid #404040; display: flex; justify-content: space-between; align-items: flex-start; }
+  .logo { display: flex; align-items: center; gap: 12px; font-weight: 800; font-size: 34px; letter-spacing: -1px; }
+  .presented { text-align: right; font-size: 19px; font-weight: 700; letter-spacing: -.5px; line-height: 1.35; }
+
+  h1.mega { font-weight: 800; letter-spacing: -0.055em; line-height: .86; color: #404040; }
+  h2.title { font-weight: 800; letter-spacing: -0.05em; line-height: .95; font-size: 104px; }
+  .sub { font-weight: 700; letter-spacing: -0.035em; font-size: 38px; line-height: 1.1; }
+  p, li { font-size: 24px; line-height: 1.35; letter-spacing: -0.01em; }
+  b, strong { font-weight: 800; }
+
+  .card { position: absolute; border: 2px solid #404040; border-radius: 64px; }
+  .card-white { background: rgba(255,255,255,.92); border: 4px solid #1f1f1f; border-radius: 48px; }
+
+  .cols3 { display: grid; grid-template-columns: 1fr 1fr 1fr; height: 100%; }
+  .cols3 > div { padding: 54px 46px; }
+  .cols3 > div + div { border-left: 2px solid #404040; }
+  .cols3 h3 { font-size: 40px; font-weight: 800; letter-spacing: -0.045em; line-height: 1; margin-bottom: 22px; }
+  .cols3 p { font-size: 22px; }
+
+  .num { font-weight: 800; font-size: 30px; letter-spacing: -1px; }
+  .agenda-item { display: flex; gap: 26px; align-items: baseline; padding: 26px 0; border-bottom: 1.5px solid #404040; }
+  .agenda-item span.t { font-size: 40px; font-weight: 700; letter-spacing: -0.04em; }
+
+  ul.bul { list-style: none; }
+  ul.bul li { position: relative; padding-left: 30px; margin: 0 0 16px; font-weight: 700; font-size: 28px; letter-spacing: -0.035em; }
+  ul.bul li::before { content: ""; position: absolute; left: 4px; top: 13px; width: 9px; height: 9px; border-radius: 50%; background: #404040; }
+
+  table.m { border-collapse: collapse; width: 100%; }
+  table.m th, table.m td { text-align: left; padding: 17px 18px; font-size: 23px; border-bottom: 1.5px solid #404040; letter-spacing: -0.01em; }
+  table.m th { font-size: 18px; text-transform: uppercase; letter-spacing: .06em; font-weight: 800; }
+  table.m td.big { font-weight: 800; font-size: 30px; letter-spacing: -0.04em; }
+
+  .pill { display: inline-block; border: 2px solid #404040; border-radius: 999px; padding: 8px 22px; font-weight: 700; font-size: 21px; letter-spacing: -0.02em; }
+  .pill.dark { background: #404040; color: #EEF1F5; }
+  .arrow { font-weight: 800; font-size: 40px; color: #24467B; }
+
+  .flow { display: flex; align-items: stretch; gap: 0; }
+  .step { flex: 1; padding: 34px 30px; }
+  .step + .step { border-left: 2px solid #404040; }
+  .step .k { font-size: 18px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: #24467B; margin-bottom: 12px; }
+  .step h4 { font-size: 32px; font-weight: 800; letter-spacing: -0.045em; line-height: 1.02; margin-bottom: 14px; }
+  .step p { font-size: 21px; }
+
+  .stat { font-size: 92px; font-weight: 800; letter-spacing: -0.06em; line-height: .9; }
+  .stat-l { font-size: 21px; font-weight: 700; letter-spacing: -0.02em; margin-top: 10px; }
+  .muted { color: #5b6470; }
+  .blue { color: #24467B; }
+</style>
+</head>
+<body>
+
+<!-- 1. Portada -->
+<section class="slide">
+  <div class="blob b-blue" style="width:1300px;height:1100px;left:780px;top:-260px"></div>
+  <div class="blob b-teal" style="width:700px;height:600px;left:1060px;top:520px"></div>
+  <div class="blob b-peach" style="width:520px;height:420px;left:1200px;top:640px"></div>
+  <div class="blob b-blue" style="width:600px;height:400px;left:-260px;top:-180px;opacity:.6"></div>
+  <div class="content">
+    <div class="head">
+      <div class="logo">@@LOGO@@ AURA</div>
+      <div class="presented">Presented by :<br>Superfans</div>
+    </div>
+    <div style="position:absolute;left:92px;top:200px;font-size:24px;font-weight:700;letter-spacing:-.02em;line-height:1.45">
+      Martínez Castillo Dylan<br>Jara Hernández Carlos Sebastián<br>Reyna Juárez Javier
+    </div>
+    <h1 class="mega" style="position:absolute;left:84px;top:390px;font-size:300px">Sprint 2</h1>
+    <div style="position:absolute;left:92px;bottom:70px;right:92px;display:flex;justify-content:space-between;align-items:flex-end">
+      <div class="sub" style="font-size:34px">Asistente de Usabilidad<br>y Rescate Autónomo</div>
+      <div style="font-size:21px;font-weight:700;text-align:right;letter-spacing:-.02em">Grupo 6BM2 · ESCOM, IPN<br>@@FECHA@@</div>
+    </div>
+  </div>
+</section>
+
+<!-- 2. Agenda -->
+<section class="slide">
+  <div class="blob b-blue" style="width:900px;height:800px;left:-320px;top:420px"></div>
+  <div class="blob b-teal" style="width:500px;height:420px;left:-80px;top:640px"></div>
+  <div class="content">
+    <div class="head"><div class="logo">@@LOGO@@ AURA</div><div class="presented">Sprint 2</div></div>
+    <h2 class="title" style="position:absolute;left:92px;top:190px">Agenda</h2>
+    <div style="position:absolute;left:92px;right:92px;top:360px;display:grid;grid-template-columns:1fr 1fr;column-gap:80px">
+      <div>
+        <div class="agenda-item"><span class="num">01</span><span class="t">Recapitulando</span></div>
+        <div class="agenda-item"><span class="num">02</span><span class="t">Arquitectura con modos</span></div>
+        <div class="agenda-item"><span class="num">03</span><span class="t">Gemma en el teléfono</span></div>
+      </div>
+      <div>
+        <div class="agenda-item"><span class="num">04</span><span class="t">Responder desde cualquier app</span></div>
+        <div class="agenda-item"><span class="num">05</span><span class="t">Siguientes pasos</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 3. Recapitulando -->
+<section class="slide" style="background:linear-gradient(135deg,#C9D9EC 0%,#D8E3EF 45%,#CFDCEB 100%)">
+  <div class="content">
+    <div class="head"><div class="logo">@@LOGO@@ AURA</div><div class="presented">01 · Recapitulando</div></div>
+    <div class="card card-white" style="left:92px;right:92px;top:180px;bottom:70px;padding:56px 70px">
+      <div style="display:grid;grid-template-columns:1fr 90px 1fr;align-items:center;height:100%">
+        <div>
+          <div class="k" style="font-size:18px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;margin-bottom:18px">Sprint 1</div>
+          <p style="font-size:30px;font-weight:700;letter-spacing:-.03em;line-height:1.3">
+            Probamos que AURA <i>puede</i> leer la pantalla, tocar, escribir, hacer scroll y abrir apps.
+          </p>
+          <p class="muted" style="margin-top:22px">Pero todo pasaba por un modelo en la nube, la interfaz estaba pegada al ejecutor (un overlay de 1 336 líneas) y cada paso esperaba a la red.</p>
+        </div>
+        <div class="arrow" style="text-align:center;font-size:72px">→</div>
+        <div>
+          <div class="k" style="font-size:18px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;margin-bottom:18px">Sprint 2</div>
+          <p style="font-size:30px;font-weight:700;letter-spacing:-.03em;line-height:1.3">
+            Convertimos el prototipo en un <span class="blue">motor con modos</span>, que funciona aunque no haya internet y que ayuda sin que la persona salga de lo que está haciendo.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 5. Arquitectura -->
+<section class="slide">
+  <div class="blob b-blue" style="width:900px;height:800px;left:-340px;top:430px"></div>
+  <div class="blob b-peach" style="width:420px;height:360px;left:60px;top:700px"></div>
+  <div class="content">
+    <div class="head"><div class="logo">@@LOGO@@ AURA</div><div class="presented">02 · Arquitectura</div></div>
+    <h2 class="title" style="position:absolute;left:92px;top:200px;font-size:84px">Un motor,<br>varios<br>modos</h2>
+    <p style="position:absolute;left:96px;top:500px;width:470px;font-size:26px;font-weight:700;letter-spacing:-.02em">La interfaz ya no decide nada: solo muestra el estado del motor. Agregar un modo no toca el motor.</p>
+    <div class="card" style="left:640px;right:92px;top:180px;bottom:70px;padding:40px 54px">
+      <div style="padding:22px 0;border-bottom:1.5px solid #404040">
+        <div style="font-size:34px;font-weight:800;letter-spacing:-.04em">Modos de interacción</div>
+        <p class="muted" style="font-size:21px;margin-top:6px">Normal hoy; Simple y Neuro-Switch se enchufan después. Traducen lo que hace la persona en eventos.</p>
+      </div>
+      <div style="padding:22px 0;border-bottom:1.5px solid #404040">
+        <div style="font-size:34px;font-weight:800;letter-spacing:-.04em">AuraEngine</div>
+        <p class="muted" style="font-size:21px;margin-top:6px">Dueño de un solo flujo de estados: Leyendo, Pensando, Ejecutando, Esperando confirmación, Listo, Error.</p>
+      </div>
+      <div style="padding:22px 0;border-bottom:1.5px solid #404040">
+        <div style="font-size:34px;font-weight:800;letter-spacing:-.04em">Ruta de cada petición</div>
+        <p class="muted" style="font-size:21px;margin-top:6px">Reglas locales primero; luego la nube si hay internet; si no, Gemma en el teléfono.</p>
+      </div>
+      <div style="padding:22px 0 0">
+        <div style="font-size:34px;font-weight:800;letter-spacing:-.04em">Pantalla estable por eventos</div>
+        <p class="muted" style="font-size:21px;margin-top:6px">Espera a que la app deje de cambiar en vez de pausas fijas.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 6. Gemma local -->
+<section class="slide">
+  <div class="blob b-blue" style="width:1000px;height:900px;left:900px;top:-380px;opacity:.8"></div>
+  <div class="content">
+    <div class="head"><div class="logo">@@LOGO@@ AURA</div><div class="presented">03 · Gemma en el teléfono</div></div>
+    <h2 class="title" style="position:absolute;left:92px;top:190px;font-size:96px">Sin internet<br>también ayuda</h2>
+    <div style="position:absolute;left:96px;top:420px;display:flex;gap:14px;flex-wrap:wrap;width:700px">
+      <span class="pill dark">Solo en el teléfono</span><span class="pill">Teléfono y nube</span>
+    </div>
+    <p style="position:absolute;left:96px;top:490px;width:640px" class="muted">La persona elige. Con «Solo en el teléfono» nada sale del celular.</p>
+    <div class="card" style="left:92px;right:92px;top:600px;bottom:60px;border-radius:52px">
+      <div class="cols3">
+        <div style="padding:36px 42px"><h3 style="font-size:34px;margin-bottom:12px">Descarga segura</h3><p style="font-size:20px">2.6 GB que se reanudan si se corta y se comprueban (SHA-256) antes de usarse. Opción «solo con Wi-Fi».</p></div>
+        <div style="padding:36px 42px"><h3 style="font-size:34px;margin-bottom:12px">Cuida el teléfono</h3><p style="font-size:20px">Usa la GPU y cae a CPU si falla. Se libera tras 5 min sin uso o cuando Android pide memoria.</p></div>
+        <div style="padding:36px 42px"><h3 style="font-size:34px;margin-bottom:12px">Habla claro</h3><p style="font-size:20px">Si algo no se puede sin internet, lo dice con palabras simples y sugiere qué activar.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 7. Respuestas sugeridas -->
+<section class="slide">
+  <div class="blob b-blue" style="width:900px;height:800px;left:-320px;top:-300px;opacity:.7"></div>
+  <div class="blob b-teal" style="width:600px;height:500px;left:1200px;top:600px"></div>
+  <div class="content">
+    <div class="head"><div class="logo">@@LOGO@@ AURA</div><div class="presented">04 · Responder desde cualquier app</div></div>
+    <h2 class="title" style="position:absolute;left:92px;top:180px;font-size:90px">Te escriben;<br>contestas sin salir</h2>
+    <p style="position:absolute;left:840px;top:200px;width:660px;font-size:26px;font-weight:700;letter-spacing:-.02em">Estás viendo Instagram, te llega un WhatsApp y AURA te propone tres respuestas ahí mismo.</p>
+    <div class="card" style="left:92px;right:92px;top:430px;bottom:60px;border-radius:52px">
+      <div class="flow" style="height:100%">
+        <div class="step"><div class="k">1 · Llega</div><h4>Un mensaje de WhatsApp, Telegram o Mensajes</h4><p class="muted">AURA lo lee de la notificación, con permiso explícito.</p></div>
+        <div class="step"><div class="k">2 · Propone</div><h4>3 respuestas completas</h4><p class="muted">Las piensa Gemma en el teléfono, o la nube si la persona lo permite y hay internet.</p></div>
+        <div class="step"><div class="k">3 · Eliges</div><h4>Un toque o con tu voz</h4><p class="muted">Botones grandes, letra de 20 sp y confirmación antes de enviar.</p></div>
+        <div class="step"><div class="k">4 · Se envía</div><h4>Sin abrir la app</h4><p class="muted">Usa el botón «Responder» de la propia notificación. Sin chats de grupo por ahora.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 9. Siguientes pasos -->
+<section class="slide">
+  <div class="blob b-blue" style="width:900px;height:700px;left:-300px;top:560px"></div>
+  <div class="blob b-peach" style="width:500px;height:400px;left:300px;top:760px"></div>
+  <div class="content">
+    <div class="head"><div class="logo">@@LOGO@@ AURA</div><div class="presented">05 · Siguientes pasos</div></div>
+    <h2 class="title" style="position:absolute;left:92px;top:180px;font-size:120px">Siguientes<br>Pasos</h2>
+    <div class="card" style="left:80px;right:80px;top:470px;bottom:60px;border-radius:56px">
+      <div class="cols3" style="grid-template-columns:1fr 1fr 1fr">
+        <div style="padding:40px 44px"><h3 style="font-size:38px">Rutinas aprendidas</h3><p>Repetir «mándale a Laura por WhatsApp» sin volver a pensar cada pantalla.</p></div>
+        <div style="padding:40px 44px"><h3 style="font-size:38px">Modo Simple y Neuro-Switch</h3><p>Tarjetas grandes generadas desde la pantalla y control con 3 micro-gestos faciales.</p></div>
+        <div style="padding:40px 44px"><h3 style="font-size:38px">Pruebas con personas</h3><p>2 a 3 adultos mayores y una persona con discapacidad motriz; hallazgos documentados.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 10. Gracias -->
+<section class="slide">
+  <div class="blob b-blue" style="width:1300px;height:1100px;left:780px;top:-200px"></div>
+  <div class="blob b-teal" style="width:700px;height:600px;left:1000px;top:480px"></div>
+  <div class="blob b-peach" style="width:520px;height:420px;left:1180px;top:620px"></div>
+  <div class="blob b-blue" style="width:600px;height:400px;left:-260px;top:-180px;opacity:.6"></div>
+  <div class="content">
+    <div class="head"><div class="logo">@@LOGO@@ AURA</div><div class="presented">Presented by :<br>Superfans</div></div>
+    <h1 class="mega" style="position:absolute;left:84px;top:300px;font-size:290px">Gracias</h1>
+    <div style="position:absolute;left:96px;top:620px;font-size:46px;font-weight:400;letter-spacing:-.04em;line-height:1.1">por su tiempo<br>y atención</div>
+  </div>
+</section>
+
+</body>
+</html>

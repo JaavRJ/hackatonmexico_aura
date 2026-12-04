@@ -15,6 +15,8 @@ import timber.log.Timber
 class ConserjeAndroidService : Service() {
 
     companion object {
+        const val EXTRA_GOAL = "goal"
+        const val ACTION_OPEN_ASSISTANT = "com.aura.mvp.OPEN_ASSISTANT"
         /** Referencia global al overlay activo para que otras clases puedan llamar show/hide. */
         @Volatile
         var overlay: ConserjeOverlayService? = null
@@ -35,6 +37,14 @@ class ConserjeAndroidService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (Settings.canDrawOverlays(this) && overlay == null) {
+            overlay = ConserjeOverlayService(applicationContext)
+            overlay?.showFab()
+        }
+        if (intent?.action == ACTION_OPEN_ASSISTANT) {
+            val goal = intent.getStringExtra(EXTRA_GOAL)
+            if (goal.isNullOrBlank()) overlay?.showBottomSheet() else overlay?.submitGoal(goal)
+        }
         return START_STICKY // Se reinicia si el sistema lo mata
     }
 

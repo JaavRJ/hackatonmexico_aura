@@ -42,7 +42,10 @@ data class ScreenNode(
     /** Screen bounds as [left, top, right, bottom] */
     val bounds: List<Int> = emptyList(),
     /** Indices of child nodes in the flat list (for structural context) */
-    val childIndices: List<Int> = emptyList()
+    val childIndices: List<Int> = emptyList(),
+    /** Window and tree path preserve identity across multi-window snapshots. */
+    val windowId: Int = -1,
+    val treePath: List<Int> = emptyList()
 )
 
 /**
@@ -85,18 +88,18 @@ fun ScreenState.resolveNode(rawId: String?): ScreenNode? {
     nodes.firstOrNull { it.nodeId.equals(withPrefix, ignoreCase = true) }?.let { return it }
 
     // 3. Resource ID match (e.g. "profile_tab", "com.instagram.android:id/profile_tab")
-    nodes.firstOrNull {
+    nodes.singleOrNull {
         val entry = it.viewIdResourceName?.substringAfter(":id/") ?: ""
         entry.equals(query, ignoreCase = true)
     }?.let { return it }
 
-    nodes.firstOrNull {
+    nodes.singleOrNull {
         val res = it.viewIdResourceName ?: ""
         res.endsWith("/$query", ignoreCase = true) || res.equals(query, ignoreCase = true)
     }?.let { return it }
 
     // 4. Content description or text match (case-insensitive)
-    nodes.firstOrNull {
+    nodes.singleOrNull {
         it.contentDescription?.equals(query, ignoreCase = true) == true ||
         it.text?.equals(query, ignoreCase = true) == true
     }?.let { return it }
@@ -104,3 +107,10 @@ fun ScreenState.resolveNode(rawId: String?): ScreenNode? {
     return null
 }
 
+
+/** Compare observable identity, never the transient n0/n1 enumeration. */
+internal fun ScreenNode.matchesControl(other: ScreenNode): Boolean =
+    windowId == other.windowId && text == other.text &&
+        contentDescription == other.contentDescription && viewIdResourceName == other.viewIdResourceName &&
+        className == other.className && isEditable == other.isEditable &&
+        isClickable == other.isClickable && bounds == other.bounds && other.isEnabled

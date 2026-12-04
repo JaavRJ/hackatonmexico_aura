@@ -421,8 +421,24 @@ Esta no es una decision de alcance de producto, es una **restriccion real de pla
 - [ ] Testing contra 8+ apps no usadas en desarrollo
 - [ ] Prueba de campo con adultos mayores
 
-### Fase 2 — Futuro
+### Fase 2 — Motor con modos (en curso, rama `feat/modos-aura`)
 
+Detalle completo en [docs/PLAN_MODOS_AURA.md](docs/PLAN_MODOS_AURA.md).
+
+- [x] Spikes: Gemma 4 E2B local (LiteRT-LM) y Face Landmarker con camara en primer plano (medidos en POCO X5 Pro)
+- [x] Cadena de compilacion: AGP 8.13.2, Gradle 8.14.7, Kotlin 2.4.21
+- [ ] Arquitectura: `AuraEngine` + `InteractionMode` + `ModelRouter` (Normal sigue igual)
+- [ ] Gemma 4 en el telefono con respaldo en la nube
+- [ ] Rutinas aprendidas: repetir tareas resueltas sin releer toda la pantalla
+- [ ] Modo Simple: interfaz generativa con tarjetas grandes (grados Ligero, Tarjetas y Guiado)
+- [ ] Respuestas sugeridas en chats
+- [ ] Modo Neuro-Switch: 3 micro-gestos faciales calibrados por persona
+- [ ] Selector de modo y pruebas con usuarios
+
+### Fase 3 — Futuro
+
+- Gesto/opcion de auxilio con llamada o ubicacion a un contacto
+- Aviso a un familiar ante acciones sensibles
 - Escudo Anti-Fraude (deteccion de patrones de estafa)
 - Protocolo de Emergencia
 - Recordatorios de medicacion

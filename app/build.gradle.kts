@@ -1,3 +1,4 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Properties
 
 plugins {
@@ -26,6 +27,16 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
+        // Provider/model overrides allow comparing results without editing Kotlin code.
+        mapOf(
+            "LLM_PRIMARY_PROVIDER" to "groq",
+            "GROQ_MODELS" to "openai/gpt-oss-120b,openai/gpt-oss-20b,qwen/qwen3.8-27b",
+            "GEMINI_MODELS" to "gemini-3.5-flash-lite,gemini-3.1-flash-lite"
+        ).forEach { (name, default) ->
+            val value = localProperties.getProperty(name, default).replace("\\", "\\\\").replace("\"", "\\\"")
+            buildConfigField("String", name, "\"$value\"")
+        }
+
         // Expose API key as BuildConfig.GEMINI_API_KEY
         buildConfigField(
             "String",
@@ -41,6 +52,8 @@ android {
 
     buildTypes {
         release {
+            // El modelo local solo corre en teléfonos arm64; reduce el APK de producción.
+            ndk { abiFilters += "arm64-v8a" }
             isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -52,9 +65,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
-    kotlinOptions {
-        jvmTarget = "11"
-    }
     buildFeatures {
         compose = true
         buildConfig = true
@@ -65,6 +75,11 @@ android {
             excludes += "/META-INF/INDEX.LIST"
             excludes += "/META-INF/DEPENDENCIES"
         }
+        // El runtime LiteRT-LM trae libs nativas; se conservan tal cual (igual que en spike-gemma).
+        jniLibs.useLegacyPackaging = true
+    }
+    testOptions {
+        unitTests.all { it.useJUnitPlatform() }
     }
 }
 
@@ -83,11 +98,21 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
     implementation(libs.timber)
-    implementation(libs.google.genai)
+    implementation(libs.litertlm.android)
 
     testImplementation(libs.junit5.api)
     testRuntimeOnly(libs.junit5.engine)
     testImplementation(libs.mockk)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.org.json)
+    testImplementation(libs.okhttp.mockwebserver)
+    testRuntimeOnly(libs.junit.platform.launcher)
 
     debugImplementation(libs.androidx.ui.tooling)
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_11)
+    }
 }
