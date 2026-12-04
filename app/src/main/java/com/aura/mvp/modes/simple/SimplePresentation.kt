@@ -7,6 +7,7 @@ import com.aura.mvp.engine.contracts.SimpleScreenState
 import com.aura.mvp.engine.contracts.SimplifyLevel
 import com.aura.mvp.engine.simple.DefaultSimpleScreenValidator
 import com.aura.mvp.system.accessibility.ScreenNode
+import com.aura.mvp.system.accessibility.ScreenState
 
 /** Qué ventana necesita cada estado (T-44). */
 enum class SimpleWindowKind {
@@ -42,9 +43,11 @@ object SimplePresentation {
     fun guidedQuestion(screen: SimpleScreen): String =
         screen.guidedQuestion ?: SimpleTexts.guidedFallback(visibleOptions(screen, SimplifyLevel.GUIDED).map { it.text })
 
-    /** Lo que va en el globo de voz: la pregunta en Guiado; si no, el saludo del modelo. */
-    fun greeting(screen: SimpleScreen, level: SimplifyLevel): String =
-        if (level == SimplifyLevel.GUIDED) guidedQuestion(screen) else screen.greeting ?: SimpleTexts.WHAT_TO_DO
+    /** Lo que va en el globo de voz: la pregunta en Guiado; si no, el saludo del modelo. En apps protegidas, más el aviso de que solo lee. */
+    fun greeting(screen: SimpleScreen, level: SimplifyLevel, readOnly: Boolean = false): String {
+        val base = if (level == SimplifyLevel.GUIDED) guidedQuestion(screen) else screen.greeting ?: SimpleTexts.WHAT_TO_DO
+        return if (readOnly) "$base ${SimpleTexts.READ_ONLY_NOTE}" else base
+    }
 
     fun windowKind(state: SimpleScreenState): SimpleWindowKind = when (state) {
         is SimpleScreenState.Working -> SimpleWindowKind.NONE
@@ -57,7 +60,7 @@ object SimplePresentation {
     fun announcement(state: SimpleScreenState): String = when (state) {
         is SimpleScreenState.Preparing -> "${state.appLabel}. ${state.message ?: SimpleTexts.PREPARING}"
         is SimpleScreenState.Showing -> state.confirming?.let { confirmationText(it) }
-            ?: "${state.screen.title}. ${greeting(state.screen, state.level)}"
+            ?: "${state.screen.title}. ${greeting(state.screen, state.level, state.readOnly)}"
         is SimpleScreenState.Working -> state.description
         is SimpleScreenState.Result -> resultText(state)
         is SimpleScreenState.Unavailable -> state.reason
@@ -71,7 +74,7 @@ object SimplePresentation {
         is SimpleScreenState.Showing -> when {
             state.confirming != null -> confirmationText(state.confirming)
             state.level == SimplifyLevel.LIGHT -> null
-            else -> greeting(state.screen, state.level)
+            else -> greeting(state.screen, state.level, state.readOnly)
         }
         is SimpleScreenState.Result -> resultText(state)
         else -> null
@@ -80,9 +83,31 @@ object SimplePresentation {
     /** En Guiado la pregunta es por voz: se dice aunque la persona no haya activado los resultados hablados. */
     fun speaksAlways(level: SimplifyLevel): Boolean = level == SimplifyLevel.GUIDED
 
-    /** Descripción para TalkBack de una tarjeta. */
-    fun optionDescription(option: SimpleOption): String =
-        if (option.sensitive) SimpleTexts.sensitiveDescription(option.text) else option.text
+    /** Descripción para TalkBack de una tarjeta. En apps protegidas AURA no hace nada, así que no hay nada que confirmar. */
+    fun optionDescription(option: SimpleOption, readOnly: Boolean = false): String =
+        if (option.sensitive && !readOnly) SimpleTexts.sensitiveDescription(option.text) else option.text
+
+    /**
+     * App protegida: dónde tocar en la app para [option] («toca «Movimientos», abajo a la izquierda»).
+     * La posición sale de los límites del nodo comparados con lo que ocupa la pantalla leída.
+     */
+    fun whereToTap(node: ScreenNode?, state: ScreenState): String {
+        val label = (node?.text ?: node?.contentDescription)?.replace(Regex("\\s+"), " ")?.trim()?.take(60)?.takeIf { it.isNotEmpty() }
+        return SimpleTexts.whereToTap(label, node?.let { placeOf(it, state) })
+    }
+
+    /** «arriba», «en medio a la derecha», «abajo a la izquierda»… null si no hay límites. */
+    internal fun placeOf(node: ScreenNode, state: ScreenState): String? {
+        val b = node.bounds.takeIf { it.size == 4 && it[2] > it[0] && it[3] > it[1] } ?: return null
+        val width = state.nodes.maxOfOrNull { it.bounds.getOrNull(2) ?: 0 } ?: 0
+        val height = state.nodes.maxOfOrNull { it.bounds.getOrNull(3) ?: 0 } ?: 0
+        if (width <= 0 || height <= 0) return null
+        val cx = (b[0] + b[2]) / 2.0 / width
+        val cy = (b[1] + b[3]) / 2.0 / height
+        val vertical = when { cy < 1.0 / 3 -> "arriba"; cy < 2.0 / 3 -> "en medio"; else -> "abajo" }
+        val horizontal = when { cx < 1.0 / 3 -> " a la izquierda"; cx > 2.0 / 3 -> " a la derecha"; else -> "" }
+        return vertical + horizontal
+    }
 
     fun confirmTitle(option: SimpleOption): String =
         if (movesMoney(option)) SimpleTexts.CONFIRM_MONEY_TITLE else SimpleTexts.CONFIRM_TITLE
@@ -110,12 +135,12 @@ object SimplePresentation {
     }
 
     /**
-     * Por qué no se puede simplificar ahora, o null si sí. Orden: sin servicio, app de banco, «Solo en el
-     * teléfono» (la pantalla no puede salir del teléfono) y sin internet (simplificar va a la nube, PLAN §0).
+     * Por qué no se puede simplificar ahora, o null si sí. Orden: sin servicio, «Solo en el teléfono» (la
+     * pantalla no puede salir del teléfono) y sin internet (simplificar va a la nube, PLAN §0). Las apps
+     * protegidas (banco, IMSS, SAT) no se bloquean: se muestran en solo lectura (ver SimpleMode).
      */
-    fun blockedReason(serviceConnected: Boolean, suspended: Boolean, preference: ModelPreference, online: Boolean): String? = when {
+    fun blockedReason(serviceConnected: Boolean, preference: ModelPreference, online: Boolean): String? = when {
         !serviceConnected -> SimpleTexts.NO_SERVICE
-        suspended -> SimpleTexts.SUSPENDED
         preference == ModelPreference.LOCAL_ONLY -> SimpleTexts.LOCAL_ONLY
         !online -> SimpleTexts.OFFLINE
         else -> null

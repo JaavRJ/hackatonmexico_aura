@@ -70,6 +70,9 @@ interface SimpleSurface {
  * - Tarjeta sensible: antes de empezar, confirmación dentro de la ventana («Esto mueve tu dinero»).
  * - Voz (T-45): primero [VoiceOptionMatcher] con las tarjetas a la vista; si no coincide, la frase va al motor.
  * - Tarjeta de ayuda: sale del modo y llama al familiar.
+ * - App protegida ([readOnly]: banco, IMSS, SAT, donde AURA está pausada): solo lectura. Se muestran los
+ *   datos de la pantalla en grande; tocar una tarjeta (o nombrarla por voz) dice dónde tocar en la app.
+ *   Nunca se manda nada al motor ni se lee un resultado: AURA no toca la app.
  *
  * Una sola tarea a la vez ([job], [busy]): mientras trabaja o escucha, otros toques se ignoran.
  * Todo en [scope] (hilo principal). Nunca registra el contenido de la pantalla.
@@ -90,13 +93,15 @@ class SimpleMode(
     private val messagingApp: () -> String,
     private val blockedReason: () -> String?,
     private val appLabel: (packageName: String) -> String,
+    /** true con una app protegida al frente (AURA pausada): solo lectura. */
+    private val readOnly: () -> Boolean = { false },
     private val engineStartTimeoutMs: Long = ENGINE_START_TIMEOUT_MS
 ) : InteractionMode {
 
     override val id = "simple"
 
     /** Las tarjetas vigentes: la pantalla simple, la lectura de la que salió y el grado. */
-    private data class Menu(val screen: SimpleScreen, val state: ScreenState, val level: SimplifyLevel)
+    private data class Menu(val screen: SimpleScreen, val state: ScreenState, val level: SimplifyLevel, val readOnly: Boolean)
 
     private var engine: AuraEngine? = null
     private var host: OverlayHost? = null
@@ -174,8 +179,11 @@ class SimpleMode(
         if (showing.confirming != null) return
         val menu = menu ?: return
         surface.stopSpeaking()
-        if (option.sensitive) showMenu(confirming = option)
-        else launchTask { runOption(option, menu) }
+        when {
+            menu.readOnly -> guide(option, menu)
+            option.sensitive -> showMenu(confirming = option)
+            else -> launchTask { runOption(option, menu) }
+        }
     }
 
     fun onConfirm(approved: Boolean) {
@@ -237,11 +245,12 @@ class SimpleMode(
         // La app pudo cambiar a una de banco mientras se leía.
         blockedReason()?.let { unavailable(it); return }
         val currentLevel = level()
+        val protectedApp = readOnly()
         val signature = signer.signatureOf(state)
         val cached = cache.get(signature, state)?.let { validator.validate(it, state).screen }
         if (cached != null) {
             Timber.i("SimpleMode: caché acertó (%d opciones)", cached.options.size)
-            menu = Menu(cached, state, currentLevel)
+            menu = Menu(cached, state, currentLevel, protectedApp)
             showMenu()
             return
         }
@@ -256,13 +265,13 @@ class SimpleMode(
         Timber.i("SimpleMode: pantalla lista (opciones=%d quitadas=%d datos quitados=%d)",
             screen.options.size, validation.droppedOptions, validation.droppedData)
         cache.put(signature, screen, state)
-        menu = Menu(screen, state, currentLevel)
+        menu = Menu(screen, state, currentLevel, protectedApp)
         showMenu()
     }
 
     private fun showMenu(confirming: SimpleOption? = null, speak: Boolean = true) {
         val menu = menu ?: return
-        val state = SimpleScreenState.Showing(menu.screen, menu.level, surface.helpName(), confirming)
+        val state = SimpleScreenState.Showing(menu.screen, menu.level, surface.helpName(), confirming, menu.readOnly)
         show(state)
         if (speak) say(state, menu.level)
     }
@@ -285,6 +294,16 @@ class SimpleMode(
 
     // ── Hacer la tarea ────────────────────────────────────────────────────────
 
+    /** Solo lectura: dice dónde tocar en la app para [option], sin tocar nada. */
+    private fun guide(option: SimpleOption, menu: Menu) {
+        val node = option.nodeId?.let { id -> menu.state.nodes.firstOrNull { it.nodeId == id } }
+        val shown = SimpleScreenState.Result(
+            menu.screen.title, menu.screen.icon, SimpleResult(SimplePresentation.whereToTap(node, menu.state)), success = true
+        )
+        show(shown)
+        say(shown, menu.level)
+    }
+
     private suspend fun runOption(option: SimpleOption, menu: Menu) {
         val node = option.nodeId?.let { id -> menu.state.nodes.firstOrNull { it.nodeId == id } }
         runTask(SimplePresentation.engineGoal(option, node), readerGoal = option.task, label = option.text)
@@ -296,6 +315,11 @@ class SimpleMode(
      */
     private suspend fun runTask(goal: String, readerGoal: String, label: String) {
         val engine = engine ?: return
+        // Segunda barrera (además de la pausa del servicio): en una app protegida AURA no hace tareas.
+        if (readOnly() || menu?.readOnly == true) {
+            showNotice(SimpleTexts.READ_ONLY_VOICE)
+            return
+        }
         busy = true
         try {
             surface.stopSpeaking()
@@ -369,6 +393,7 @@ class SimpleMode(
                     val match = VoiceOptionMatcher.match(result.text, visible)
                     val menu = menu
                     when {
+                        match != null && menu != null && menu.readOnly -> guide(match, menu)
                         match != null && menu != null && match.sensitive -> showMenu(confirming = match)
                         match != null && menu != null -> runOption(match, menu)
                         else -> runTask(result.text, readerGoal = result.text, label = result.text)

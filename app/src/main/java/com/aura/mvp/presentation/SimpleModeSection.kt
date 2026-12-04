@@ -53,7 +53,7 @@ object SimpleModeTexts {
     const val FAMILY_SAVE = "Guardar familiar"
     const val FAMILY_DELETE = "Quitar familiar"
     fun familySaved(name: String, phone: String) = "La tarjeta roja llama a $name ($phone)."
-    const val PRIVACY = "Para hacerlo, AURA manda el texto de la pantalla a la nube; no funciona en «Solo en el teléfono» ni en apps de banco."
+    const val PRIVACY = "Para hacerlo, AURA manda el texto de la pantalla a la nube; no funciona en «Solo en el teléfono». En apps de banco, IMSS y SAT solo te lee la pantalla y no toca nada (el texto de esa pantalla también va a la nube)."
 }
 
 /** Sección «Pantallas más simples»: cómo abrirlo, el grado («Qué tan simple») y el familiar de la tarjeta roja. */

@@ -151,15 +151,21 @@ fun DatoGrande(datum: SimpleDatum, colors: SimpleColors, modifier: Modifier = Mo
 
 /** Una tarjeta: ícono, texto en palabras cotidianas y, si es sensible, «(te pido confirmar)». */
 @Composable
-fun TarjetaOpcion(option: SimpleOption, colors: SimpleColors, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun TarjetaOpcion(
+    option: SimpleOption,
+    colors: SimpleColors,
+    modifier: Modifier = Modifier,
+    readOnly: Boolean = false,
+    onClick: () -> Unit
+) {
     CardBase(
-        colors = colors, border = colors.line, description = SimplePresentation.optionDescription(option),
+        colors = colors, border = colors.line, description = SimplePresentation.optionDescription(option, readOnly),
         modifier = modifier, onClick = onClick
     ) { content ->
         Text(SimpleIcons.optionEmoji(option.icon), fontSize = 30.sp)
         Column(Modifier.padding(start = 12.dp)) {
             Text(option.text, color = content, fontSize = 21.sp, fontWeight = FontWeight.Bold, lineHeight = 27.sp)
-            if (option.sensitive) {
+            if (option.sensitive && !readOnly) {
                 Text("(${SimpleTexts.SENSITIVE_NOTE})", color = content, fontSize = 16.sp, fontStyle = FontStyle.Italic)
             }
         }
@@ -279,7 +285,8 @@ fun BarraAtajos(
     onOption: (SimpleOption) -> Unit,
     onHelp: () -> Unit,
     onExit: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    readOnly: Boolean = false
 ) {
     val shape = RoundedCornerShape(24.dp)
     Column(
@@ -293,13 +300,13 @@ fun BarraAtajos(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         if (bigFont()) {
-            options.forEach { TarjetaOpcion(it, colors, Modifier.fillMaxWidth()) { onOption(it) } }
+            options.forEach { TarjetaOpcion(it, colors, Modifier.fillMaxWidth(), readOnly) { onOption(it) } }
             helpName?.let { TarjetaAyuda(it, colors, Modifier.fillMaxWidth(), onHelp) }
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 options.forEach { option ->
                     Atajo(
-                        SimpleIcons.optionEmoji(option.icon), option.text, SimplePresentation.optionDescription(option),
+                        SimpleIcons.optionEmoji(option.icon), option.text, SimplePresentation.optionDescription(option, readOnly),
                         colors.line, colors.ink, colors, Modifier.weight(1f)
                     ) { onOption(option) }
                 }

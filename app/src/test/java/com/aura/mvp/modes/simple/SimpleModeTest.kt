@@ -81,7 +81,8 @@ class SimpleModeTest {
         var screen: ScreenState? = sampleBankState(),
         var level: SimplifyLevel = SimplifyLevel.CARDS,
         var blocked: String? = null,
-        readError: Boolean = false
+        readError: Boolean = false,
+        var protectedApp: Boolean = false
     ) {
         val engine = FakeEngine()
         val surface = FakeSurface()
@@ -106,7 +107,8 @@ class SimpleModeTest {
             turbo = { false },
             messagingApp = { "WhatsApp" },
             blockedReason = { blocked },
-            appLabel = { "Banco Demo" }
+            appLabel = { "Banco Demo" },
+            readOnly = { protectedApp }
         )
         init { mode.attach(engine, host) }
         val current get() = screenHost.current
@@ -241,11 +243,11 @@ class SimpleModeTest {
         assertEquals(SimpleResult(SimpleTexts.DONE), (r.current as SimpleScreenState.Result).result, "no repite una cifra inventada")
     }
 
-    @Test fun `si la app paso a una de banco no se lee el resultado`() = runTest {
+    @Test fun `si se perdio internet no se lee el resultado`() = runTest {
         val r = started()
         r.mode.onOptionChosen(r.option(talk)); runCurrent()
         r.engineRuns(); runCurrent()
-        r.blocked = SimpleTexts.SUSPENDED
+        r.blocked = SimpleTexts.OFFLINE
         r.engine.flow.value = EngineState.Done("Listo", true); runCurrent()
         assertTrue(r.reader.calls.isEmpty())
         assertEquals(SimpleResult(SimpleTexts.DONE), (r.current as SimpleScreenState.Result).result)
@@ -403,6 +405,56 @@ class SimpleModeTest {
         r.engineRuns(); runCurrent()
         r.engine.flow.value = EngineState.Done("Listo", true); runCurrent()
         assertEquals("Banco Demo", (r.current as SimpleScreenState.Result).title, "sin tarjetas, el nombre de la app")
+    }
+
+    // ── Apps protegidas (banco, IMSS, SAT): solo lectura ──────────────────
+
+    @Test fun `en una app protegida se simplifica y se muestran los datos en solo lectura`() = runTest {
+        val r = started(Rig(this, protectedApp = true))
+        assertTrue(r.showing().readOnly)
+        assertEquals(listOf("Tu saldo" to "$4,820"), r.showing().screen.data.map { it.label to it.value })
+        assertTrue(r.surface.log.contains("sayIf:${SimpleTexts.WHAT_TO_DO} ${SimpleTexts.READ_ONLY_NOTE}"))
+    }
+
+    @Test fun `en solo lectura tocar una tarjeta dice donde tocar y nunca usa el motor`() = runTest {
+        val r = started(Rig(this, protectedApp = true))
+        r.mode.onOptionChosen(r.option(talk)); runCurrent()
+        assertEquals(SimpleResult("En la app, toca «Ayuda»."), (r.current as SimpleScreenState.Result).result)
+        assertTrue(r.surface.log.contains("sayIf:En la app, toca «Ayuda»."))
+        r.mode.onBack(); runCurrent()
+        r.mode.onOptionChosen(r.option(send)); runCurrent()
+        assertEquals(SimpleResult("En la app, toca «Transferir»."), (r.current as SimpleScreenState.Result).result, "sin confirmación: AURA no hace nada")
+        assertTrue(r.engine.sent.isEmpty())
+        assertTrue(r.reader.calls.isEmpty())
+    }
+
+    @Test fun `en solo lectura la voz guia si coincide y si no, no manda nada`() = runTest {
+        val r = started(Rig(this, protectedApp = true))
+        r.surface.voice = VoiceResult.Heard("la dos")
+        r.mode.onVoice(); runCurrent()
+        assertEquals(SimpleResult("En la app, toca «Transferir»."), (r.current as SimpleScreenState.Result).result)
+        r.mode.onBack(); runCurrent()
+        r.surface.voice = VoiceResult.Heard("transfiere quinientos pesos a Laura")
+        r.mode.onVoice(); runCurrent()
+        assertEquals(SimpleTexts.READ_ONLY_VOICE, r.host.banner?.text)
+        assertTrue(r.engine.sent.isEmpty())
+    }
+
+    @Test fun `si la app protegida aparece despues de leer, tampoco se manda la tarea`() = runTest {
+        val r = started()
+        r.protectedApp = true
+        r.mode.onOptionChosen(r.option(talk)); runCurrent()
+        assertTrue(r.engine.sent.isEmpty(), "segunda barrera en runTask")
+        assertEquals(SimpleTexts.READ_ONLY_VOICE, r.host.banner?.text)
+    }
+
+    @Test fun `desde «no se pudo» en una app protegida la voz no manda nada`() = runTest {
+        val r = Rig(this, protectedApp = true).also { it.simplifier.result = null }
+        started(r)
+        r.surface.voice = VoiceResult.Heard("ver mi saldo")
+        r.mode.onVoice(); runCurrent()
+        assertTrue(r.engine.sent.isEmpty())
+        assertEquals(SimpleTexts.READ_ONLY_VOICE, r.host.banner?.text)
     }
 
     // ── Ayuda y salir ──────────────────────────────────────────────────────

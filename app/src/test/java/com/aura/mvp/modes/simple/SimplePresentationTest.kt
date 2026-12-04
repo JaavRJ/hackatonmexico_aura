@@ -8,6 +8,7 @@ import com.aura.mvp.engine.contracts.SimpleScreenState
 import com.aura.mvp.engine.contracts.SimplifyLevel
 import com.aura.mvp.engine.fakes.sampleBankScreen
 import com.aura.mvp.system.accessibility.ScreenNode
+import com.aura.mvp.system.accessibility.ScreenState
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -114,11 +115,36 @@ class SimplePresentationTest {
 
     @Test fun `razones para no simplificar en orden`() {
         val p = SimplePresentation
-        assertEquals(SimpleTexts.NO_SERVICE, p.blockedReason(false, true, ModelPreference.LOCAL_ONLY, false))
-        assertEquals(SimpleTexts.SUSPENDED, p.blockedReason(true, true, ModelPreference.LOCAL_ONLY, false))
-        assertEquals(SimpleTexts.LOCAL_ONLY, p.blockedReason(true, false, ModelPreference.LOCAL_ONLY, true))
-        assertEquals(SimpleTexts.OFFLINE, p.blockedReason(true, false, ModelPreference.LOCAL_AND_CLOUD, false))
-        assertNull(p.blockedReason(true, false, ModelPreference.LOCAL_AND_CLOUD, true))
+        assertEquals(SimpleTexts.NO_SERVICE, p.blockedReason(false, ModelPreference.LOCAL_ONLY, false))
+        assertEquals(SimpleTexts.LOCAL_ONLY, p.blockedReason(true, ModelPreference.LOCAL_ONLY, true))
+        assertEquals(SimpleTexts.OFFLINE, p.blockedReason(true, ModelPreference.LOCAL_AND_CLOUD, false))
+        assertNull(p.blockedReason(true, ModelPreference.LOCAL_AND_CLOUD, true))
+    }
+
+    @Test fun `en apps protegidas el globo avisa que solo lee y las sensibles no piden confirmar`() {
+        val showing = SimpleScreenState.Showing(five, SimplifyLevel.CARDS, readOnly = true)
+        assertEquals("${SimpleTexts.WHAT_TO_DO} ${SimpleTexts.READ_ONLY_NOTE}", SimplePresentation.spokenText(showing))
+        assertEquals("Mi Banco. ${SimpleTexts.WHAT_TO_DO} ${SimpleTexts.READ_ONLY_NOTE}", SimplePresentation.announcement(showing))
+        assertEquals("Enviar dinero", SimplePresentation.optionDescription(five.options[1], readOnly = true))
+    }
+
+    @Test fun `donde tocar sale del texto del boton y su lugar en la pantalla`() {
+        val state = ScreenState(
+            activePackage = "x",
+            nodes = listOf(
+                ScreenNode("n0", text = "Fondo", bounds = listOf(0, 0, 1080, 2400)),
+                ScreenNode("n1", text = "Movimientos", isClickable = true, bounds = listOf(0, 2200, 300, 2400)),
+                ScreenNode("n2", contentDescription = "Menú", isClickable = true, bounds = listOf(960, 60, 1080, 180)),
+                ScreenNode("n3", isClickable = true, bounds = listOf(400, 1100, 680, 1300)),
+                ScreenNode("n4", text = "Sin lugar", isClickable = true)
+            )
+        )
+        val p = SimplePresentation
+        assertEquals("En la app, toca «Movimientos», abajo a la izquierda.", p.whereToTap(state.nodes[1], state))
+        assertEquals("En la app, toca «Menú», arriba a la derecha.", p.whereToTap(state.nodes[2], state))
+        assertEquals("En la app, toca el botón que está en medio.", p.whereToTap(state.nodes[3], state))
+        assertEquals("En la app, toca «Sin lugar».", p.whereToTap(state.nodes[4], state))
+        assertEquals("Búscalo en la app; yo no puedo tocar aquí.", p.whereToTap(null, state))
     }
 
     private fun result() = SimpleScreenState.Result(

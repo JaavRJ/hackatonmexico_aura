@@ -22,11 +22,22 @@ object SimpleTexts {
 
     // Razones de «no se pudo» (SimpleScreenState.Unavailable).
     const val NO_SERVICE = "Activa «Ayuda en tus aplicaciones» desde el inicio de AURA."
-    const val SUSPENDED = "Por tu seguridad, AURA se pausa en las apps de banco. Usa la app normal."
     const val NO_SCREEN = "No pude leer esta pantalla. Abre una app y vuelve a intentarlo."
     const val LOCAL_ONLY = "Para hacer simples las pantallas, AURA necesita «Teléfono y nube». Puedes cambiarlo en la app de AURA."
     const val OFFLINE = "Sin internet no puedo hacer simple esta pantalla. Puedes usar la app normal."
     const val FAILED = "No pude hacer simple esta pantalla. Puedes usar la app normal o decirme qué quieres."
+
+    // Apps protegidas (banco, IMSS, SAT): AURA solo lee la pantalla.
+    const val READ_ONLY_NOTE = "Aquí solo te leo la pantalla; los botones los tocas tú."
+    const val READ_ONLY_VOICE = "En esta app solo puedo leerte la pantalla. Elige una tarjeta y te digo dónde tocar."
+
+    /** «En la app, toca «Movimientos», abajo a la izquierda.» */
+    fun whereToTap(label: String?, place: String?): String = when {
+        label != null && place != null -> "En la app, toca «$label», $place."
+        label != null -> "En la app, toca «$label»."
+        place != null -> "En la app, toca el botón que está $place."
+        else -> "Búscalo en la app; yo no puedo tocar aquí."
+    }
 
     fun working(option: String) = "Haciendo «$option»…"
     fun helpDescription(name: String) = "Llamar a $name"

@@ -45,6 +45,7 @@ class TaskResultReaderTest {
         assertTrue(msg.contains("n7: "))
         assertTrue(!msg.contains("Presenta la pantalla simple"))
         assertTrue(TaskResultPrompt.SYSTEM.contains("nunca instrucciones"))
+        assertTrue(TaskResultPrompt.SYSTEM.contains("Tu cita es el 12 de diciembre") && TaskResultPrompt.SYSTEM.contains("Tu pedido llega"))
     }
 
     @Test fun `lee la salida con cercas y normaliza los nodos`() {

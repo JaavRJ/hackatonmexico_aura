@@ -102,7 +102,13 @@ class SimplifyPromptTest {
     }
 
     @Test fun `el sistema pide palabras cotidianas, icono del catalogo y saludo`() {
-        assertTrue(SimplifyPrompt.SYSTEM.contains("Ver cuánto dinero tengo"))
+        // Ejemplos de varias apps, no solo de banco: la interfaz es para cualquier app difícil de usar.
+        for (example in listOf("Leer lo que me mandó Laura", "Ver mi próxima cita", "Ver dónde viene mi pedido", "Hacer la letra más grande", "Buscar un video"))
+            assertTrue(SimplifyPrompt.SYSTEM.contains(example), example)
+        assertTrue(SimplifyPrompt.SYSTEM.contains("Puede ser cualquier app"))
+        assertTrue(SimplifyPrompt.SYSTEM.contains("deja la lista vacía"), "sin datos inventados en apps que no tienen")
+        val examples = SimplifyPrompt.SYSTEM.replace(SimpleIcons.KEYS_FOR_PROMPT, "").lowercase()
+        assertTrue(Regex("banco").findAll(examples).count() <= 2, "el banco ya no domina los ejemplos")
         assertTrue(SimplifyPrompt.SYSTEM.contains("\"saludo\""))
         assertTrue(SimplifyPrompt.SYSTEM.contains(SimpleIcons.KEYS_FOR_PROMPT))
         assertFalse(SimplifyPrompt.SYSTEM.contains("\${"), "la plantilla se resolvió")

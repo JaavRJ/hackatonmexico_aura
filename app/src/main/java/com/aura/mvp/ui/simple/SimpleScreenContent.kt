@@ -44,7 +44,7 @@ fun SimpleScreenContent(state: SimpleScreenState, callbacks: SimpleScreenCallbac
                 val confirming = state.confirming
                 if (confirming != null) BarraConfirmacion(confirming, colors, callbacks::onConfirm)
                 else BarraAtajos(
-                    SimplePresentation.visibleOptions(state), state.helpName, colors,
+                    SimplePresentation.visibleOptions(state), state.helpName, colors, readOnly = state.readOnly,
                     onOption = callbacks::onOptionChosen, onHelp = callbacks::onHelp, onExit = callbacks::onExit
                 )
             } else {
@@ -92,10 +92,10 @@ private fun FullScreen(colors: SimpleColors, overlay: (@Composable () -> Unit)? 
 private fun ShowingBody(state: SimpleScreenState.Showing, colors: SimpleColors, callbacks: SimpleScreenCallbacks) {
     val screen = state.screen
     Encabezado(SimpleIcons.screenEmoji(screen.icon), screen.title, colors)
-    GloboVoz(SimplePresentation.greeting(screen, state.level), colors)
+    GloboVoz(SimplePresentation.greeting(screen, state.level, state.readOnly), colors)
     if (state.level == SimplifyLevel.CARDS) screen.data.forEach { DatoGrande(it, colors) }
     SimplePresentation.visibleOptions(state).forEach { option ->
-        TarjetaOpcion(option, colors, Modifier.fillMaxWidth()) { callbacks.onOptionChosen(option) }
+        TarjetaOpcion(option, colors, Modifier.fillMaxWidth(), readOnly = state.readOnly) { callbacks.onOptionChosen(option) }
     }
     state.helpName?.let { TarjetaAyuda(it, colors, Modifier.fillMaxWidth(), callbacks::onHelp) }
     BotonVoz(colors, Modifier.fillMaxWidth().padding(top = 4.dp), callbacks::onVoice)

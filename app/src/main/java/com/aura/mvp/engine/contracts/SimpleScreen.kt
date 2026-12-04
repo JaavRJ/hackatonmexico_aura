@@ -154,12 +154,15 @@ sealed interface SimpleScreenState {
     /**
      * Tarjetas. [helpName] = nombre del familiar guardado (tarjeta roja «Pedir ayuda a mi familia»), null
      * si no hay. [confirming] = tarjeta sensible esperando «Sí, continuar» / «No, regresar».
+     * [readOnly] = app protegida (banco, IMSS, SAT): AURA solo lee; tocar una tarjeta dice dónde tocar en
+     * la app, nunca toca ni manda tareas al motor.
      */
     data class Showing(
         val screen: SimpleScreen,
         val level: SimplifyLevel,
         val helpName: String? = null,
-        val confirming: SimpleOption? = null
+        val confirming: SimpleOption? = null,
+        val readOnly: Boolean = false
     ) : SimpleScreenState
 
     /** AURA está haciendo la tarea en la app; el overlay se oculta y el modo Normal dibuja el progreso. */

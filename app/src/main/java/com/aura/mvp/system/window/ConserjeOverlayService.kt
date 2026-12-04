@@ -320,12 +320,13 @@ class ConserjeOverlayService(private val context: Context) : NormalSurface {
         blockedReason = {
             SimplePresentation.blockedReason(
                 serviceConnected = AuraAccessibilityService.instance != null,
-                suspended = AuraAccessibilityService.isSuspended,
                 preference = preferences.modelPreference,
                 online = AuraContainer.networkMonitor.isOnline()
             )
         },
-        appLabel = ::appLabelOf
+        appLabel = ::appLabelOf,
+        // Banco, IMSS, SAT: AURA está pausada y el modo Simple solo lee (nunca toca).
+        readOnly = { AuraAccessibilityService.isSuspended }
     ).also {
         it.attach(AuraContainer.engine, guardedHost)
         simpleModeInstance = it
