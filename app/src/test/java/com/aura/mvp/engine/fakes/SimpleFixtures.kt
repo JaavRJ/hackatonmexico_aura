@@ -61,3 +61,9 @@ fun sampleWhatsAppChatState(contact: String = "Laura", last: String = "¿Ya lleg
         ScreenNode("n7", contentDescription = "Nota de voz", className = "android.widget.ImageButton", isClickable = true, viewIdResourceName = "com.whatsapp:id/voice_note_btn")
     )
 )
+
+/** Feed tipo Instagram con ~330 nodos (muchos repetidos, contenedores mudos y textos largos). */
+fun feedFixtureState(): ScreenState {
+    val text = checkNotNull(object {}.javaClass.getResource("/fixtures/feed_pantalla.json")) { "falta el fixture" }.readText()
+    return fixtureJson.decodeFromString(ScreenState.serializer(), text)
+}

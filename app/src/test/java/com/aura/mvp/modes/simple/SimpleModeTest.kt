@@ -162,10 +162,10 @@ class SimpleModeTest {
         assertEquals(SimpleScreenState.Unavailable(SimpleTexts.NO_SCREEN), started(Rig(this, screen = ScreenState(activePackage = "x"))).current)
     }
 
-    @Test fun `si el modelo falla o quedan menos de 3 opciones no se dibuja`() = runTest {
+    @Test fun `si el modelo falla o queda menos de 2 opciones no se dibuja`() = runTest {
         val r = Rig(this).also { it.simplifier.result = null }
         assertEquals(SimpleScreenState.Unavailable(SimpleTexts.FAILED), started(r).current)
-        val few = Rig(this).also { it.simplifier.result = sampleBankScreen().copy(options = sampleBankScreen().options.take(2)) }
+        val few = Rig(this).also { it.simplifier.result = sampleBankScreen().copy(options = sampleBankScreen().options.take(1)) }
         assertEquals(SimpleScreenState.Unavailable(SimpleTexts.FAILED), started(few).current)
         assertTrue(few.cache.entries.isEmpty())
     }

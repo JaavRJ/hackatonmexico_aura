@@ -41,8 +41,9 @@ class DefaultSimpleScreenValidator : SimpleScreenValidator {
         val usedData = mutableSetOf<String>()
         val data = screen.data.mapNotNull { datum ->
             val label = datum.label.trim()
-            val value = datum.value.trim()
+            val value = stripLabelPrefix(label, datum.value.trim())
             if (label.isEmpty() || value.isEmpty()) return@mapNotNull null
+            if (isJunkValue(label, value)) return@mapNotNull null
             val anchored = datum.nodeId?.let { byId[it] }
             val found = if (anchored != null) containsValue(anchored, value) else state.nodes.any { containsValue(it, value) }
             if (!found) return@mapNotNull null
@@ -53,17 +54,51 @@ class DefaultSimpleScreenValidator : SimpleScreenValidator {
 
         val droppedOptions = screen.options.size - keptOptions.size
         val droppedData = screen.data.size - keptData.size
-        if (keptOptions.size < SimpleScreen.MIN_OPTIONS) return SimpleValidation(null, droppedOptions, droppedData)
+        if (keptOptions.size < SimpleScreen.MIN_ACCEPTED_OPTIONS) return SimpleValidation(null, droppedOptions, droppedData)
         val result = screen.copy(
             title = screen.title.trim(),
             data = keptData,
             options = keptOptions,
-            guidedQuestion = screen.guidedQuestion?.trim()?.takeIf { it.isNotEmpty() }
+            guidedQuestion = normalizeQuestion(screen.guidedQuestion)
         )
         return SimpleValidation(result, droppedOptions, droppedData)
     }
 
     companion object {
+        private val ENGLISH_UI_PREFIX = Regex(
+            "^(pinned message|last message|new message|unread messages?|" +
+                "tap to|view all|see all|suggested for you|sponsored)\\s*[:\\-]?\\s+",
+            RegexOption.IGNORE_CASE
+        )
+        private val MEMBERS_LABEL = Regex("\\b(integrantes|participantes|miembros|members|participants)\\b")
+
+        /** Quita del valor una etiqueta de la interfaz repetida al inicio (la del dato o una en inglés típica). */
+        internal fun stripLabelPrefix(label: String, value: String): String {
+            var v = value
+            repeat(2) {
+                val own = Regex("^" + Regex.escape(label) + "\\s*[:\\-]?\\s+", RegexOption.IGNORE_CASE).find(v)
+                v = if (own != null) v.substring(own.range.last + 1).trim()
+                else ENGLISH_UI_PREFIX.find(v)?.let { v.substring(it.range.last + 1).trim() } ?: v
+            }
+            return v
+        }
+
+        /** Valores que no ayudan: mayormente símbolos, sin letras ni cifras, o listas de integrantes. */
+        internal fun isJunkValue(label: String, value: String): Boolean {
+            val visible = value.filterNot { it.isWhitespace() }
+            if (visible.isEmpty() || visible.none { it.isLetterOrDigit() }) return true
+            if (visible.count { it.isLetterOrDigit() } * 2 < visible.length) return true
+            if (MEMBERS_LABEL.containsMatchIn(normalize(label))) return true
+            val parts = value.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+            return parts.size >= 3 && value.none { it.isDigit() } && parts.all { it.length <= 25 }
+        }
+
+        /** «¿…?» siempre: sin signos repetidos ni punto final; null si queda vacía. */
+        internal fun normalizeQuestion(raw: String?): String? {
+            val core = raw?.trim()?.trim('¿', '?', '¡', '!', '.', ' ')?.trim().orEmpty()
+            return if (core.isEmpty()) null else "¿$core?"
+        }
+
         /** Palabras (sin acentos) que vuelven sensible una opción. Mismas familias que ActionSandbox. */
         // Formas verbales concretas: «página», «comprobante» o «borrador» no son sensibles.
         private val SENSITIVE = Regex(

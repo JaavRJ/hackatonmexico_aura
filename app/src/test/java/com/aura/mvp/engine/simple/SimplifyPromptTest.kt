@@ -30,7 +30,7 @@ class SimplifyPromptTest {
     @Test fun `cada grado pide su numero de opciones`() {
         val state = sampleBankState()
         assertTrue(SimplifyPrompt.userMessage(state, SimplifyLevel.LIGHT).endsWith("exactamente 3 opciones, las más útiles primero."))
-        assertTrue(SimplifyPrompt.userMessage(state, SimplifyLevel.GUIDED).contains("la pregunta guiada ofrece las primeras 2 o 3"))
+        assertTrue(SimplifyPrompt.userMessage(state, SimplifyLevel.GUIDED).contains("la pregunta guiada es general y concuerda con las opciones"))
     }
 
     @Test fun `textos largos o con comillas y saltos se limpian`() {
@@ -88,5 +88,33 @@ class SimplifyPromptTest {
         assertNull(SimplifyPrompt.parse("""{"titulo":"X"}"""))
         assertNull(SimplifyPrompt.parse("""{"titulo":"X","opciones":[{"texto":" "}]}"""))
         assertNull(SimplifyPrompt.parse("""["titulo"]"""))
+    }
+
+    @Test fun `el feed enorme se recorta mucho y conserva ids validos`() {
+        val state = com.aura.mvp.engine.fakes.feedFixtureState()
+        val msg = SimplifyPrompt.userMessage(state, SimplifyLevel.CARDS)
+        val ids = msg.lines().filter { it.startsWith("  n") }.map { it.trim().substringBefore(':') }
+        assertTrue(ids.size <= SimplifyPrompt.MAX_NODES, "${ids.size} nodos")
+        assertTrue(msg.length < 8_000, "${msg.length} caracteres")
+        val real = state.nodes.associateBy { it.nodeId }
+        assertTrue(ids.all { it in real })
+        assertTrue(ids.none { id -> real.getValue(id).let { it.text == null && it.contentDescription == null } }, "sin nodos mudos")
+        assertTrue(msg.lines().count { it.contains("desc=\"Me gusta\"") } <= SimplifyPrompt.MAX_REPEATS)
+        assertTrue(msg.lines().filter { it.startsWith("  n") }.all { it.length < 200 })
+    }
+
+    @Test fun `los tocables van antes que los textos al recortar`() {
+        val nodes = (0 until 100).map { ScreenNode("t$it", text = "texto $it") } +
+            (0 until 10).map { ScreenNode("b$it", text = "boton $it", isClickable = true) }
+        val ids = SimplifyPrompt.selectNodes(ScreenState(activePackage = "x", nodes = nodes)).map { it.nodeId }
+        assertEquals(SimplifyPrompt.MAX_NODES, ids.size)
+        assertTrue((0 until 10).all { "b$it" in ids })
+        assertEquals(ids, ids.sortedBy { id -> nodes.indexOfFirst { it.nodeId == id } }, "orden original")
+    }
+
+    @Test fun `el aviso de reintento va al final del mensaje`() {
+        val msg = SimplifyPrompt.userMessage(sampleBankState(), SimplifyLevel.CARDS, "AVISO: arregla")
+        assertTrue(msg.endsWith("AVISO: arregla"))
+        assertTrue(SimplifyPrompt.SYSTEM.contains("¿"))
     }
 }

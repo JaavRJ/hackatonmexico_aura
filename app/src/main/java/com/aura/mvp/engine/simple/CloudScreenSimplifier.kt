@@ -26,24 +26,34 @@ class CloudScreenSimplifier internal constructor(
     private val allowed: () -> Boolean = { true },
     private val clock: () -> Long = System::nanoTime,
     private val timeoutMs: Long = TIMEOUT_MS
-) : ScreenSimplifier {
+) : ScreenSimplifier, DiagnosingSimplifier {
 
     constructor(allowed: () -> Boolean) : this(defaultModels(), allowed)
 
     override val isLocal: Boolean = false
 
-    override suspend fun simplify(state: ScreenState, level: SimplifyLevel): SimpleScreen? {
-        if (models.isEmpty() || state.nodes.isEmpty()) return null
-        if (!runCatching(allowed).getOrDefault(false)) return null
-        return withContext(Dispatchers.IO) {
-            withTimeoutOrNull(timeoutMs) { simplifyWithin(state, level) }
+    override suspend fun simplify(state: ScreenState, level: SimplifyLevel): SimpleScreen? =
+        attempt(state, level, null).screen
+
+    override suspend fun attempt(state: ScreenState, level: SimplifyLevel, feedback: String?): SimplifyAttempt {
+        if (models.isEmpty() || state.nodes.isEmpty()) return SimplifyAttempt(null, SimpleFailure.NETWORK)
+        if (!runCatching(allowed).getOrDefault(false)) return SimplifyAttempt(null, SimpleFailure.NETWORK)
+        val started = clock()
+        val outcome = withContext(Dispatchers.IO) {
+            withTimeoutOrNull(timeoutMs) { simplifyWithin(state, level, feedback) }
         }
+        if (outcome == null) {
+            Timber.w("Simple: se acabó el tiempo (%d ms)", (clock() - started) / 1_000_000)
+            return SimplifyAttempt(null, SimpleFailure.TIMEOUT)
+        }
+        return outcome
     }
 
-    private suspend fun simplifyWithin(state: ScreenState, level: SimplifyLevel): SimpleScreen? {
+    private suspend fun simplifyWithin(state: ScreenState, level: SimplifyLevel, feedback: String?): SimplifyAttempt {
         val started = clock()
-        val user = SimplifyPrompt.userMessage(state, level)
+        val user = SimplifyPrompt.userMessage(state, level, feedback)
         var result: SimpleScreen? = null
+        var unreadable = false
         for (model in models) {
             for (attempt in 1..MAX_ATTEMPTS) {
                 val output = try {
@@ -56,13 +66,15 @@ class CloudScreenSimplifier internal constructor(
                 }
                 result = SimplifyPrompt.parse(output)
                 if (result != null) break
+                unreadable = true
                 Timber.w("Simple: salida ilegible de %s (intento %d de %d)", model.name, attempt, MAX_ATTEMPTS)
             }
             if (result != null) break
         }
-        Timber.i("Simple: pantalla=%s opciones=%d latencia=%d ms",
-            result != null, result?.options?.size ?: 0, (clock() - started) / 1_000_000)
-        return result
+        Timber.i("Simple: pantalla=%s opciones=%d latencia=%d ms prompt=%d caracteres",
+            result != null, result?.options?.size ?: 0, (clock() - started) / 1_000_000, user.length)
+        val failure = if (result != null) null else if (unreadable) SimpleFailure.UNREADABLE else SimpleFailure.NETWORK
+        return SimplifyAttempt(result, failure)
     }
 
     private companion object {
