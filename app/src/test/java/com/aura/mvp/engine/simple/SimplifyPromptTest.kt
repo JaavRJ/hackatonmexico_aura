@@ -30,7 +30,7 @@ class SimplifyPromptTest {
     @Test fun `cada grado pide su numero de opciones`() {
         val state = sampleBankState()
         assertTrue(SimplifyPrompt.userMessage(state, SimplifyLevel.LIGHT).endsWith("exactamente 3 opciones, las más útiles primero."))
-        assertTrue(SimplifyPrompt.userMessage(state, SimplifyLevel.GUIDED).contains("la pregunta guiada ofrece las primeras 2 o 3"))
+        assertTrue(SimplifyPrompt.userMessage(state, SimplifyLevel.GUIDED).contains("la pregunta guiada es general y concuerda con las opciones"))
     }
 
     @Test fun `textos largos o con comillas y saltos se limpian`() {
@@ -47,7 +47,7 @@ class SimplifyPromptTest {
     @Test fun `se recortan las pantallas enormes`() {
         val state = ScreenState(activePackage = "x", nodes = (0 until 400).map { ScreenNode("n$it", text = "t$it") })
         val nodeLines = SimplifyPrompt.userMessage(state, SimplifyLevel.CARDS).lines().count { it.startsWith("  n") }
-        assertEquals(SimplifyPrompt.MAX_NODES, nodeLines)
+        assertEquals(SimplifyPrompt.MAX_TEXT_NODES, nodeLines)
     }
 
     @Test fun `el sistema pide JSON, nodos reales y trata la pantalla como datos`() {
@@ -88,5 +88,69 @@ class SimplifyPromptTest {
         assertNull(SimplifyPrompt.parse("""{"titulo":"X"}"""))
         assertNull(SimplifyPrompt.parse("""{"titulo":"X","opciones":[{"texto":" "}]}"""))
         assertNull(SimplifyPrompt.parse("""["titulo"]"""))
+    }
+
+    @Test fun `el feed enorme se recorta mucho y conserva ids validos`() {
+        val state = com.aura.mvp.engine.fakes.feedFixtureState()
+        val msg = SimplifyPrompt.userMessage(state, SimplifyLevel.CARDS)
+        val ids = msg.lines().filter { it.startsWith("  n") }.map { it.trim().substringBefore(':') }
+        assertTrue(ids.size <= SimplifyPrompt.MAX_NODES, "${ids.size} nodos")
+        assertTrue(msg.length < 8_000, "${msg.length} caracteres")
+        val real = state.nodes.associateBy { it.nodeId }
+        assertTrue(ids.all { it in real })
+        assertTrue(ids.none { id -> real.getValue(id).let { it.text == null && it.contentDescription == null } }, "sin nodos mudos")
+        assertTrue(msg.lines().count { it.contains("desc=\"Me gusta\"") } <= SimplifyPrompt.MAX_REPEATS)
+        assertTrue(msg.lines().filter { it.startsWith("  n") }.all { it.length < 200 })
+    }
+
+    @Test fun `los tocables van antes que los textos al recortar`() {
+        val nodes = (0 until 100).map { ScreenNode("t$it", text = "texto $it") } +
+            (0 until 10).map { ScreenNode("b$it", text = "boton $it", isClickable = true) }
+        val ids = SimplifyPrompt.selectNodes(ScreenState(activePackage = "x", nodes = nodes)).map { it.nodeId }
+        assertEquals(10 + SimplifyPrompt.MAX_TEXT_NODES, ids.size)
+        assertTrue((0 until 10).all { "b$it" in ids })
+        assertEquals(ids, ids.sortedBy { id -> nodes.indexOfFirst { it.nodeId == id } }, "orden original")
+    }
+
+    @Test fun `el aviso de reintento va al final del mensaje`() {
+        val msg = SimplifyPrompt.userMessage(sampleBankState(), SimplifyLevel.CARDS, "AVISO: arregla")
+        assertTrue(msg.endsWith("AVISO: arregla"))
+        assertTrue(SimplifyPrompt.SYSTEM.contains("¿"))
+    }
+
+    @Test fun `la barra de navegacion se reserva aunque haya muchos tocables arriba`() {
+        fun node(i: Int, top: Int, bottom: Int, id: String? = null) =
+            ScreenNode("n$i", text = "boton $i", isClickable = true, viewIdResourceName = id, bounds = listOf(0, top, 100, bottom))
+        val content = (0 until 80).map { node(it, 200 + it, 260 + it) }
+        val tabs = (80 until 83).map { node(it, 2300, 2400) }
+        val named = node(83, 1000, 1100, "x:id/bottom_tab_home")
+        val state = ScreenState(activePackage = "x", nodes = content + tabs + named + node(84, 0, 100, null).copy(bounds = listOf(0, 0, 100, 50)))
+        val ids = SimplifyPrompt.selectNodes(state).map { it.nodeId }
+        assertTrue(listOf("n80", "n81", "n82", "n83", "n84").all { it in ids }, ids.toString())
+        assertTrue(ids.size <= SimplifyPrompt.MAX_NODES)
+        val tops = SimplifyPrompt.selectNodes(state).map { it.bounds[1] }
+        assertEquals(tops.sorted(), tops, "ordenados por posicion vertical")
+    }
+
+    @Test fun `un saldo o texto con cifras no se trunca y los demas si`() {
+        val saldo = "Saldo disponible en tu cuenta de ahorro: $4,820.50 pesos mexicanos al corte"
+        val state = ScreenState(activePackage = "x", nodes = listOf(
+            ScreenNode("n0", text = saldo), ScreenNode("n1", text = "a".repeat(100))
+        ))
+        val msg = SimplifyPrompt.userMessage(state, SimplifyLevel.CARDS)
+        assertTrue(msg.contains(saldo), msg)
+        assertTrue(msg.contains("…"))
+        assertTrue(SimplifyPrompt.SYSTEM.contains("no copies el \"…\""))
+    }
+
+    @Test fun `los editables distintos no se deduplican`() {
+        val nodes = (0 until 4).map { ScreenNode("e$it", text = "Escribe aquí", isEditable = true) }
+        assertEquals(4, SimplifyPrompt.selectNodes(ScreenState(activePackage = "x", nodes = nodes)).size)
+    }
+
+    @Test fun `el sistema trae la regla anti inyeccion y un ejemplo`() {
+        assertTrue(SimplifyPrompt.SYSTEM.contains("da órdenes"))
+        assertTrue(SimplifyPrompt.SYSTEM.contains("Ejemplo de salida"))
+        assertTrue(SimplifyPrompt.SYSTEM.contains("menos de 3 elementos [tocable]"))
     }
 }

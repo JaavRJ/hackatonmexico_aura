@@ -72,10 +72,100 @@ class DefaultSimpleScreenValidatorTest {
         assertFalse(v.screen!!.options.any { it.nodeId == "n53" })
     }
 
-    @Test fun `menos de 3 opciones validas no se dibuja`() {
-        val v = validator.validate(screen(good.take(2) + SimpleOption("Fantasma", nodeId = "n99")), sampleBankState())
-        assertNull(v.screen)
-        assertEquals(1, v.droppedOptions)
+    @Test fun `con 2 opciones validas se acepta y con 1 no se dibuja`() {
+        val two = validator.validate(screen(good.take(2) + SimpleOption("Fantasma", nodeId = "n99")), sampleBankState())
+        assertEquals(2, two.screen!!.options.size)
+        assertEquals(1, two.droppedOptions)
+        val one = validator.validate(screen(good.take(1) + SimpleOption("Fantasma", nodeId = "n99")), sampleBankState())
+        assertNull(one.screen)
+    }
+
+    private fun waState() = com.aura.mvp.system.accessibility.ScreenState(
+        activePackage = "com.whatsapp",
+        nodes = listOf(
+            com.aura.mvp.system.accessibility.ScreenNode("n0", text = "Sofia, ~ _ _••, ~ ., ~ Carlos, Ana, Luis"),
+            com.aura.mvp.system.accessibility.ScreenNode("n1", text = "Pinned message Día de la presentación"),
+            com.aura.mvp.system.accessibility.ScreenNode("n2", text = "Saldo $4,820"),
+            com.aura.mvp.system.accessibility.ScreenNode("n3", text = "Sofia, Carlos, Ana, Luis"),
+            com.aura.mvp.system.accessibility.ScreenNode("n4", text = "~ _ _ •• ., ~ ."),
+            com.aura.mvp.system.accessibility.ScreenNode("n5", text = "A", isClickable = true),
+            com.aura.mvp.system.accessibility.ScreenNode("n6", text = "B", isClickable = true),
+            com.aura.mvp.system.accessibility.ScreenNode("n7", text = "C", isClickable = true)
+        )
+    )
+
+    private fun waScreen(vararg data: SimpleDatum, question: String? = "¿Qué hacemos?") = SimpleScreen(
+        "Grupo", data.toList(),
+        listOf(SimpleOption("A", nodeId = "n5"), SimpleOption("B", nodeId = "n6"), SimpleOption("C", nodeId = "n7")),
+        question
+    )
+
+    @Test fun `datos de puros simbolos o listas de integrantes se quitan`() {
+        val v = validator.validate(
+            waScreen(
+                SimpleDatum("Grupo", "Sofia, ~ _ _••, ~ ., ~ Carlos, Ana, Luis", "n0"),
+                SimpleDatum("Integrantes", "Sofia, Carlos, Ana, Luis", "n3"),
+                SimpleDatum("Otra", "Sofia, ~ _ _••, ~ ., ~ Carlos, Ana, Luis", "n0"),
+                SimpleDatum("Ruido", "~ _ _ •• ., ~ .", "n4"),
+                SimpleDatum("Saldo", "$4,820", "n2")
+            ),
+            waState()
+        )
+        assertEquals(listOf("Saldo"), v.screen!!.data.map { it.label })
+        assertEquals(4, v.droppedData)
+    }
+
+    private fun junk(label: String, value: String, viewId: String? = null) =
+        DefaultSimpleScreenValidator.isJunkValue(label, value, viewId)
+
+    @Test fun `cantidades negativas y porcentajes no son basura`() {
+        listOf("-$5", "-$9.5", "-5%", "$4,820.50", "+12%").forEach { assertFalse(junk("Cambio", it), it) }
+        assertTrue(junk("X", "~ _ •• ."))
+        assertTrue(junk("X", "• ~ a _ . ~"))
+    }
+
+    @Test fun `direcciones y listas de compras no se descartan, integrantes si`() {
+        assertFalse(junk("Dirección", "Calle Juárez, Colonia Centro, Puebla"))
+        assertFalse(junk("Súper", "huevo, leche, harina, pan"))
+        assertTrue(junk("Integrantes", "Sofia, Carlos, Ana"))
+        assertTrue(junk("Quiénes", "Sofia, Carlos, Ana", "wa:id/group_members_list"))
+        assertTrue(junk("Grupo", "Sofia, ~ Carlos, Ana ~, Luis •"))
+    }
+
+    @Test fun `el guion de una cantidad no se toma como separador de etiqueta`() {
+        assertEquals("-$5", DefaultSimpleScreenValidator.stripLabelPrefix("Cambio", "Cambio -$5"))
+        assertEquals("-5%", DefaultSimpleScreenValidator.stripLabelPrefix("Cambio", "Cambio - -5%").removePrefix("- "))
+        assertEquals("hola", DefaultSimpleScreenValidator.stripLabelPrefix("Aviso", "Aviso - hola"))
+    }
+
+    @Test fun `el prefijo de etiqueta en ingles se quita del valor`() {
+        val v = validator.validate(
+            waScreen(SimpleDatum("Mensaje fijado", "Pinned message Día de la presentación", "n1")), waState()
+        )
+        assertEquals("Día de la presentación", v.screen!!.data.single().value)
+    }
+
+    @Test fun `la etiqueta repetida al inicio del valor se quita`() {
+        val v = validator.validate(waScreen(SimpleDatum("Saldo", "Saldo: $4,820", "n2")), waState())
+        assertEquals("$4,820", v.screen!!.data.single().value)
+    }
+
+    @Test fun `la pregunta guiada siempre lleva signos y cae a una general si no sirve`() {
+        fun q(raw: String?) = validator.validate(waScreen(question = raw), waState()).screen!!.guidedQuestion
+        val general = DefaultSimpleScreenValidator.GENERAL_QUESTION
+        assertEquals("¿Deseas hablar con Ana o con Luis?", q("Deseas hablar con Ana o con Luis"))
+        assertEquals("¿Con quién quieres hablar?", q(" ¿Con quién quieres hablar? "))
+        assertEquals("¿Qué quieres hacer?", q("Qué quieres hacer."))
+        assertEquals("¿Qué hacemos?", q("¿¿Qué hacemos??"))
+        assertEquals("¿Qué quieres hacer?", q("¡Hola! ¿Qué quieres hacer?"))
+        assertEquals("¿Cuál prefieres?", q("Veo tres opciones. ¿Cuál prefieres? ¡Dime!"))
+        assertEquals(general, q(null))
+        assertEquals(general, q("  "))
+        assertEquals(general, q("¿?"))
+        assertEquals(general, q("¡Hola! ¡Vamos!"))
+        assertEquals(general, q("¿Quieres abrir n3 o n4?"))
+        assertEquals(general, q("¿" + "Quieres hacer algo muy largo ".repeat(5) + "?"))
+        assertEquals("¿Qué quieres hacer?", general)
     }
 
     @Test fun `textos y nodos repetidos se quedan con la primera`() {
@@ -191,7 +281,7 @@ class DefaultSimpleScreenValidatorTest {
         assertEquals(1, v.droppedData)
         assertFalse(s.options[2].sensitive, "cancelar cita no es dinero ni borrado")
         assertTrue(s.options[3].sensitive, "el nodo dice «Cerrar sesión»")
-        assertNull(s.guidedQuestion)
+        assertEquals(DefaultSimpleScreenValidator.GENERAL_QUESTION, s.guidedQuestion)
     }
 
     @Test fun `WhatsApp de prueba sin datos inventados`() {
@@ -218,6 +308,6 @@ class DefaultSimpleScreenValidatorTest {
     @Test fun `titulo y pregunta se recortan y una pregunta vacia queda null`() {
         val v = validator.validate(sampleBankScreen().copy(title = "  Mi Banco ", guidedQuestion = "  "), sampleBankState())
         assertEquals("Mi Banco", v.screen!!.title)
-        assertNull(v.screen!!.guidedQuestion)
+        assertEquals(DefaultSimpleScreenValidator.GENERAL_QUESTION, v.screen!!.guidedQuestion)
     }
 }

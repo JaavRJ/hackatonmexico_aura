@@ -54,7 +54,10 @@ data class SimpleScreen(
     @SerialName("pregunta_guiada") val guidedQuestion: String? = null
 ) {
     companion object {
+        /** Lo que se le pide al modelo; con menos se reintenta una vez. */
         const val MIN_OPTIONS = 3
+        /** Lo mínimo que se acepta dibujar tras reintentar (el validador no deja pasar menos). */
+        const val MIN_ACCEPTED_OPTIONS = 2
         const val MAX_OPTIONS = 5
         /** En grado Ligero solo se muestran las primeras. */
         const val LIGHT_OPTIONS = 3
@@ -78,8 +81,8 @@ interface ScreenSimplifier {
 }
 
 /**
- * Resultado de validar. [screen] null = quedaron menos de [SimpleScreen.MIN_OPTIONS] opciones válidas
- * (no se dibuja; se sigue en modo Normal). Los contadores alimentan la métrica de PLAN §11.
+ * Resultado de validar. [screen] null = quedaron menos de [SimpleScreen.MIN_ACCEPTED_OPTIONS] opciones válidas
+ * (no se dibuja; se sigue en modo Normal; ver MIN_ACCEPTED_OPTIONS). Los contadores alimentan la métrica de PLAN §11.
  */
 data class SimpleValidation(
     val screen: SimpleScreen?,
