@@ -3,7 +3,7 @@
 Creado: 18 de noviembre de 2026. Última actualización: 4 de diciembre de 2026.
 
 > **¿Eres del equipo y vienes a trabajar?** Ve directo a la **§16** (cómo arrancar, cómo tomar una tarea y el tablero de tareas libres). Lo demás es contexto y el historial de lo que ya se hizo.
-Rama de trabajo: `feat/modos-aura` (sale de `fix/resultados-interfaz`, commit `ce8a24c`); `main` tiene integrado hasta el PR #5.
+Rama de trabajo: `feat/modos-aura` (sale de `fix/resultados-interfaz`, commit `ce8a24c`); `main` incluye esta integración desde el 4 dic 2026.
 Origen: *Proyecto 2: Definición de propuestas con Design Thinking* (AURA Lab, IHC 6BM2).
 
 ## 0. Estado actual (4 dic 2026)

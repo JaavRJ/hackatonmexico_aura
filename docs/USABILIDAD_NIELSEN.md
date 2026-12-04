@@ -1,6 +1,8 @@
 # AURA: usabilidad, revisiones y configuración
 
-14 de octubre de 2026.
+14 de octubre de 2026. Actualizado el 4 de diciembre de 2026.
+
+> Las secciones «Comportamiento implementado» y «Configuración» describen el **modo Normal**. El modo Simple, las respuestas sugeridas y el uso sin internet están en «Lo agregado después».
 
 ## Comportamiento implementado
 
@@ -23,24 +25,51 @@ Desde Configurar AURA se guardan automáticamente:
 - Lectura en voz alta de revisiones y resultados. Las preguntas de aclaración conservan su flujo de conversación.
 - Espera por silencio de 3, 5, 8 o 10 segundos. Se aplica al autoenvío y a las opciones del reconocedor de Android; cada motor puede interpretar estas opciones de forma diferente.
 
+## Lo agregado después
+
+### Modo Simple («Ver esta pantalla más simple», en la hoja de AURA)
+
+- Redibuja la pantalla de la app con pocas tarjetas grandes (mínimo 72 dp), un ícono de un catálogo fijo, un globo con lo que AURA dice y «Ver la app normal» para salir.
+- Tres grados en «Pantallas más simples»: **Ligero** (atajos sobre la app), **Tarjetas** (predeterminado) y **Guiado** (una pregunta, siempre en voz alta). En Tarjetas la voz depende de la preferencia de resultados hablados.
+- Tocar una tarjeta hace la tarea completa y muestra la respuesta en grande, con «Regresar».
+- Una tarjeta sensible avisa «te pido confirmar» y abre una confirmación («Sí, continuar» / «No, regresar»), también en modo turbo.
+- Tarjeta roja para llamar al familiar guardado; sin el permiso de llamadas abre el marcador.
+- En apps protegidas (bancos, IMSS Digital, SAT) solo lee la pantalla y dice dónde tocar; no toca nada.
+- Los datos grandes y las cifras del resultado se comparan con la pantalla; lo que no aparece no se muestra.
+- Colores propios (`SimpleColors`, claro y oscuro), distintos de `AuraPalette`.
+
+### Respuestas sugeridas
+
+- Propone respuestas a mensajes de WhatsApp, Telegram y Mensajes (grupos todavía no). No envía nada hasta que la persona elige una.
+- Requiere «Acceso a notificaciones»; la sección explica cómo darlo y quitarlo, y se puede apagar.
+
+### Usar AURA sin internet
+
+- Descarga opcional del ayudante con progreso, espacio libre y mensajes de fallo recuperables.
+- La persona elige «Teléfono y nube» o «Solo en el teléfono» (esta última solo permite abrir aplicaciones).
+
 ## Relación con las diez heurísticas
 
 | Heurística | Evidencia en la implementación |
 | --- | --- |
-| Estado visible | Progreso superior compacto, texto de escucha/procesamiento, anuncios accesibles y resultados visibles/hablados. |
-| Lenguaje familiar | Frases de acción breves, petición en lenguaje natural e instrucciones para activar la ayuda. |
-| Control y libertad | Corrección de peticiones, cancelación explícita y salida de emergencia que detiene la tarea. Cancelar no deshace acciones previas. |
-| Consistencia | Una sola paleta (`AuraPalette`) para Compose y ventanas flotantes, en claro y oscuro. Verde = Confirmar/Continuar y rojo = Cancelar en todas las decisiones. Glosario único en `AuraTexts`: "petición" (lo que dices), "tarea" (lo que hace AURA), "AURA" (nunca "el asistente"). |
-| Prevención de errores | Confirmación final, comprobación de pantalla, validación de controles y protección adicional para acciones sensibles. |
-| Reconocer antes que recordar | Ejemplos visibles, transcripción, estado de permisos y resumen antes de confirmar. |
-| Flexibilidad y eficiencia | Voz/escritura, ejemplos ejecutables, preferencias persistentes y modo turbo opcional. |
-| Diseño minimalista | Barra de estado compacta con Cancelar, mensajes cortos y secciones de ayuda/configuración separadas del inicio. |
-| Recuperación de errores | Avisos temporales y corrección de la petición conservada. Una operación final incierta no se repite automáticamente. |
-| Ayuda y documentación | Ayuda dentro de la aplicación con preparación, ejemplos, cancelación, fallos, privacidad y límites. |
+| Estado visible | Progreso superior compacto, texto de escucha/procesamiento, anuncios accesibles y resultados visibles/hablados. En Simple: «Estoy leyendo la pantalla…», «Haciendo «…»…» y «Buscando la respuesta…». |
+| Lenguaje familiar | Frases de acción breves, petición en lenguaje natural e instrucciones para activar la ayuda. En Simple las tarjetas usan palabras de todos los días, no el nombre del botón. |
+| Control y libertad | Corrección de peticiones, cancelación explícita y salida de emergencia que detiene la tarea. Cancelar no deshace acciones previas. En Simple: «Ver la app normal» y «Regresar». |
+| Consistencia | Una sola paleta (`AuraPalette`) para Compose y ventanas flotantes, en claro y oscuro. Verde = Confirmar/Continuar y rojo = Cancelar en todas las decisiones. Glosario único en `AuraTexts`: "petición" (lo que dices), "tarea" (lo que hace AURA), "AURA" (nunca "el asistente"). En el modo Simple se usa otra paleta y los botones de confirmación no son verde/rojo: es una inconsistencia entre modos, pendiente de revisar. |
+| Prevención de errores | Confirmación final, comprobación de pantalla, validación de controles y protección adicional para acciones sensibles. En Simple toda tarjeta exige un botón real de la pantalla. El agente pregunta antes de inventar un texto, una hora o un número. |
+| Reconocer antes que recordar | Ejemplos visibles, transcripción, estado de permisos y resumen antes de confirmar. En Simple las opciones están a la vista y, en Guiado, se dicen en voz alta. |
+| Flexibilidad y eficiencia | Voz/escritura, ejemplos ejecutables, preferencias persistentes y modo turbo opcional. Tres grados de simplificación, respuesta por voz y respuestas sugeridas. |
+| Diseño minimalista | Barra de estado compacta con Cancelar, mensajes cortos y secciones de ayuda/configuración separadas del inicio. Simple muestra como máximo 5 opciones y 3 datos. |
+| Recuperación de errores | Avisos temporales y corrección de la petición conservada. Una operación final incierta no se repite automáticamente. Si no se puede simplificar, Simple lo dice y deja usar la app normal. |
+| Ayuda y documentación | Ayuda dentro de la aplicación con preparación, ejemplos, cancelación, fallos, privacidad y límites. Las secciones de modo Simple, respuestas y uso sin internet explican qué hacen y qué datos salen del teléfono. |
 
 Esta relación documenta decisiones implementadas; no certifica cumplimiento completo ni sustituye pruebas con personas mayores.
 
 ## Validación automática
+
+**4 de diciembre de 2026**, tras integrar las dos versiones del modo Simple: 530 pruebas de `:app`, 29 de `:spike-gemma` y 26 de `:spike-gestos` sin fallos; Lint sin errores. El modo Simple se probó en emulador antes de esa integración, no después; **no hay prueba en teléfono ni con personas mayores** del modo Simple. Las pruebas pendientes están en `docs/PLAN_MODOS_AURA.md` §16.3.
+
+Lo que sigue es el registro del 14 de octubre.
 
 Se ejecutaron `:app:assembleDebug :app:testDebugUnitTest :app:lintDebug` con JDK 17 y el SDK local: `BUILD SUCCESSFUL`. Resultado: 43 pruebas, sin fallos, errores ni pruebas omitidas. Android Lint: 0 errores y 33 advertencias. Algunas comprobaciones de Compose no se cargan por incompatibilidad con el analizador del AGP configurado; ese resultado no equivale a una revisión completa de accesibilidad. No se alteró la versión de AGP que ya estaba modificada localmente ni se añadieron supresiones o baseline para ocultar errores.
 
@@ -67,6 +96,10 @@ Prueba sugerida en teléfono con cuentas de prueba:
 9. Probar las esperas de voz, la lectura de resultados y la persistencia de preferencias tras cerrar AURA.
 10. Revisar progreso superior, Cancelar y confirmaciones con letra ampliada, pantalla pequeña y TalkBack.
 
+
+## Historial de ajustes
+
+Registro cronológico; algunas medidas descritas aquí se retiraron después.
 
 ## Ajuste de interfaz tras revisión del usuario
 
