@@ -294,7 +294,7 @@ class ConserjeOverlayService(private val context: Context) : NormalSurface {
         validator = AuraContainer.simpleScreenValidator,
         cache = AuraContainer.simpleScreenCache,
         signer = AuraContainer.screenSigner,
-        tapper = AccessibilityNodeTapper(AuraContainer.screenStabilizer),
+        tapper = AccessibilityNodeTapper(AuraContainer.screenStabilizer, AuraContainer.screenSigner),
         level = { preferences.simplifyLevel },
         turbo = { preferences.turbo },
         messagingApp = { preferences.messagingApp },
@@ -336,6 +336,8 @@ class ConserjeOverlayService(private val context: Context) : NormalSurface {
     }
 
     init {
+        // Durante un gesto de AURA la ventana del modo Simple deja pasar el toque sin quitarse.
+        TouchLockManager.passthroughListener = { active -> composeHost.setSimpleTouchable(!active) }
         context.applicationContext.registerComponentCallbacks(trimCallbacks)
         try {
             replyCoordinator.start()
@@ -673,6 +675,7 @@ class ConserjeOverlayService(private val context: Context) : NormalSurface {
             try {
                 simpleModeInstance?.detach()
                 simpleModeInstance = null
+                TouchLockManager.passthroughListener = null
                 composeHost.hideSimpleScreen()
                 normalMode.detach()
                 composeHost.hideBanner()

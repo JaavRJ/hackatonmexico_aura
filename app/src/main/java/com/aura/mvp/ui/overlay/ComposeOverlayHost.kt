@@ -9,6 +9,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -58,6 +62,7 @@ import com.aura.mvp.engine.contracts.SimpleScreenHost
 import com.aura.mvp.engine.contracts.SimpleScreenState
 import com.aura.mvp.modes.simple.SimplePresentation
 import com.aura.mvp.modes.simple.SimpleWindowKind
+import com.aura.mvp.modes.simple.SimpleWindowPolicy
 import com.aura.mvp.ui.simple.SimpleScreenContent
 import com.aura.mvp.presentation.AuraTexts
 import com.aura.mvp.presentation.theme.AuraPalette
@@ -217,7 +222,7 @@ class ComposeOverlayHost(
         }
         simpleCallbacks = wrapper
         simpleState = state
-        val kind = SimplePresentation.windowKind(state)
+        val kind = SimpleWindowPolicy.kindFor(state, simpleKind)
         if (kind == SimpleWindowKind.NONE) {
             simpleWindow.hide()
             simpleKind = null
@@ -253,8 +258,21 @@ class ComposeOverlayHost(
         simpleWindow.show(params, afterShown = { it.announceForAccessibility(SimplePresentation.announcement(state)) }) {
             val s = simpleState
             val c = simpleCallbacks
-            if (s != null && c != null) SimpleScreenContent(s, c)
+            if (s is SimpleScreenState.Working) WorkingCover(s.description)
+            else if (s != null && c != null) SimpleScreenContent(s, c)
         }
+    }
+
+    /**
+     * Mientras un gesto de AURA cruza hacia la app, la ventana del modo Simple se vuelve intocable
+     * (FLAG_NOT_TOUCHABLE) pero sigue puesta: así el toque llega a la app y la app no se ve.
+     */
+    fun setSimpleTouchable(touchable: Boolean) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { setSimpleTouchable(touchable) }
+            return
+        }
+        simpleWindow.updateFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE, set = !touchable)
     }
 
     override fun hideSimpleScreen() {
@@ -302,6 +320,16 @@ class ComposeOverlayHost(
 
         val isShown: Boolean get() = view != null
 
+        /** Pone o quita [flag] en la ventana puesta (si hay). */
+        fun updateFlags(flag: Int, set: Boolean) {
+            val v = view ?: return
+            val lp = v.layoutParams as? WindowManager.LayoutParams ?: return
+            val updated = if (set) lp.flags or flag else lp.flags and flag.inv()
+            if (updated == lp.flags) return
+            lp.flags = updated
+            runCatching { windowManager.updateViewLayout(v, lp) }
+        }
+
         fun announce(text: String) { view?.let { v -> v.post { v.announceForAccessibility(text) } } }
 
         fun hide() {
@@ -309,6 +337,28 @@ class ComposeOverlayHost(
             owner?.destroy()
             view = null
             owner = null
+        }
+    }
+}
+
+/** Vista de «AURA trabaja» a pantalla completa y opaca: tapa la app mientras se toca y se lee la siguiente. */
+@Composable
+private fun WorkingCover(description: String) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val uiMode = context.resources.configuration.uiMode
+    val scheme = remember(uiMode) { AuraPalette.scheme(context) }
+    Box(Modifier.fillMaxSize().background(Color(scheme.background)), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.padding(horizontal = 24.dp).semantics(mergeDescendants = true) {
+                liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite
+            },
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            androidx.compose.material3.CircularProgressIndicator(
+                Modifier.size(56.dp), color = Color(scheme.primary), strokeWidth = 5.dp
+            )
+            Spacer(Modifier.size(18.dp))
+            Text(description, color = Color(scheme.onSurface), fontSize = 24.sp, textAlign = TextAlign.Center)
         }
     }
 }

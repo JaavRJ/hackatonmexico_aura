@@ -83,6 +83,7 @@ class SimpleModeTest {
         val taps = mutableListOf<Pair<String, ScreenState>>()
         var result = true
         var gate: CompletableDeferred<Unit>? = null
+        override var lastTapHadNoEffect = false
         override suspend fun tap(nodeId: String, state: ScreenState): Boolean {
             taps += nodeId to state
             gate?.await()
@@ -268,6 +269,24 @@ class SimpleModeTest {
         assertTrue(r.current is SimpleScreenState.Showing)
         advanceTimeBy(9_000); runCurrent()
         assertNull(r.host.banner, "el aviso se quita solo")
+    }
+
+    @Test fun `entre pasos nunca se quita la ventana ni se ve la app`() = runTest {
+        val r = started()
+        r.mode.onOptionChosen(r.option("Hablar con el banco")); runCurrent()
+        assertEquals(0, r.screenHost.hides, "no hay hideSimpleScreen entre pasos")
+        assertTrue(r.screenHost.shown.any { it is SimpleScreenState.Working })
+        assertTrue(r.current is SimpleScreenState.Showing)
+        r.mode.stop()
+        assertEquals(1, r.screenHost.hides, "solo al salir del modo")
+    }
+
+    @Test fun `si el toque no cambio nada avisa que no funciono en vez de repetir sin decir`() = runTest {
+        val r = started()
+        r.tapper.result = false
+        r.tapper.lastTapHadNoEffect = true
+        r.mode.onOptionChosen(r.option("Hablar con el banco")); runCurrent()
+        assertEquals(SimpleTexts.NO_EFFECT, r.host.banner?.text)
     }
 
     @Test fun `doble toque solo toca una vez`() = runTest {

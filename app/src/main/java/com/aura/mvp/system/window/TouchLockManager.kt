@@ -35,6 +35,14 @@ class TouchLockManager(private val context: Context) {
         @Volatile
         var activeInstance: TouchLockManager? = null
             private set
+
+        /**
+         * Se llama (hilo principal) al empezar y al terminar un gesto sintético. El modo Simple lo usa para
+         * volver intocable su ventana a pantalla completa mientras el gesto cruza hacia la app, sin quitarla
+         * (así la app de abajo no se ve entre pasos).
+         */
+        @Volatile
+        var passthroughListener: ((Boolean) -> Unit)? = null
     }
 
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -194,6 +202,7 @@ class TouchLockManager(private val context: Context) {
      */
     fun setPassthrough(enabled: Boolean) {
         runOnMain {
+            runCatching { passthroughListener?.invoke(enabled) }
             val view = overlayView ?: return@runOnMain
             syntheticGestureActive = enabled
             cancelButton?.isEnabled = !enabled
