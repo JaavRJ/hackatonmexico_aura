@@ -79,6 +79,8 @@ import timber.log.Timber
 class ComposeOverlayHost(
     override val context: Context,
     private val windowType: Int = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+    /** WindowManager y tipo para la ventana del modo Simple (accesibilidad); null = el de aplicación. */
+    private val simpleWindowTarget: () -> Pair<WindowManager, Int>? = { null },
 ) : OverlayHost, ReplyCardHost, SimpleScreenHost {
 
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -88,7 +90,7 @@ class ComposeOverlayHost(
     private val replyCard = ComposeWindow()
     private var replyState by mutableStateOf<ReplyCardState?>(null)
     private var replyCallbacks by mutableStateOf<ReplyCardCallbacks?>(null)
-    private val simpleWindow = ComposeWindow()
+    private val simpleWindow = ComposeWindow(simpleWindowTarget)
     private var simpleState by mutableStateOf<SimpleScreenState?>(null)
     private var simpleCallbacks by mutableStateOf<SimpleScreenCallbacks?>(null)
     /** Tipo de la ventana del modo Simple que está puesta (null = ninguna). */
@@ -258,8 +260,7 @@ class ComposeOverlayHost(
         simpleWindow.show(params, afterShown = { it.announceForAccessibility(SimplePresentation.announcement(state)) }) {
             val s = simpleState
             val c = simpleCallbacks
-            if (s is SimpleScreenState.Working) WorkingCover(s.description)
-            else if (s != null && c != null) SimpleScreenContent(s, c)
+            if (s != null && c != null) SimpleScreenContent(s, c)
         }
     }
 
@@ -289,7 +290,8 @@ class ComposeOverlayHost(
     private fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()
 
     /** Una ventana con un ComposeView y su ciclo de vida propio. */
-    private inner class ComposeWindow {
+    private inner class ComposeWindow(private val target: () -> Pair<WindowManager, Int>? = { null }) {
+        private var wm: WindowManager = windowManager
         private var view: ComposeView? = null
         private var owner: OverlayLifecycleOwner? = null
 
@@ -299,6 +301,7 @@ class ComposeOverlayHost(
             content: @Composable () -> Unit,
         ) {
             hide()
+            target()?.let { (manager, type) -> wm = manager; params.type = type } ?: run { wm = windowManager }
             val newOwner = OverlayLifecycleOwner()
             val composeView = ComposeView(context).apply {
                 setViewTreeLifecycleOwner(newOwner)
@@ -307,7 +310,7 @@ class ComposeOverlayHost(
                 setContent { CompositionLocalProvider(LocalIndication provides ripple()) { content() } }
             }
             try {
-                windowManager.addView(composeView, params)
+                wm.addView(composeView, params)
                 newOwner.resume()
                 view = composeView
                 owner = newOwner
@@ -327,38 +330,20 @@ class ComposeOverlayHost(
             val updated = if (set) lp.flags or flag else lp.flags and flag.inv()
             if (updated == lp.flags) return
             lp.flags = updated
-            runCatching { windowManager.updateViewLayout(v, lp) }
+            // Ventana de aplicación (sin servicio): Android 12+ solo deja pasar toques bajo ventanas con opacidad <= 0.8.
+            if (flag == WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE && lp.type == WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY) {
+                lp.alpha = if (set) 0.8f else 1f
+            }
+            runCatching { wm.updateViewLayout(v, lp) }
         }
 
         fun announce(text: String) { view?.let { v -> v.post { v.announceForAccessibility(text) } } }
 
         fun hide() {
-            view?.let { runCatching { windowManager.removeView(it) } }
+            view?.let { runCatching { wm.removeView(it) } }
             owner?.destroy()
             view = null
             owner = null
-        }
-    }
-}
-
-/** Vista de «AURA trabaja» a pantalla completa y opaca: tapa la app mientras se toca y se lee la siguiente. */
-@Composable
-private fun WorkingCover(description: String) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val uiMode = context.resources.configuration.uiMode
-    val scheme = remember(uiMode) { AuraPalette.scheme(context) }
-    Box(Modifier.fillMaxSize().background(Color(scheme.background)), contentAlignment = Alignment.Center) {
-        Column(
-            Modifier.padding(horizontal = 24.dp).semantics(mergeDescendants = true) {
-                liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite
-            },
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            androidx.compose.material3.CircularProgressIndicator(
-                Modifier.size(56.dp), color = Color(scheme.primary), strokeWidth = 5.dp
-            )
-            Spacer(Modifier.size(18.dp))
-            Text(description, color = Color(scheme.onSurface), fontSize = 24.sp, textAlign = TextAlign.Center)
         }
     }
 }

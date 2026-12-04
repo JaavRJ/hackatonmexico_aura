@@ -81,11 +81,12 @@ class SimpleModeTest {
 
     private class FakeTapper : NodeTapper {
         val taps = mutableListOf<Pair<String, ScreenState>>()
+        val retryFlags = mutableListOf<Boolean>()
         var result = true
         var gate: CompletableDeferred<Unit>? = null
         override var lastTapHadNoEffect = false
-        override suspend fun tap(nodeId: String, state: ScreenState): Boolean {
-            taps += nodeId to state
+        override suspend fun tap(nodeId: String, state: ScreenState, allowRetry: Boolean): Boolean {
+            taps += nodeId to state; retryFlags += allowRetry
             gate?.await()
             return result
         }
@@ -279,6 +280,32 @@ class SimpleModeTest {
         assertTrue(r.current is SimpleScreenState.Showing)
         r.mode.stop()
         assertEquals(1, r.screenHost.hides, "solo al salir del modo")
+    }
+
+    @Test fun `una tarjeta sensible o con confirmacion no permite reintento y una inocua si`() = runTest {
+        val r = started()
+        r.mode.onOptionChosen(r.option("Hablar con el banco")); runCurrent()
+        assertEquals(listOf(true), r.tapper.retryFlags)
+        val r2 = Rig(this, screen = sampleWhatsAppChatState()).also {
+            it.simplifier.result = sampleBankScreen().copy(
+                title = "Laura", data = emptyList(),
+                options = listOf(SimpleOption("Llamar a Laura", nodeId = "n2"), SimpleOption("Videollamada", nodeId = "n3"), SimpleOption("Volver", nodeId = "n0"))
+            )
+        }
+        started(r2)
+        r2.mode.onOptionChosen(r2.option("Llamar a Laura")); runCurrent()
+        r2.host.decide?.invoke(true); runCurrent()
+        assertEquals(listOf(false), r2.tapper.retryFlags, "llamar es acción final")
+    }
+
+    @Test fun `si tras tocar la app pasa a banco la cubierta se cambia por el aviso`() = runTest {
+        val r = started()
+        r.tapper.gate = CompletableDeferred()
+        r.mode.onOptionChosen(r.option("Hablar con el banco")); runCurrent()
+        assertTrue(r.current is SimpleScreenState.Working)
+        r.blocked = SimpleTexts.SUSPENDED
+        r.tapper.gate!!.complete(Unit); runCurrent()
+        assertTrue(r.current is SimpleScreenState.Unavailable, "no se queda la vista Trabajando")
     }
 
     @Test fun `si el toque no cambio nada avisa que no funciono en vez de repetir sin decir`() = runTest {

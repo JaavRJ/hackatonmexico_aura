@@ -6,28 +6,40 @@ import org.junit.jupiter.api.Test
 
 class NodeRelocatorTest {
     private val target = ScreenNode(
-        "n3", text = "Buscar", className = "android.widget.EditText", viewIdResourceName = "app:id/search",
-        isEditable = true, isClickable = true, bounds = listOf(0, 0, 10, 10), treePath = listOf(0, 1)
+        "n3", text = "Buscar", className = "EditText", viewIdResourceName = "app:id/search",
+        isEditable = true, isClickable = true, bounds = listOf(0, 100, 500, 160), treePath = listOf(0, 1, 2)
     )
+    private val original = listOf(target, ScreenNode("n1", text = "Otra cosa", className = "TextView"))
 
-    @Test fun `halla el nodo movido si es unico`() {
-        val moved = target.copy(nodeId = "n9", bounds = listOf(0, 50, 10, 60), treePath = listOf(0, 2, 4))
-        val other = target.copy(nodeId = "n1", text = "Otra cosa")
-        assertEquals("n9", NodeRelocator.find(target, listOf(other, moved))?.nodeId)
+    @Test fun `halla el nodo movido con el mismo padre`() {
+        val moved = target.copy(nodeId = "n9", bounds = listOf(0, 900, 500, 960), treePath = listOf(0, 1, 5))
+        assertEquals("n9", NodeRelocator.find(target, listOf(original[1], moved), original)?.nodeId)
     }
 
-    @Test fun `con dos coincidencias no adivina`() {
-        assertNull(NodeRelocator.find(target, listOf(target.copy(nodeId = "a"), target.copy(nodeId = "b"))))
+    @Test fun `halla el nodo movido con otro padre pero limites cercanos`() {
+        val moved = target.copy(nodeId = "n9", bounds = listOf(0, 160, 500, 220), treePath = listOf(0, 2, 1, 0))
+        assertEquals("n9", NodeRelocator.find(target, listOf(moved), original)?.nodeId)
     }
 
-    @Test fun `sin ninguna coincidencia o deshabilitado devuelve null`() {
-        assertNull(NodeRelocator.find(target, listOf(target.copy(text = "Otro"))))
-        assertNull(NodeRelocator.find(target, listOf(target.copy(isEnabled = false))))
+    @Test fun `sin ancla no reubica`() {
+        val far = target.copy(nodeId = "n9", bounds = listOf(0, 1500, 500, 1560), treePath = listOf(3, 4, 5, 6))
+        assertNull(NodeRelocator.find(target, listOf(far), original))
     }
 
-    @Test fun `un nodo sin identidad no se reubica`() {
-        val anon = ScreenNode("n1", className = "android.view.View", isClickable = true)
-        assertNull(NodeRelocator.find(anon, listOf(anon.copy(nodeId = "n2"))))
+    @Test fun `con dos coincidencias vivas no adivina`() {
+        assertNull(NodeRelocator.find(target, listOf(target.copy(nodeId = "a"), target.copy(nodeId = "b")), original))
+    }
+
+    @Test fun `si en la lectura original ya era ambiguo no reubica`() {
+        val twin = target.copy(nodeId = "n7", treePath = listOf(0, 1, 3))
+        assertNull(NodeRelocator.find(target, listOf(target.copy(nodeId = "a")), original + twin))
+    }
+
+    @Test fun `sin coincidencia, deshabilitado o sin identidad devuelve null (no se pudo reubicar)`() {
+        assertNull(NodeRelocator.find(target, listOf(target.copy(text = "Otro")), original))
+        assertNull(NodeRelocator.find(target, listOf(target.copy(isEnabled = false)), original))
+        val anon = ScreenNode("n1", className = "View", isClickable = true)
+        assertNull(NodeRelocator.find(anon, listOf(anon.copy(nodeId = "n2")), listOf(anon)))
     }
 
     @Test fun `la lectura nunca elige el paquete de AURA`() {

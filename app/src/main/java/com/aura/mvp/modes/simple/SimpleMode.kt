@@ -56,7 +56,7 @@ interface SimpleSurface {
 
 /** Toca el nodo [nodeId] de [state] en la app real y espera a que la pantalla se asiente. Hilo principal. */
 fun interface NodeTapper {
-    suspend fun tap(nodeId: String, state: ScreenState): Boolean
+    suspend fun tap(nodeId: String, state: ScreenState, allowRetry: Boolean): Boolean
 
     /** true si el último toque (y su reintento) no cambió la pantalla: se avisa en vez de repetir las tarjetas. */
     val lastTapHadNoEffect: Boolean get() = false
@@ -271,8 +271,10 @@ class SimpleMode(
         val working = SimpleTexts.working(option.text)
         show(SimpleScreenState.Working(working))
         surface.lockTouches(working) { launchTask { refresh() } }
+        // Reintentar con un toque real solo en tarjetas inocuas (ni sensibles ni confirmadas ni acción final).
+        val allowRetry = !option.sensitive && !ask && validation !is ActionSandbox.ValidationResult.RequiresConfirmation
         val tapped = try {
-            tapper.tap(nodeId, state)
+            tapper.tap(nodeId, state, allowRetry)
         } finally {
             surface.unlockTouches()
         }

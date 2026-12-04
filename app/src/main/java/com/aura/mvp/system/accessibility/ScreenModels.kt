@@ -35,6 +35,9 @@ data class ScreenNode(
     val isScrollable: Boolean = false,
     /** Whether this element is currently checked (for toggles) */
     val isChecked: Boolean = false,
+    /** Whether this element is a toggle-like control (checkbox, switch...) or is selected (tabs, chips) */
+    val isCheckable: Boolean = false,
+    val isSelected: Boolean = false,
     /** Whether this element is enabled */
     val isEnabled: Boolean = true,
     /** Whether this element is currently focused */

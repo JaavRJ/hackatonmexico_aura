@@ -472,6 +472,7 @@ class AuraAccessibilityService : AccessibilityService() {
             mainHandler.removeCallbacks(pending.start)
             if (!pending.result.isCompleted) pending.result.cancel()
             runCatching { pending.lock?.setPassthrough(false) }
+            TouchLockManager.notifyGesture(false)
             if (pendingGesture === pending) pendingGesture = null
         }
     }
@@ -480,11 +481,18 @@ class AuraAccessibilityService : AccessibilityService() {
         if (pendingGesture != null) return false
         val lock = TouchLockManager.activeInstance
         val result = CompletableDeferred<Boolean>()
+        // Primero la ventana del modo Simple (intocable), luego el bloqueo; si algo falla se restaura todo.
+        TouchLockManager.notifyGesture(true)
         try { lock?.setPassthrough(true) }
-        catch (error: Exception) { return false }
+        catch (error: Exception) {
+            runCatching { lock?.setPassthrough(false) }
+            TouchLockManager.notifyGesture(false)
+            return false
+        }
         fun complete(success: Boolean) {
             if (result.isCompleted) return
             runCatching { lock?.setPassthrough(false) }
+            TouchLockManager.notifyGesture(false)
             result.complete(success)
         }
         val start = Runnable {
@@ -503,7 +511,8 @@ class AuraAccessibilityService : AccessibilityService() {
         }
         pendingGesture = PendingGesture(result, lock, start)
         // Give WindowManager time to withdraw the overlay's input surface before injecting.
-        mainHandler.postDelayed(start, 120L)
+        // Con la ventana del modo Simple puesta, además hay que esperar a que se aplique NOT_TOUCHABLE.
+        mainHandler.postDelayed(start, if (TouchLockManager.passthroughListener != null) 250L else 120L)
         return true
     }
 
@@ -544,7 +553,7 @@ class AuraAccessibilityService : AccessibilityService() {
                 }
 
                 val target = screenState?.resolveNode(action.elementId) ?: return false
-                val node = resolveLiveNode(target, screenState.activePackage, relocate) ?: return false
+                val node = resolveLiveNode(target, screenState.activePackage, relocate, screenState.nodes) ?: return false
                 try {
                     if (!node.isEnabled) false
                     else if (tapNode(node)) true
@@ -632,16 +641,18 @@ class AuraAccessibilityService : AccessibilityService() {
     /**
      * Toque «real» para cuando ACTION_CLICK no cambió nada (p. ej. un campo de Instagram): si el nodo es
      * editable le pide foco y clic, y siempre despacha un toque físico en el centro de sus límites.
-     * Quien llama espera el gesto con [awaitPendingGesture]. Reubica el nodo si se movió.
+     * Quien llama espera el gesto con [awaitPendingGesture] (null = no hubo gesto). Reubica el nodo si se movió.
      */
     fun tapNodeAsGesture(target: ScreenNode, state: ScreenState): Boolean {
         if (isSuspended) return false
-        val node = resolveLiveNode(target, state.activePackage, relocate = true) ?: return false
+        val node = resolveLiveNode(target, state.activePackage, relocate = true, original = state.nodes) ?: return false
         try {
             if (!node.isEnabled) return false
             if (target.isEditable) {
+                // Solo foco; si no hay foco, el gesto (nunca clic + gesto: sería doble clic).
                 node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
-                node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                node.refresh()
+                if (node.isFocused) return true
             }
             val b = Rect().also { node.getBoundsInScreen(it) }
             if (b.isEmpty) return false
@@ -653,18 +664,18 @@ class AuraAccessibilityService : AccessibilityService() {
      * Resolve the original window/path and reject nodes changed while the LLM was thinking.
      * Con [relocate] (modo Simple), si el nodo se movió lo vuelve a buscar por atributos y solo lo da si es único.
      */
-    private fun resolveLiveNode(target: ScreenNode, expectedPackage: String?, relocate: Boolean = false): AccessibilityNodeInfo? {
+    private fun resolveLiveNode(target: ScreenNode, expectedPackage: String?, relocate: Boolean = false, original: List<ScreenNode> = emptyList()): AccessibilityNodeInfo? {
         resolveLiveNodeExact(target, expectedPackage)?.let { return it }
         if (!relocate) return null
-        return relocateLiveNode(target, expectedPackage)
+        return relocateLiveNode(target, expectedPackage, original)
     }
 
-    private fun relocateLiveNode(target: ScreenNode, expectedPackage: String?): AccessibilityNodeInfo? {
+    private fun relocateLiveNode(target: ScreenNode, expectedPackage: String?, original: List<ScreenNode>): AccessibilityNodeInfo? {
         val roots = getScreenRoots()
         try {
             val usable = roots.filter { it.packageName?.toString() == expectedPackage }
             val fresh = ScreenTreeSerializer().serialize(usable)
-            val picked = NodeRelocator.find(target, fresh.nodes) ?: run {
+            val picked = NodeRelocator.find(target, fresh.nodes, original) ?: run {
                 Timber.w("resolveLiveNode: no se pudo reubicar el nodo")
                 return null
             }

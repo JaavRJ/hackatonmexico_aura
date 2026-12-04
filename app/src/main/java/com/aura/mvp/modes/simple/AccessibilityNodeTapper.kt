@@ -1,7 +1,5 @@
 package com.aura.mvp.modes.simple
 
-import com.aura.mvp.engine.contracts.ScreenSignature
-import com.aura.mvp.engine.contracts.ScreenSigner
 import com.aura.mvp.engine.contracts.ScreenStabilizer
 import com.aura.mvp.orchestration.PostActionSettler
 import com.aura.mvp.orchestration.agent.AgentAction
@@ -17,42 +15,48 @@ import timber.log.Timber
  * comprueba que el nodo de la lectura siga siendo el mismo control (si la pantalla cambió, no toca) y
  * no hace nada con una app de banco al frente. Después espera a que la pantalla se asiente.
  */
-class AccessibilityNodeTapper(
-    stabilizer: ScreenStabilizer,
-    private val signer: ScreenSigner
-) : NodeTapper {
+class AccessibilityNodeTapper(stabilizer: ScreenStabilizer) : NodeTapper {
 
     private val settler = PostActionSettler(stabilizer)
 
     override var lastTapHadNoEffect: Boolean = false
         private set
 
-    override suspend fun tap(nodeId: String, state: ScreenState): Boolean {
+    override suspend fun tap(nodeId: String, state: ScreenState, allowRetry: Boolean): Boolean {
         lastTapHadNoEffect = false
         val service = AuraAccessibilityService.instance ?: return false
         if (AuraAccessibilityService.isSuspended) return false
         val action = AgentAction.TapElement(nodeId)
-        val before = signatureOrNull(state)
+        val node = state.resolveNode(nodeId)
+        val innocuous = allowRetry && TapRetryPolicy.isInnocuous(node)
         // Pausa mínima para que el bloqueo táctil llegue a pintarse antes del gesto (como el ejecutor).
         delay(LOCK_PAINT_MS)
+        // «Antes» justo antes de despachar (no la lectura previa a la confirmación).
+        val before = fingerprintOrNull(service.captureScreenState())
         return try {
+            var firstWasGesture = false
             val first = settler.runAndSettle(action) {
-                val dispatched = service.executeAction(action, state, relocate = true)
-                service.awaitPendingGesture() ?: dispatched
+                val dispatched = service.executeAction(action, state, relocate = innocuous)
+                val gesture = service.awaitPendingGesture()
+                firstWasGesture = gesture != null
+                gesture ?: dispatched
             }
-            val after = signatureOrNull(service.captureScreenState())
-            if (!TapRetryPolicy.screenUnchanged(before, after)) return first || after != null
-            // Pantalla idéntica: la app ignoró el clic de accesibilidad. Segundo intento con un toque real.
-            val target = state.resolveNode(nodeId) ?: return false
+            if (!first) return false // no se tocó nada: no hay nada que reintentar
+            val afterFirst = fingerprintOrNull(service.captureScreenState())
+            if (!TapRetryPolicy.screenUnchanged(before, afterFirst)) return true
+            if (!TapRetryPolicy.mayRetry(node, allowRetry, firstWasGesture) || node == null) {
+                lastTapHadNoEffect = true // acción delicada: solo se avisa
+                return false
+            }
+            // La app ignoró el clic de accesibilidad (p. ej. un campo): un segundo intento con toque real.
             Timber.i("SimpleMode: la pantalla no cambió; reintento con toque real")
-            var retried = false
             settler.runAndSettle(action) {
-                retried = service.tapNodeAsGesture(target, state)
-                service.awaitPendingGesture() ?: retried
+                val acted = service.tapNodeAsGesture(node, state)
+                service.awaitPendingGesture() ?: acted
             }
-            val afterRetry = signatureOrNull(service.captureScreenState())
+            val afterRetry = fingerprintOrNull(service.captureScreenState())
             if (TapRetryPolicy.screenUnchanged(before, afterRetry)) {
-                lastTapHadNoEffect = retried
+                lastTapHadNoEffect = true
                 false
             } else true
         } catch (e: CancellationException) {
@@ -64,8 +68,8 @@ class AccessibilityNodeTapper(
         }
     }
 
-    private fun signatureOrNull(state: ScreenState): ScreenSignature? =
-        if (state.nodes.isEmpty()) null else runCatching { signer.signatureOf(state) }.getOrNull()
+    private fun fingerprintOrNull(state: ScreenState): Int? =
+        if (state.nodes.isEmpty()) null else TapRetryPolicy.fingerprint(state)
 
     private companion object {
         const val LOCK_PAINT_MS = 100L

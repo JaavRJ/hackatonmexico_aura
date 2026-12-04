@@ -43,6 +43,15 @@ class TouchLockManager(private val context: Context) {
          */
         @Volatile
         var passthroughListener: ((Boolean) -> Unit)? = null
+
+        private val mainHandlerStatic = Handler(Looper.getMainLooper())
+
+        /** Avisa al [passthroughListener] en el hilo principal (haya o no bloqueo activo). */
+        fun notifyGesture(active: Boolean) {
+            val l = passthroughListener ?: return
+            if (Looper.myLooper() == Looper.getMainLooper()) runCatching { l(active) }
+            else mainHandlerStatic.post { runCatching { l(active) } }
+        }
     }
 
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -202,7 +211,6 @@ class TouchLockManager(private val context: Context) {
      */
     fun setPassthrough(enabled: Boolean) {
         runOnMain {
-            runCatching { passthroughListener?.invoke(enabled) }
             val view = overlayView ?: return@runOnMain
             syntheticGestureActive = enabled
             cancelButton?.isEnabled = !enabled

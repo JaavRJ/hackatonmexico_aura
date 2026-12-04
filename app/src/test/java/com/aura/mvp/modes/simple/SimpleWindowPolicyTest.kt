@@ -3,7 +3,9 @@ package com.aura.mvp.modes.simple
 import com.aura.mvp.engine.contracts.SimpleScreenState
 import com.aura.mvp.engine.contracts.SimplifyLevel
 import com.aura.mvp.engine.fakes.sampleBankScreen
-import com.aura.mvp.engine.contracts.ScreenSignature
+import com.aura.mvp.system.accessibility.ScreenNode
+import com.aura.mvp.system.accessibility.ScreenState
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -35,11 +37,36 @@ class SimpleWindowPolicyTest {
         }
     }
 
-    @Test fun `el toque sin efecto se detecta solo con firmas iguales`() {
-        val a = ScreenSignature("p", "h1")
-        assertTrue(TapRetryPolicy.screenUnchanged(a, ScreenSignature("p", "h1")))
-        assertFalse(TapRetryPolicy.screenUnchanged(a, ScreenSignature("p", "h2")))
-        assertFalse(TapRetryPolicy.screenUnchanged(a, null))
-        assertFalse(TapRetryPolicy.screenUnchanged(null, a))
+    private fun node(id: String = "n1", text: String? = "Buscar", desc: String? = null, cls: String = "EditText", editable: Boolean = false,
+        checked: Boolean = false, checkable: Boolean = false, selected: Boolean = false) =
+        ScreenNode(id, text = text, contentDescription = desc, className = cls, isEditable = editable, isClickable = true,
+            isChecked = checked, isCheckable = checkable, isSelected = selected)
+
+    private fun state(vararg nodes: ScreenNode) = ScreenState(activePackage = "p", nodes = nodes.toList())
+
+    @Test fun `la huella fina ve un mensaje nuevo, un interruptor y el foco`() {
+        val base = state(node("a", "Hola"), node("b", "Enviar"))
+        assertEquals(TapRetryPolicy.fingerprint(base), TapRetryPolicy.fingerprint(state(node("a", "Hola"), node("b", "Enviar"))))
+        assertNotEquals(TapRetryPolicy.fingerprint(base), TapRetryPolicy.fingerprint(state(node("a", "Hola"), node("c", "Mensaje"), node("b", "Enviar"))))
+        assertNotEquals(TapRetryPolicy.fingerprint(base), TapRetryPolicy.fingerprint(state(node("a", "Hola", checked = true), node("b", "Enviar"))))
+        assertNotEquals(TapRetryPolicy.fingerprint(base), TapRetryPolicy.fingerprint(state(node("a", "Hola").copy(isFocused = true), node("b", "Enviar"))))
+        assertTrue(TapRetryPolicy.screenUnchanged(1, 1)); assertFalse(TapRetryPolicy.screenUnchanged(1, 2))
+        assertFalse(TapRetryPolicy.screenUnchanged(1, null))
+    }
+
+    @Test fun `no reintenta acciones finales, interruptores, marcados ni tras un gesto`() {
+        assertFalse(TapRetryPolicy.mayRetry(node(text = "Enviar", cls = "Button"), true, false), "commit")
+        assertFalse(TapRetryPolicy.mayRetry(node(text = null, desc = "Me gusta", cls = "ImageView"), true, false), "toggle por etiqueta")
+        assertFalse(TapRetryPolicy.mayRetry(node(cls = "Switch"), true, false), "switch")
+        assertFalse(TapRetryPolicy.mayRetry(node(checked = true), true, false), "checked")
+        assertFalse(TapRetryPolicy.mayRetry(node(selected = true), true, false), "selected")
+        assertFalse(TapRetryPolicy.mayRetry(node(checkable = true), true, false), "checkable")
+        assertFalse(TapRetryPolicy.mayRetry(node(), false, false), "opción sensible o confirmada")
+        assertFalse(TapRetryPolicy.mayRetry(node(), true, true), "el primer intento ya fue un gesto")
+        assertFalse(TapRetryPolicy.mayRetry(null, true, false))
+    }
+
+    @Test fun `si reintenta un campo editable inocuo como Buscar`() {
+        assertTrue(TapRetryPolicy.mayRetry(node(text = "Buscar", editable = true), true, false))
     }
 }
