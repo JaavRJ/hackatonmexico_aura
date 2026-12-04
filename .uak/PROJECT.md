@@ -1,4 +1,4 @@
-# PROJECT · <event name> (sprint mode)
+# PROJECT · Hackatón México 2026 — AURA Respaldo (nombre por fijar) (sprint mode)
 
 > Filled in by `/uak-setup` with the human at minute 0. uak reads the flat fields of the last block from
 > the remote `main`, so a stale worktree can never change permissions.
@@ -6,30 +6,36 @@
 ## Event
 | Field | Value |
 |---|---|
-| Event / challenge | `<name, number, official URL>` |
-| Start | `<YYYY-MM-DD HH:MM IANA zone>` |
-| Official deadline | `<YYYY-MM-DD HH:MM IANA zone>` · platforms: `<platform, form, repo>` |
-| Freeze | `uak clock START DEADLINE ZONE --write` (15% of the event, 30 min to 6 h) → `Freeze-Epoch` |
-| Clean rehearsal / plan B | `<deadline − 2 h>` |
-| Internal submission | `<deadline − 1 h>` |
-| Humans | `<name: role>` · submission owner: `<name>` (starts at T−8 h) |
-| Agents | `<name-1, name-2>` per human (max 2) |
-| Machines | `<laptop, Jetson…>` · ports already taken: `<8000…>` |
+| Event / challenge | Hackatón México 2026 · tema libre con la API de pey (CoDi) · https://hackatonmexico.com · reglas: https://hackatonmexico.com/reglas |
+| Start | 2026-12-04 16:00 America/Mexico_City (inicio de este repo; el hackatón arrancó el 14 nov) |
+| Official deadline | 2026-12-12 23:59 America/Mexico_City · platforms: portal de pey (https://pey.build) · **cierre de postulación: 2026-12-10 23:59** |
+| Freeze | 2026-12-12 17:59 (`Freeze-Epoch: 1797098340`, de `uak clock`) |
+| Clean rehearsal / plan B | Video plan B v1: 2026-12-08 19:59 · ensayo limpio: 2026-12-12 21:59 |
+| Internal submission | 2026-12-12 22:59 |
+| Humans | JaavRJ: líder, producto y Android · submission owner: JaavRJ (provisional: el equipo se puede ampliar, máx. 5; la lista final debe coincidir con el portal) |
+| Agents | javi-1, javi-2 |
+| Machines | laptop Windows (Git Bash) + teléfono Android de pruebas · ports already taken: — |
 
 ## Official rubric (weights sum to 100)
 | ID | Criterion | Weight | Evidence in the demo |
 |---|---|---:|---|
-| C1 | `<criterion>` | `<%>` | `<step or artifact>` |
+| C1 | Uso de CoDi y de la API de pey | 30 | Pasos 1, 2, 4 y 5 de IDEA §4: push, QR y link reales + webhooks + conciliación |
+| C2 | Impacto y relevancia | 25 | Pitch: ley de pagos digitales, homologación de Banxico, ENIF, Condusef (IDEA §10) |
+| C3 | Ejecución técnica | 15 | Máquina de estados, webhooks verificados, agente operando apps |
+| C4 | Experiencia y diseño | 15 | Modo Simple, voz, un toque, contraste 7:1 |
+| C5 | Originalidad | 15 | Pago del lado del pagador; CoDi como prueba de identidad |
 
 ## Event rules
 | Topic | Confirmed rule | Source |
 |---|---|---|
-| AI use / prior code | `<...>` | `<URL>` |
-| Data and licenses | `<...>` | `<URL>` |
-| Format and video limits | `<...>` | `<URL>` |
+| AI use / prior code | IA permitida sin declararla. Solo cuenta el trabajo del 14 nov al cierre; los componentes previos se declaran: **AURA (desde sep 2026) es componente previo**; todo lo de pagos es nuevo | https://hackatonmexico.com/reglas |
+| Integración obligatoria | Generar al menos un Mensaje de Cobro CoDi con el API de pey y reaccionar a su resultado (6.2). Una simulación no cuenta | https://hackatonmexico.com/reglas |
+| Giros y prácticas (sección 7) | Prohibida la concentración de pagos de terceros y cobrar a cuentas que no sean del titular de las credenciales; no engañar al pagador; no cobros masivos no solicitados; no revender el API (sí puntos de venta propios). Zonas grises → legal@pey.mx antes del 10 dic; giros sensibles se declaran al postular | https://hackatonmexico.com/reglas |
+| Format and video limits | Descripción ≤ 500 palabras; demo pública (APK con credenciales de prueba si hay login); video ≤ 3 min con un cobro CoDi completo; instrucciones de prueba ≤ 1000 palabras; declaración de componentes previos; lista de integrantes | https://hackatonmexico.com/reglas (sección 10) |
+| Data and licenses | AURA es MIT. Datos mínimos (nombre, celular, montos). Claves solo en `.env` / `local.properties`, nunca en el APK ni en el repo | — |
 
 ## Plan B
-- A video of the whole flow at `<path>` (v1 at T−50%, final at T−2 h). Use it if `<network, mic, external API>` fails.
+- A video of the whole flow at `docs/demo/plan-b.mp4` (v1 at 2026-12-08, final at T−2 h). Use it if the network, the bank's push, the mic or the pey API fails.
 
 ## Executable config
 A human sets `yes`. A missing field means `no`.
