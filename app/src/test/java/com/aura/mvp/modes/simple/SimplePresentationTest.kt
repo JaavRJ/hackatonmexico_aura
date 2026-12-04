@@ -46,6 +46,17 @@ class SimplePresentationTest {
         assertEquals(SimpleWindowKind.FULL_SCREEN, SimplePresentation.windowKind(SimpleScreenState.Preparing("Banco")))
         assertEquals(SimpleWindowKind.FULL_SCREEN, SimplePresentation.windowKind(SimpleScreenState.Unavailable("x")))
         assertEquals(SimpleWindowKind.NONE, SimplePresentation.windowKind(SimpleScreenState.Working("x")))
+        assertEquals(SimpleWindowKind.FULL_SCREEN, SimplePresentation.windowKind(SimpleScreenState.Working("x", cover = true)))
+    }
+
+    @Test fun `en Ligero preparando y no se pudo son la barra, nunca pantalla completa`() {
+        assertEquals(SimpleWindowKind.BOTTOM_BAR, SimplePresentation.windowKind(SimpleScreenState.Preparing("Banco", SimplifyLevel.LIGHT)))
+        assertEquals(SimpleWindowKind.BOTTOM_BAR, SimplePresentation.windowKind(SimpleScreenState.Preparing("Banco", SimplifyLevel.LIGHT, five)))
+        assertEquals(SimpleWindowKind.BOTTOM_BAR, SimplePresentation.windowKind(SimpleScreenState.Unavailable("x", SimplifyLevel.LIGHT)))
+        for (level in listOf(SimplifyLevel.CARDS, SimplifyLevel.GUIDED)) {
+            assertEquals(SimpleWindowKind.FULL_SCREEN, SimplePresentation.windowKind(SimpleScreenState.Preparing("Banco", level)))
+            assertEquals(SimpleWindowKind.FULL_SCREEN, SimplePresentation.windowKind(SimpleScreenState.Unavailable("x", level)))
+        }
     }
 
     @Test fun `anuncios y voz`() {

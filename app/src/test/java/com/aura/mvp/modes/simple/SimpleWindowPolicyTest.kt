@@ -24,6 +24,27 @@ class SimpleWindowPolicyTest {
         assertEquals(SimpleWindowKind.NONE, SimpleWindowPolicy.kindFor(working, null))
     }
 
+    @Test fun `en Ligero la espera nunca es pantalla completa, venga de donde venga`() {
+        for (current in listOf(null, SimpleWindowKind.BOTTOM_BAR, SimpleWindowKind.FULL_SCREEN, SimpleWindowKind.NONE)) {
+            assertEquals(SimpleWindowKind.BOTTOM_BAR, SimpleWindowPolicy.kindFor(SimpleScreenState.Preparing("App", SimplifyLevel.LIGHT), current))
+            assertEquals(SimpleWindowKind.BOTTOM_BAR, SimpleWindowPolicy.kindFor(SimpleScreenState.Unavailable("x", SimplifyLevel.LIGHT), current))
+        }
+    }
+
+    @Test fun `secuencia de un paso en Ligero mantiene la barra y Working la quita`() {
+        var kind: SimpleWindowKind? = null
+        val steps = listOf(
+            SimpleScreenState.Preparing("App", SimplifyLevel.LIGHT) to SimpleWindowKind.BOTTOM_BAR,
+            SimpleScreenState.Showing(sampleBankScreen(), SimplifyLevel.LIGHT) to SimpleWindowKind.BOTTOM_BAR,
+            working to SimpleWindowKind.NONE,
+            SimpleScreenState.Preparing("App", SimplifyLevel.LIGHT, sampleBankScreen()) to SimpleWindowKind.BOTTOM_BAR
+        )
+        for ((s, expected) in steps) {
+            kind = SimpleWindowPolicy.kindFor(s, kind)
+            assertEquals(expected, kind)
+        }
+    }
+
     @Test fun `secuencia de un paso en Tarjetas nunca queda sin ventana`() {
         var kind: SimpleWindowKind? = null
         val steps = listOf(

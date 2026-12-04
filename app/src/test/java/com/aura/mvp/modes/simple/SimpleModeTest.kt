@@ -383,6 +383,98 @@ class SimpleModeTest {
         assertEquals(readsBefore + 1, r.reads)
     }
 
+    // ── Ligero: la espera es la barra ─────────────────────────────────────────
+
+    @Test fun `en Ligero preparando y no se pudo llevan el grado para ser la barra`() = runTest {
+        val r = started(Rig(this, level = SimplifyLevel.LIGHT))
+        val preparing = r.screenHost.shown.first() as SimpleScreenState.Preparing
+        assertEquals(SimplifyLevel.LIGHT, preparing.level)
+        assertEquals(SimpleWindowKind.BOTTOM_BAR, SimplePresentation.windowKind(preparing))
+        val failed = started(Rig(this, level = SimplifyLevel.LIGHT, screen = null)).current as SimpleScreenState.Unavailable
+        assertEquals(SimpleWindowKind.BOTTOM_BAR, SimplePresentation.windowKind(failed))
+        val blocked = started(Rig(this, level = SimplifyLevel.LIGHT, blocked = SimpleTexts.OFFLINE)).current as SimpleScreenState.Unavailable
+        assertEquals(SimplifyLevel.LIGHT, blocked.level)
+    }
+
+    @Test fun `en Tarjetas preparando sigue siendo pantalla completa`() = runTest {
+        val preparing = started().screenHost.shown.first() as SimpleScreenState.Preparing
+        assertEquals(SimpleWindowKind.FULL_SCREEN, SimplePresentation.windowKind(preparing))
+    }
+
+    @Test fun `en Ligero con una barra a la vista se mantiene mientras se prepara la nueva`() = runTest {
+        val r = started(Rig(this, level = SimplifyLevel.LIGHT))
+        val bar = r.showing().screen
+        r.cache.entries.clear()
+        r.screenHost.shown.clear()
+        r.mode.start(); runCurrent()
+        val preparing = r.screenHost.shown.first() as SimpleScreenState.Preparing
+        assertEquals(bar, preparing.previous)
+        assertEquals(SimpleWindowKind.BOTTOM_BAR, SimplePresentation.windowKind(preparing))
+    }
+
+    @Test fun `tras tocar una opcion la barra ya se quito y se prepara sin barra previa`() = runTest {
+        val r = started(Rig(this, level = SimplifyLevel.LIGHT))
+        val option = r.option("Hablar con el banco")
+        r.cache.entries.clear()
+        r.screenHost.shown.clear()
+        r.mode.onOptionChosen(option); runCurrent()
+        val preparing = r.screenHost.shown.filterIsInstance<SimpleScreenState.Preparing>().single()
+        assertNull(preparing.previous)
+    }
+
+    @Test fun `en Ligero el aviso Eso no funciono sale tras un toque sin efecto`() = runTest {
+        val r = started(Rig(this, level = SimplifyLevel.LIGHT))
+        r.tapper.result = false
+        r.tapper.lastTapHadNoEffect = true
+        r.mode.onOptionChosen(r.option("Hablar con el banco")); runCurrent()
+        assertEquals(SimpleTexts.NO_EFFECT, r.host.banner?.text)
+        assertTrue(r.current is SimpleScreenState.Showing)
+    }
+
+    // ── Opciones que piden escribir ────────────────────────────────────────
+
+    private fun TestScope.messageRig(level: SimplifyLevel = SimplifyLevel.CARDS) = Rig(this, level = level).also {
+        it.simplifier.result = sampleBankScreen().copy(
+            options = sampleBankScreen().options + SimpleOption("Escribirle a Ana", goal = "mandarle un mensaje a Ana")
+        )
+        started(it)
+    }
+
+    @Test fun `una opcion de escribir va al motor como objetivo con la app de mensajeria, sin tocar nada`() = runTest {
+        val r = messageRig()
+        r.mode.onOptionChosen(r.option("Escribirle a Ana")); runCurrent()
+        val goal = (r.engine.sent.single() as EngineEvent.Goal).text
+        assertTrue(goal.startsWith("mandarle un mensaje a Ana"), goal)
+        assertTrue(goal.contains("WhatsApp"), goal)
+        assertTrue(r.tapper.taps.isEmpty())
+    }
+
+    @Test fun `si el motor pregunta que mensaje, la cubierta se quita para ver la pregunta y vuelve despues`() = runTest {
+        val r = messageRig()
+        val readsBefore = r.reads
+        r.mode.onOptionChosen(r.option("Escribirle a Ana")); runCurrent()
+        r.engine.flow.value = EngineState.Thinking("g", "…"); runCurrent()
+        val hidesBefore = r.screenHost.hides
+        r.engine.flow.value = EngineState.NeedsClarification("g", "¿Qué mensaje quieres mandar?"); runCurrent()
+        assertEquals(hidesBefore + 1, r.screenHost.hides)
+        assertFalse(r.screenHost.visible, "la pregunta queda a la vista")
+        r.engine.flow.value = EngineState.Thinking("g", "…"); runCurrent()
+        assertEquals(SimpleScreenState.Working(SimpleTexts.working("Escribirle a Ana"), cover = true), r.current, "la cubierta vuelve")
+        r.engine.flow.value = EngineState.Done("Listo", true); runCurrent()
+        advanceTimeBy(SimpleMode.RESUME_DELAY_MS + 1); runCurrent()
+        assertEquals(readsBefore + 1, r.reads)
+        assertTrue(r.current is SimpleScreenState.Showing)
+    }
+
+    @Test fun `si cancelan la pregunta no se vuelve a poner la cubierta`() = runTest {
+        val r = messageRig()
+        r.mode.onOptionChosen(r.option("Escribirle a Ana")); runCurrent()
+        r.engine.flow.value = EngineState.Thinking("g", "…"); runCurrent()
+        r.engine.flow.value = EngineState.NeedsClarification("g", "¿Qué mensaje quieres mandar?"); runCurrent()
+        r.engine.flow.value = EngineState.Cancelled; runCurrent()
+        assertFalse(r.screenHost.shown.any { it is SimpleScreenState.Working && it.cover })
+    }
+
     // ── Voz ────────────────────────────────────────────────────────────────
 
     @Test fun `la voz que coincide con una tarjeta la elige sin modelo`() = runTest {

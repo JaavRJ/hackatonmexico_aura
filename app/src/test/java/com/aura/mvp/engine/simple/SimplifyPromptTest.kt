@@ -16,6 +16,15 @@ import org.junit.jupiter.api.Test
 
 class SimplifyPromptTest {
 
+    @Test fun `el prompt pide que escribir o dictar sea solo objetivo sin nodo y sin Enviar directo`() {
+        val p = SimplifyPrompt.SYSTEM
+        assertTrue(p.contains("SOLO con \"objetivo\" y SIN \"nodo\""))
+        assertTrue(p.contains("Escribirle a Ana"))
+        assertTrue(p.contains("mandarle un mensaje a Ana"))
+        assertTrue(p.contains("En un chat abierto siempre incluye una opción así"))
+        assertTrue(p.contains("NO ofrezcas \"Enviar\""))
+    }
+
     @Test fun `el mensaje lista los nodos utiles con sus marcas y omite los mudos`() {
         val msg = SimplifyPrompt.userMessage(bankFixtureState(), SimplifyLevel.CARDS)
         assertTrue(msg.startsWith("PANTALLA ACTUAL (app: mx.banco.demo):"))

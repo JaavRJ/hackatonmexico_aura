@@ -85,8 +85,11 @@ class ComposeOverlayHost(
 
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val banner = ComposeWindow()
-    private val confirmation = ComposeWindow()
+    // Con el modo Simple puesto, su ventana (de accesibilidad) queda por encima de las de aplicación: avisos y
+    // confirmaciones usan la misma capa (y se añaden después, así que quedan encima y tocables).
+    private val overAuraTarget: () -> Pair<WindowManager, Int>? = { if (simpleState != null) simpleWindowTarget() else null }
+    private val banner = ComposeWindow(overAuraTarget)
+    private val confirmation = ComposeWindow(overAuraTarget)
     private val replyCard = ComposeWindow()
     private var replyState by mutableStateOf<ReplyCardState?>(null)
     private var replyCallbacks by mutableStateOf<ReplyCardCallbacks?>(null)
@@ -104,7 +107,8 @@ class ComposeOverlayHost(
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            // Con la barra Ligera abajo, el aviso va arriba para no taparla.
+            gravity = (if (simpleKind == SimpleWindowKind.BOTTOM_BAR) Gravity.TOP else Gravity.BOTTOM) or Gravity.CENTER_HORIZONTAL
             y = dp(80)
         }
         this.banner.show(params) { ResultBannerContent(banner) { mainHandler.post(onTap) } }

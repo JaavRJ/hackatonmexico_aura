@@ -84,11 +84,15 @@ object SimplePresentation {
         screen.guidedQuestion ?: SimpleTexts.guidedFallback(visibleOptions(screen, SimplifyLevel.GUIDED).map { it.text })
 
     fun windowKind(state: SimpleScreenState): SimpleWindowKind = when (state) {
-        is SimpleScreenState.Working -> SimpleWindowKind.NONE
-        is SimpleScreenState.Showing ->
-            if (state.level == SimplifyLevel.LIGHT) SimpleWindowKind.BOTTOM_BAR else SimpleWindowKind.FULL_SCREEN
-        is SimpleScreenState.Preparing, is SimpleScreenState.Unavailable -> SimpleWindowKind.FULL_SCREEN
+        is SimpleScreenState.Working -> if (state.cover) SimpleWindowKind.FULL_SCREEN else SimpleWindowKind.NONE
+        is SimpleScreenState.Showing -> forLevel(state.level)
+        // En Ligero la espera es la barra de abajo: la app de arriba sigue visible y usable.
+        is SimpleScreenState.Preparing -> forLevel(state.level)
+        is SimpleScreenState.Unavailable -> forLevel(state.level)
     }
+
+    private fun forLevel(level: SimplifyLevel) =
+        if (level == SimplifyLevel.LIGHT) SimpleWindowKind.BOTTOM_BAR else SimpleWindowKind.FULL_SCREEN
 
     /** Lo que TalkBack anuncia al cambiar de estado. */
     fun announcement(state: SimpleScreenState): String = when (state) {

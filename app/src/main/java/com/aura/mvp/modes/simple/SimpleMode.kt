@@ -114,6 +114,9 @@ class SimpleMode(
     /** Lo que está a la vista: la pantalla simple, la lectura de la que salió y el grado. */
     private var shown: Triple<SimpleScreen, ScreenState, SimplifyLevel>? = null
 
+    /** Lo último que se pidió dibujar: sirve para saber si la barra Ligera sigue a la vista. */
+    private var lastShown: SimpleScreenState? = null
+
     /** true entre [start] y [stop]. */
     var isActive = false
         private set
@@ -155,6 +158,7 @@ class SimpleMode(
         surface.unlockTouches()
         screenHost.hideSimpleScreen()
         shown = null
+        lastShown = null
         surface.onSimpleExited()
     }
 
@@ -182,25 +186,30 @@ class SimpleMode(
                 // El modo nunca debe quedar con la pantalla bloqueada ni la ventana a medias.
                 Timber.e("SimpleMode: error (%s)", e::class.simpleName)
                 surface.unlockTouches()
-                show(SimpleScreenState.Unavailable(SimpleTexts.FAILED))
+                show(unavailable(SimpleTexts.FAILED))
             }
         }
     }
 
     // ── Leer y simplificar ────────────────────────────────────────────────────
 
+    /** «No se pudo» en el grado vigente: en Ligero es la barra de abajo, en los otros pantalla completa. */
+    private fun unavailable(reason: String) = SimpleScreenState.Unavailable(reason, level())
+
     private suspend fun refresh(notice: String? = null) {
+        // Ligero con una barra a la vista: se mantiene (apagada) mientras se prepara la nueva.
+        val previous = (lastShown as? SimpleScreenState.Showing)?.takeIf { it.level == SimplifyLevel.LIGHT }?.screen
         shown = null
-        blockedReason()?.let { show(SimpleScreenState.Unavailable(it)); return }
+        blockedReason()?.let { show(unavailable(it)); return }
         stabilizer.awaitStable(STABLE_QUIET_MS, STABLE_TIMEOUT_MS)
         val state = readScreen()
         val pkg = state?.activePackage
         if (state == null || pkg == null || state.nodes.isEmpty()) {
-            show(SimpleScreenState.Unavailable(SimpleTexts.NO_SCREEN))
+            show(unavailable(SimpleTexts.NO_SCREEN))
             return
         }
         // La app pudo cambiar a una de banco mientras se leía.
-        blockedReason()?.let { show(SimpleScreenState.Unavailable(it)); return }
+        blockedReason()?.let { show(unavailable(it)); return }
         val currentLevel = level()
         val signature = signer.signatureOf(state)
         val cached = cache.get(signature, state)?.let { validator.validate(it, state).screen }
@@ -209,14 +218,14 @@ class SimpleMode(
             present(cached, state, currentLevel, notice)
             return
         }
-        show(SimpleScreenState.Preparing(appLabel(pkg)))
+        show(SimpleScreenState.Preparing(appLabel(pkg), currentLevel, previous))
         val production = producer.produce(state, currentLevel)
         val validation = production.validation
         val screen = validation?.screen
         if (screen == null) {
             Timber.i("SimpleMode: sin pantalla simple (motivo=%s quitadas=%d)",
                 production.failure?.logName ?: "desconocido", validation?.droppedOptions ?: -1)
-            show(SimpleScreenState.Unavailable(SimpleTexts.FAILED))
+            show(unavailable(SimpleTexts.FAILED))
             notice?.let(::showNotice)
             return
         }
@@ -236,6 +245,7 @@ class SimpleMode(
 
     private fun show(state: SimpleScreenState) {
         if (!isActive) return
+        lastShown = state
         screenHost.showSimpleScreen(state, callbacks)
     }
 
@@ -315,9 +325,26 @@ class SimpleMode(
         engine.send(EngineEvent.Goal(FinalActionPolicy.messagingGoal(goal, messagingApp()), turbo()))
         // Con StateFlow un arranque y final muy rápidos pueden no verse: el tope evita esperar para siempre.
         val started = withTimeoutOrNull(engineStartTimeoutMs) { engine.state.first { it.isRunning() } } != null
-        if (started) engine.state.first { it.isFinished() }
+        if (started) awaitEngineFinished(working)
         delay(resumeDelayMs)
         refresh()
+    }
+
+    /**
+     * Espera a que el motor termine. Cuando pregunta algo ([EngineState.NeedsClarification], p. ej. «¿qué mensaje
+     * quieres mandar?») la pregunta vive en la hoja de AURA (ventana de aplicación), que queda DEBAJO de la ventana
+     * Simple (ventana de accesibilidad): se quita la ventana mientras se responde y se vuelve a poner después.
+     */
+    private suspend fun awaitEngineFinished(working: String) {
+        val engine = engine ?: return
+        while (true) {
+            val state = engine.state.first { it.isFinished() || it is EngineState.NeedsClarification }
+            if (state.isFinished()) return
+            screenHost.hideSimpleScreen()
+            val next = engine.state.first { it !is EngineState.NeedsClarification }
+            if (next.isFinished()) return
+            show(SimpleScreenState.Working(working, cover = level() != SimplifyLevel.LIGHT))
+        }
     }
 
     // ── Voz ───────────────────────────────────────────────────────────────────
@@ -368,7 +395,7 @@ class SimpleMode(
     }
 
     private fun EngineState.isRunning() = this is EngineState.Thinking || this is EngineState.Acting ||
-        this is EngineState.NeedsConfirmation || this is EngineState.NeedsClarification
+        this is EngineState.NeedsConfirmation
 
     private fun EngineState.isFinished() =
         this is EngineState.Done || this is EngineState.Failed || this is EngineState.Cancelled

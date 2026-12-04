@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
@@ -19,7 +20,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -188,34 +193,89 @@ fun PreguntaGuiada(
     }
 }
 
-/** Grado Ligero: atajos encima de la app (3 o 2 columnas según el largo de las palabras) y la salida. */
+/** Contenedor de la barra de abajo del grado Ligero: la app de arriba sigue visible y usable. */
+@Composable
+private fun BarraBase(scheme: AuraPalette.Scheme, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
+    Column(
+        modifier
+            .fillMaxWidth()
+            .background(Color(AuraPalette.withAlpha(scheme.surface, 245)), shape)
+            .border(1.dp, Color(scheme.outline), shape)
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        content = content
+    )
+}
+
+/** Indicador pequeño de «Preparando…» (el texto lo lee TalkBack como aviso amable). */
+@Composable
+private fun IndicadorPreparando(scheme: AuraPalette.Scheme, text: String) {
+    Row(
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        CircularProgressIndicator(Modifier.size(22.dp), color = Color(scheme.primary), strokeWidth = 3.dp)
+        Spacer(Modifier.width(10.dp))
+        Text(text, color = Color(scheme.onSurfaceVariant), fontSize = 18.sp)
+    }
+}
+
+/**
+ * Grado Ligero: atajos encima de la app (3 o 2 columnas según el largo de las palabras) y la salida.
+ * Con [busy] la barra se queda a la vista, apagada y con un indicador, mientras se prepara la siguiente.
+ */
 @Composable
 fun BarraAtajos(
     options: List<SimpleOption>,
     scheme: AuraPalette.Scheme,
     onOption: (SimpleOption) -> Unit,
     onExit: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    busy: Boolean = false
 ) {
-    val shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val columns = SimplePresentation.lightColumns(options, maxWidth.value, LocalDensity.current.fontScale)
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .background(Color(AuraPalette.withAlpha(scheme.surface, 245)), shape)
-                .border(1.dp, Color(scheme.outline), shape)
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            options.chunked(columns).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { option -> TarjetaOpcion(option, scheme, Modifier.weight(1f)) { onOption(option) } }
+        BarraBase(scheme) {
+            if (busy) IndicadorPreparando(scheme, SimpleTexts.PREPARING_SHORT)
+            Column(
+                Modifier.alpha(if (busy) 0.5f else 1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                options.chunked(columns).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { option ->
+                            TarjetaOpcion(option, scheme, Modifier.weight(1f)) { if (!busy) onOption(option) }
+                        }
+                    }
                 }
             }
             BotonSecundario(SimpleTexts.EXIT, scheme, Modifier.fillMaxWidth(), onExit)
         }
+    }
+}
+
+/** Ligero, preparando sin barra previa: indicador y salida, pequeño; la app de arriba sigue a la vista. */
+@Composable
+fun BarraPreparando(scheme: AuraPalette.Scheme, onExit: () -> Unit, modifier: Modifier = Modifier) {
+    BarraBase(scheme, modifier) {
+        IndicadorPreparando(scheme, SimpleTexts.PREPARING_SHORT)
+        BotonSecundario(SimpleTexts.EXIT, scheme, Modifier.fillMaxWidth(), onExit)
+    }
+}
+
+/** Ligero, «no se pudo»: el motivo, el micrófono y la salida en la barra de abajo. */
+@Composable
+fun BarraNoDisponible(reason: String, scheme: AuraPalette.Scheme, onVoice: () -> Unit, onExit: () -> Unit, modifier: Modifier = Modifier) {
+    BarraBase(scheme, modifier) {
+        Text(
+            reason, color = Color(scheme.onSurface), fontSize = 20.sp, lineHeight = 26.sp,
+            modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }
+        )
+        BotonVoz(scheme, Modifier.fillMaxWidth(), onVoice)
+        BotonSecundario(SimpleTexts.EXIT, scheme, Modifier.fillMaxWidth(), onExit)
     }
 }
 
