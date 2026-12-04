@@ -6,7 +6,16 @@ import com.aura.mvp.engine.contracts.GoalRoutePolicy
 import com.aura.mvp.engine.contracts.IntentParser
 import com.aura.mvp.engine.contracts.LocalModelManager
 import com.aura.mvp.engine.contracts.NetworkMonitor
+import com.aura.mvp.engine.contracts.ScreenSigner
+import com.aura.mvp.engine.contracts.ScreenSimplifier
 import com.aura.mvp.engine.contracts.ScreenStabilizer
+import com.aura.mvp.engine.contracts.ModelPreference
+import com.aura.mvp.engine.contracts.SimpleScreenCache
+import com.aura.mvp.engine.contracts.SimpleScreenValidator
+import com.aura.mvp.engine.routines.StructuralScreenSigner
+import com.aura.mvp.engine.simple.CloudScreenSimplifier
+import com.aura.mvp.engine.simple.DefaultSimpleScreenValidator
+import com.aura.mvp.engine.simple.LruSimpleScreenCache
 import com.aura.mvp.engine.local.AndroidNetworkMonitor
 import com.aura.mvp.engine.local.DefaultGoalRoutePolicy
 import com.aura.mvp.engine.local.GemmaIntentParser
@@ -88,4 +97,25 @@ object AuraContainer {
     }
 
     val replySender: ReplySender by lazy { RemoteInputReplySender(appContext) }
+
+    // ── Fase 4: modo Simple ───────────────────────────────────────────────────────────────────
+
+    /** Simplificar va a la nube (PLAN §0, decisión 2): nunca con «Solo en el teléfono» ni sin internet. */
+    val screenSimplifier: ScreenSimplifier by lazy {
+        CloudScreenSimplifier(allowed = {
+            assistantPreferences.modelPreference == ModelPreference.LOCAL_AND_CLOUD && networkMonitor.isOnline()
+        })
+    }
+
+    val simpleScreenValidator: SimpleScreenValidator by lazy { DefaultSimpleScreenValidator() }
+
+    val screenSigner: ScreenSigner by lazy { StructuralScreenSigner() }
+
+    /** Caduca cuando la app se actualiza (versión + fecha de instalación). */
+    val simpleScreenCache: SimpleScreenCache by lazy {
+        val pm = appContext.packageManager
+        LruSimpleScreenCache(appVersion = { pkg ->
+            pm.getPackageInfo(pkg, 0).let { "${it.longVersionCode}:${it.lastUpdateTime}" }
+        })
+    }
 }

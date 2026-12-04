@@ -59,6 +59,10 @@ import com.aura.mvp.engine.replies.ReplyCoordinatorTexts
 import com.aura.mvp.engine.contracts.ResultBanner
 import com.aura.mvp.system.notifications.ChatNotifications
 import com.aura.mvp.system.accessibility.AuraAccessibilityService
+import com.aura.mvp.modes.simple.AccessibilityNodeTapper
+import com.aura.mvp.modes.simple.SimpleMode
+import com.aura.mvp.modes.simple.SimplePresentation
+import com.aura.mvp.modes.simple.SimpleSurface
 
 /**
  * ¿Conviene cargar el modelo local al abrir la hoja? Solo si la petición probablemente lo necesitará
@@ -265,6 +269,70 @@ class ConserjeOverlayService(private val context: Context) : NormalSurface {
             onChatAccepted = { preloadLocalModelForReplies() },
             onSuggestionFinished = { if (!destroyed) idleReleaseTimer.schedule() }
         )
+    }
+
+    // Fase 4: modo Simple. Se crea al primer uso (botón «Ver esta pantalla más simple» de la hoja).
+    private var simpleModeInstance: SimpleMode? = null
+
+    private val simpleSurface = object : SimpleSurface {
+        override fun lockTouches(message: String, onCancel: () -> Unit) = this@ConserjeOverlayService.lockTouches(message, onCancel)
+        override fun unlockTouches() = this@ConserjeOverlayService.unlockTouches()
+        override fun speak(text: String) = voiceOutputManager.speak(text)
+        override fun speakIfEnabled(text: String) = this@ConserjeOverlayService.speakIfEnabled(text)
+        override fun stopSpeaking() = voiceOutputManager.stop()
+        override suspend fun listen(): VoiceResult = listenOnce()
+        override fun onSimpleExited() { if (!destroyed) showFab() }
+    }
+
+    private fun simpleMode(): SimpleMode = simpleModeInstance ?: SimpleMode(
+        surface = simpleSurface,
+        screenHost = composeHost,
+        scope = serviceScope,
+        readScreen = { AuraAccessibilityService.instance?.captureScreenState() },
+        stabilizer = AuraContainer.screenStabilizer,
+        simplifier = AuraContainer.screenSimplifier,
+        validator = AuraContainer.simpleScreenValidator,
+        cache = AuraContainer.simpleScreenCache,
+        signer = AuraContainer.screenSigner,
+        tapper = AccessibilityNodeTapper(AuraContainer.screenStabilizer),
+        level = { preferences.simplifyLevel },
+        turbo = { preferences.turbo },
+        messagingApp = { preferences.messagingApp },
+        blockedReason = {
+            SimplePresentation.blockedReason(
+                serviceConnected = AuraAccessibilityService.instance != null,
+                suspended = AuraAccessibilityService.isSuspended,
+                preference = preferences.modelPreference,
+                online = AuraContainer.networkMonitor.isOnline()
+            )
+        },
+        appLabel = ::appLabelOf
+    ).also {
+        it.attach(AuraContainer.engine, guardedHost)
+        simpleModeInstance = it
+    }
+
+    private fun appLabelOf(packageName: String): String = try {
+        val pm = context.packageManager
+        pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString()
+    } catch (e: Exception) {
+        packageName
+    }
+
+    /** Entra al modo Simple con la pantalla de la app de abajo. */
+    fun startSimpleMode() {
+        if (destroyed) return
+        runOnMain {
+            try {
+                replyCoordinator.abort()
+                hideBottomSheet(restoreFab = false)
+                hideFab()
+                simpleMode().start()
+            } catch (e: Exception) {
+                Timber.e(e, "ConserjeOverlayService: no se pudo abrir el modo Simple")
+                showFab()
+            }
+        }
     }
 
     init {
@@ -603,6 +671,9 @@ class ConserjeOverlayService(private val context: Context) : NormalSurface {
             try { replyCoordinator.stop() } catch (e: Exception) { Timber.w("ConserjeOverlayService: error al detener las respuestas (%s)", e::class.simpleName) }
             cancelReplyBannerHide()
             try {
+                simpleModeInstance?.detach()
+                simpleModeInstance = null
+                composeHost.hideSimpleScreen()
                 normalMode.detach()
                 composeHost.hideBanner()
                 composeHost.hideConfirmation()
@@ -1062,6 +1133,20 @@ class ConserjeOverlayService(private val context: Context) : NormalSurface {
         typingContainer.addView(sendButton, sendParams)
         typingContainer.addView(voiceModeLink)
         card.addView(typingContainer)
+
+        // 8. Fase 4: ver la app de abajo con tarjetas grandes (modo Simple).
+        val simpleLink = TextView(context).apply {
+            setMinHeight(dpToPx(64))
+            text = "Ver esta pantalla más simple"
+            setTextColor(accentText)
+            textSize = 20f
+            paint.isFakeBoldText = true
+            gravity = Gravity.CENTER
+            setPadding(dpToPx(12), dpToPx(12), dpToPx(12), dpToPx(8))
+            isClickable = true
+            setOnClickListener { startSimpleMode() }
+        }
+        card.addView(simpleLink)
 
         // ── Lógica de interacción y transición entre frames ──────────────────
 
