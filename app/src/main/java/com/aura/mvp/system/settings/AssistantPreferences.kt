@@ -32,6 +32,22 @@ class AssistantPreferences(context: Context) {
     var suggestReplies: Boolean
         get() = store.getBoolean("suggest_replies", true)
         set(value) { store.edit().putBoolean("suggest_replies", value).apply() }
+    /**
+     * Fase 4: familiar para la tarjeta roja «Pedir ayuda a mi familia» del modo Simple: (nombre, teléfono),
+     * o null si falta alguno de los dos. Guardar null lo borra.
+     */
+    var familyContact: Pair<String, String>?
+        get() {
+            val name = store.getString("family_name", null)?.trim().orEmpty()
+            val phone = store.getString("family_phone", null)?.trim().orEmpty()
+            return if (name.isEmpty() || phone.isEmpty()) null else name to phone
+        }
+        set(value) {
+            store.edit()
+                .putString("family_name", value?.first?.trim())
+                .putString("family_phone", value?.second?.trim())
+                .apply()
+        }
     /** Fase 4: «Qué tan simple» en el modo Simple. Se guarda por nombre; un valor desconocido vuelve a Tarjetas. */
     var simplifyLevel: SimplifyLevel
         get() = SimplifyLevel.entries.firstOrNull { it.name == store.getString("simplify_level", null) }

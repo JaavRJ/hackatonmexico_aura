@@ -1,10 +1,12 @@
 package com.aura.mvp.ui.simple
 
+import android.content.res.Configuration
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -12,153 +14,179 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.aura.mvp.engine.contracts.SimpleDatum
 import com.aura.mvp.engine.contracts.SimpleOption
+import com.aura.mvp.engine.contracts.SimpleResult
 import com.aura.mvp.engine.contracts.SimpleScreen
 import com.aura.mvp.engine.contracts.SimpleScreenCallbacks
 import com.aura.mvp.engine.contracts.SimpleScreenState
 import com.aura.mvp.engine.contracts.SimplifyLevel
+import com.aura.mvp.engine.simple.SimpleIcons
 import com.aura.mvp.modes.simple.SimplePresentation
 import com.aura.mvp.modes.simple.SimpleTexts
-import com.aura.mvp.presentation.theme.AuraPalette
 
 /** Contenido de la ventana del modo Simple según el estado (T-44). Working no dibuja nada. */
 @Composable
 fun SimpleScreenContent(state: SimpleScreenState, callbacks: SimpleScreenCallbacks) {
-    val context = LocalContext.current
-    val uiMode = context.resources.configuration.uiMode
-    val scheme = remember(uiMode) { AuraPalette.scheme(context) }
+    val night = (LocalConfiguration.current.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    val colors = if (night) SimpleColors.Dark else SimpleColors.Light
     when (state) {
         is SimpleScreenState.Showing ->
             if (state.level == SimplifyLevel.LIGHT) {
-                BarraAtajos(
-                    SimplePresentation.visibleOptions(state.screen, state.level), scheme,
-                    onOption = callbacks::onOptionChosen, onExit = callbacks::onExit
+                val confirming = state.confirming
+                if (confirming != null) BarraConfirmacion(confirming, colors, callbacks::onConfirm)
+                else BarraAtajos(
+                    SimplePresentation.visibleOptions(state), state.helpName, colors,
+                    onOption = callbacks::onOptionChosen, onHelp = callbacks::onHelp, onExit = callbacks::onExit
                 )
             } else {
-                FullScreen(scheme) { ShowingBody(state.screen, state.level, scheme, callbacks) }
+                FullScreen(colors, overlay = state.confirming?.let { option ->
+                    { HojaConfirmacion(option, colors, callbacks::onConfirm) }
+                }) { ShowingBody(state, colors, callbacks) }
             }
-        is SimpleScreenState.Preparing -> FullScreen(scheme) { PreparingBody(state.appLabel, scheme, callbacks) }
-        is SimpleScreenState.Unavailable -> FullScreen(scheme) { UnavailableBody(state.reason, scheme, callbacks) }
+        is SimpleScreenState.Result -> FullScreen(colors) { ResultBody(state, colors, callbacks) }
+        is SimpleScreenState.Preparing -> FullScreen(colors) { PreparingBody(state, colors, callbacks) }
+        is SimpleScreenState.Unavailable -> FullScreen(colors) { UnavailableBody(state, colors, callbacks) }
         is SimpleScreenState.Working -> Unit
     }
 }
 
+/**
+ * Tapa la app. [overlay] (la hoja de confirmación) va abajo sobre un velo que no deja tocar las tarjetas.
+ */
 @Composable
-private fun FullScreen(scheme: AuraPalette.Scheme, content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxSize().background(Color(scheme.background))) {
+private fun FullScreen(colors: SimpleColors, overlay: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize().background(colors.background)) {
         Column(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 // Margen fijo: la ventana cubre la barra de estado y la de navegación.
-                .padding(start = 20.dp, end = 20.dp, top = 48.dp, bottom = 40.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(start = 16.dp, end = 16.dp, top = 44.dp, bottom = 28.dp)
+                // Con la hoja abierta, TalkBack no debe llegar a las tarjetas de atrás.
+                .then(if (overlay != null) Modifier.clearAndSetSemantics { } else Modifier),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) { content() }
+        if (overlay != null) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(colors.scrim)
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
+                    .clearAndSetSemantics { },
+            )
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) { overlay() }
+        }
     }
 }
 
 @Composable
-private fun ShowingBody(screen: SimpleScreen, level: SimplifyLevel, scheme: AuraPalette.Scheme, callbacks: SimpleScreenCallbacks) {
-    val options = SimplePresentation.visibleOptions(screen, level)
-    Title(screen.title, scheme)
-    if (level == SimplifyLevel.GUIDED) {
-        PreguntaGuiada(
-            SimplePresentation.guidedQuestion(screen), options, scheme,
-            onOption = callbacks::onOptionChosen, onVoice = callbacks::onVoice
-        )
-    } else {
-        screen.data.forEach { DatoGrande(it, scheme) }
-        Text(
-            SimpleTexts.WHAT_TO_DO, color = Color(scheme.onSurfaceVariant), fontSize = 21.sp, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(top = 4.dp).semantics { heading() }
-        )
-        options.forEach { option -> TarjetaOpcion(option, scheme, Modifier.fillMaxWidth()) { callbacks.onOptionChosen(option) } }
-        BotonVoz(scheme, Modifier.fillMaxWidth(), callbacks::onVoice)
+private fun ShowingBody(state: SimpleScreenState.Showing, colors: SimpleColors, callbacks: SimpleScreenCallbacks) {
+    val screen = state.screen
+    Encabezado(SimpleIcons.screenEmoji(screen.icon), screen.title, colors)
+    GloboVoz(SimplePresentation.greeting(screen, state.level), colors)
+    if (state.level == SimplifyLevel.CARDS) screen.data.forEach { DatoGrande(it, colors) }
+    SimplePresentation.visibleOptions(state).forEach { option ->
+        TarjetaOpcion(option, colors, Modifier.fillMaxWidth()) { callbacks.onOptionChosen(option) }
     }
-    Spacer(Modifier.size(6.dp))
-    BotonSecundario(SimpleTexts.EXIT, scheme, Modifier.fillMaxWidth(), callbacks::onExit)
+    state.helpName?.let { TarjetaAyuda(it, colors, Modifier.fillMaxWidth(), callbacks::onHelp) }
+    BotonVoz(colors, Modifier.fillMaxWidth().padding(top = 4.dp), callbacks::onVoice)
+    EnlaceSalir(colors, onClick = callbacks::onExit)
 }
 
 @Composable
-private fun PreparingBody(appLabel: String, scheme: AuraPalette.Scheme, callbacks: SimpleScreenCallbacks) {
-    Title(appLabel, scheme)
-    Column(
-        Modifier.fillMaxWidth().padding(vertical = 40.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        CircularProgressIndicator(Modifier.size(56.dp), color = Color(scheme.primary), strokeWidth = 5.dp)
-        Spacer(Modifier.size(18.dp))
-        Text(SimpleTexts.PREPARING, color = Color(scheme.onSurface), fontSize = 24.sp, textAlign = TextAlign.Center)
+private fun ResultBody(state: SimpleScreenState.Result, colors: SimpleColors, callbacks: SimpleScreenCallbacks) {
+    Encabezado(SimpleIcons.screenEmoji(state.icon), state.title, colors)
+    state.result.data.forEach { DatoGrande(it, colors) }
+    GloboVoz(if (state.success) state.result.phrase else "⚠️ ${state.result.phrase}", colors)
+    BotonPrincipal("⬅ ${SimpleTexts.BACK}", colors, Modifier.padding(top = 4.dp), callbacks::onBack)
+    EnlaceSalir(colors, onClick = callbacks::onExit)
+}
+
+@Composable
+private fun PreparingBody(state: SimpleScreenState.Preparing, colors: SimpleColors, callbacks: SimpleScreenCallbacks) {
+    Encabezado(SimpleIcons.DEFAULT_SCREEN, state.appLabel, colors)
+    GloboVoz(state.message ?: SimpleTexts.PREPARING, colors)
+    Box(Modifier.fillMaxWidth().padding(vertical = 36.dp), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(Modifier.size(56.dp), color = colors.accent, strokeWidth = 5.dp)
     }
-    BotonSecundario(SimpleTexts.EXIT, scheme, Modifier.fillMaxWidth(), callbacks::onExit)
+    EnlaceSalir(colors, onClick = callbacks::onExit)
 }
 
 @Composable
-private fun UnavailableBody(reason: String, scheme: AuraPalette.Scheme, callbacks: SimpleScreenCallbacks) {
-    Text(
-        reason, color = Color(scheme.onSurface), fontSize = 24.sp, lineHeight = 32.sp,
-        modifier = Modifier.padding(vertical = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }
-    )
-    BotonVoz(scheme, Modifier.fillMaxWidth(), callbacks::onVoice)
-    BotonSecundario(SimpleTexts.EXIT, scheme, Modifier.fillMaxWidth(), callbacks::onExit)
-}
-
-@Composable
-private fun Title(text: String, scheme: AuraPalette.Scheme) {
-    Text(
-        text, color = Color(scheme.onBackground), fontSize = 28.sp, fontWeight = FontWeight.Bold, lineHeight = 36.sp,
-        modifier = Modifier.semantics { heading() }
-    )
+private fun UnavailableBody(state: SimpleScreenState.Unavailable, colors: SimpleColors, callbacks: SimpleScreenCallbacks) {
+    GloboVoz(state.reason, colors)
+    BotonVoz(colors, Modifier.fillMaxWidth(), callbacks::onVoice)
+    state.helpName?.let { TarjetaAyuda(it, colors, Modifier.fillMaxWidth(), callbacks::onHelp) }
+    EnlaceSalir(colors, onClick = callbacks::onExit)
 }
 
 // ── Vistas previas ─────────────────────────────────────────────────────────
 
 private val previewScreen = SimpleScreen(
-    title = "Mi Banco",
+    title = "Tu banco",
+    icon = "banco",
+    greeting = "Estás en tu banco. ¿Qué quieres hacer?",
     data = listOf(SimpleDatum("Tu saldo", "$4,820")),
-    options = listOf(
-        SimpleOption("Pagar un servicio", nodeId = "n3"),
-        SimpleOption("Enviar dinero", nodeId = "n4", sensitive = true),
-        SimpleOption("Hablar con el banco", nodeId = "n5")
-    ),
-    guidedQuestion = "¿Quieres ver tu saldo o pagar algo?"
+    options = previewOptions + SimpleOption("Hablar con el banco", nodeId = "n6", icon = "atencion"),
+    guidedQuestion = "¿Quieres ver cuánto dinero tienes o mandar dinero?"
 )
 
 private val noCallbacks = object : SimpleScreenCallbacks {
     override fun onOptionChosen(option: SimpleOption) = Unit
+    override fun onConfirm(approved: Boolean) = Unit
     override fun onVoice() = Unit
+    override fun onBack() = Unit
+    override fun onHelp() = Unit
     override fun onExit() = Unit
 }
 
-@Preview(name = "Tarjetas", widthDp = 360, heightDp = 760)
+@Preview(name = "Tarjetas", widthDp = 360, heightDp = 800)
 @Composable
-private fun CardsPreview() = SimpleScreenContent(SimpleScreenState.Showing(previewScreen, SimplifyLevel.CARDS), noCallbacks)
+private fun CardsPreview() =
+    SimpleScreenContent(SimpleScreenState.Showing(previewScreen, SimplifyLevel.CARDS, helpName = "Laura"), noCallbacks)
 
-@Preview(name = "Guiado", widthDp = 360, heightDp = 760)
+@Preview(name = "Tarjetas (oscuro)", widthDp = 360, heightDp = 800, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun GuidedPreview() = SimpleScreenContent(SimpleScreenState.Showing(previewScreen, SimplifyLevel.GUIDED), noCallbacks)
+private fun CardsDarkPreview() =
+    SimpleScreenContent(SimpleScreenState.Showing(previewScreen, SimplifyLevel.CARDS, helpName = "Laura"), noCallbacks)
 
-@Preview(name = "Preparando", widthDp = 360, heightDp = 760)
+@Preview(name = "Confirmando", widthDp = 360, heightDp = 800)
 @Composable
-private fun PreparingPreview() = SimpleScreenContent(SimpleScreenState.Preparing("Mi Banco"), noCallbacks)
+private fun ConfirmingPreview() = SimpleScreenContent(
+    SimpleScreenState.Showing(previewScreen, SimplifyLevel.CARDS, helpName = "Laura", confirming = previewOptions[1]),
+    noCallbacks
+)
 
-@Preview(name = "No se pudo", widthDp = 360, heightDp = 760)
+@Preview(name = "Guiado", widthDp = 360, heightDp = 800)
 @Composable
-private fun UnavailablePreview() = SimpleScreenContent(SimpleScreenState.Unavailable(SimpleTexts.FAILED), noCallbacks)
+private fun GuidedPreview() =
+    SimpleScreenContent(SimpleScreenState.Showing(previewScreen, SimplifyLevel.GUIDED, helpName = "Laura"), noCallbacks)
+
+@Preview(name = "Resultado", widthDp = 360, heightDp = 800)
+@Composable
+private fun ResultPreview() = SimpleScreenContent(
+    SimpleScreenState.Result(
+        "Tu banco", "banco",
+        SimpleResult("Tienes $4,820.50 en tu cuenta.", listOf(SimpleDatum("Tienes en tu cuenta", "$4,820.50"))),
+        success = true
+    ),
+    noCallbacks
+)
+
+@Preview(name = "Preparando", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreparingPreview() = SimpleScreenContent(SimpleScreenState.Preparing("Banco Demo"), noCallbacks)
+
+@Preview(name = "No se pudo", widthDp = 360, heightDp = 800)
+@Composable
+private fun UnavailablePreview() =
+    SimpleScreenContent(SimpleScreenState.Unavailable(SimpleTexts.FAILED, helpName = "Laura"), noCallbacks)

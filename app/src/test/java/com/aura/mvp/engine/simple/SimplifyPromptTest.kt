@@ -89,4 +89,22 @@ class SimplifyPromptTest {
         assertNull(SimplifyPrompt.parse("""{"titulo":"X","opciones":[{"texto":" "}]}"""))
         assertNull(SimplifyPrompt.parse("""["titulo"]"""))
     }
+
+    @Test fun `lee icono y saludo y descarta iconos fuera del catalogo`() {
+        val screen = SimplifyPrompt.parse(
+            """{"titulo": "Tu banco", "icono": " Banco ", "saludo": " Estás en tu banco. ",
+               "opciones": [{"texto": "Ver cuánto dinero tengo", "nodo": "n7", "icono": "dinero"},
+                            {"texto": "Otra", "nodo": "n8", "icono": "cohete"}]}"""
+        )!!
+        assertEquals("banco", screen.icon)
+        assertEquals("Estás en tu banco.", screen.greeting)
+        assertEquals(listOf("dinero", null), screen.options.map { it.icon })
+    }
+
+    @Test fun `el sistema pide palabras cotidianas, icono del catalogo y saludo`() {
+        assertTrue(SimplifyPrompt.SYSTEM.contains("Ver cuánto dinero tengo"))
+        assertTrue(SimplifyPrompt.SYSTEM.contains("\"saludo\""))
+        assertTrue(SimplifyPrompt.SYSTEM.contains(SimpleIcons.KEYS_FOR_PROMPT))
+        assertFalse(SimplifyPrompt.SYSTEM.contains("\${"), "la plantilla se resolvió")
+    }
 }

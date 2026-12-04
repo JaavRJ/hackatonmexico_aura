@@ -11,6 +11,7 @@ import java.text.Normalizer
 
 /**
  * T-41. Reglas del contrato ([SimpleScreenValidator]) y, además (solo más estrictas o más seguras):
+ * - Toda opción necesita un nodo real: AURA solo ofrece lo que la pantalla de verdad permite.
  * - El nodo de una opción también debe estar habilitado, y dos opciones no pueden tocar el mismo nodo.
  * - Un dato con [SimpleDatum.nodeId] válido se busca en ESE nodo; sin nodo (o con uno que no existe), en
  *   cualquiera. El valor tiene que ser el texto completo del nodo o aparecer dentro con bordes (no letras
@@ -28,28 +29,22 @@ class DefaultSimpleScreenValidator : SimpleScreenValidator {
         val usedNodes = mutableSetOf<String>()
         val options = screen.options.mapNotNull { option ->
             val text = option.text.trim()
-            if (text.isEmpty() || !option.hasTarget) return@mapNotNull null
-            val node = option.nodeId?.let { id -> byId[id] ?: return@mapNotNull null }
-            if (node != null && (!node.isClickable || !node.isEnabled)) return@mapNotNull null
+            if (text.isEmpty()) return@mapNotNull null
+            val node = option.nodeId?.let { byId[it] } ?: return@mapNotNull null
+            if (!node.isClickable || !node.isEnabled) return@mapNotNull null
             if (!usedTexts.add(normalize(text))) return@mapNotNull null
-            if (node != null && !usedNodes.add(node.nodeId)) return@mapNotNull null
+            if (!usedNodes.add(node.nodeId)) return@mapNotNull null
             val sensitive = option.sensitive || looksSensitive(text, option.goal, node)
-            option.copy(text = text, sensitive = sensitive)
+            option.copy(
+                text = text,
+                goal = option.goal?.trim()?.takeIf { it.isNotEmpty() },
+                sensitive = sensitive,
+                icon = SimpleIcons.normalizeKey(option.icon)
+            )
         }
         val keptOptions = options.take(SimpleScreen.MAX_OPTIONS)
 
-        val usedData = mutableSetOf<String>()
-        val data = screen.data.mapNotNull { datum ->
-            val label = datum.label.trim()
-            val value = datum.value.trim()
-            if (label.isEmpty() || value.isEmpty()) return@mapNotNull null
-            val anchored = datum.nodeId?.let { byId[it] }
-            val found = if (anchored != null) containsValue(anchored, value) else state.nodes.any { containsValue(it, value) }
-            if (!found) return@mapNotNull null
-            if (!usedData.add(normalize(label))) return@mapNotNull null
-            datum.copy(label = label, value = value, nodeId = anchored?.nodeId)
-        }
-        val keptData = data.take(SimpleScreen.MAX_DATA)
+        val keptData = realData(screen.data, state).take(SimpleScreen.MAX_DATA)
 
         val droppedOptions = screen.options.size - keptOptions.size
         val droppedData = screen.data.size - keptData.size
@@ -58,12 +53,33 @@ class DefaultSimpleScreenValidator : SimpleScreenValidator {
             title = screen.title.trim(),
             data = keptData,
             options = keptOptions,
-            guidedQuestion = screen.guidedQuestion?.trim()?.takeIf { it.isNotEmpty() }
+            guidedQuestion = screen.guidedQuestion?.trim()?.takeIf { it.isNotEmpty() },
+            greeting = screen.greeting?.trim()?.takeIf { it.isNotEmpty() },
+            icon = SimpleIcons.normalizeKey(screen.icon)
         )
         return SimpleValidation(result, droppedOptions, droppedData)
     }
 
     companion object {
+        /**
+         * Los datos cuyo valor aparece de verdad en [state] (en su nodo si lo trae y existe; si no, en
+         * cualquiera), sin etiquetas repetidas. Lo usa también el lector del resultado.
+         */
+        internal fun realData(data: List<SimpleDatum>, state: ScreenState): List<SimpleDatum> {
+            val byId = state.nodes.associateBy { it.nodeId }
+            val usedLabels = mutableSetOf<String>()
+            return data.mapNotNull { datum ->
+                val label = datum.label.trim()
+                val value = datum.value.trim()
+                if (label.isEmpty() || value.isEmpty()) return@mapNotNull null
+                val anchored = datum.nodeId?.let { byId[it] }
+                val found = if (anchored != null) containsValue(anchored, value) else state.nodes.any { containsValue(it, value) }
+                if (!found) return@mapNotNull null
+                if (!usedLabels.add(normalize(label))) return@mapNotNull null
+                datum.copy(label = label, value = value, nodeId = anchored?.nodeId)
+            }
+        }
+
         /** Palabras (sin acentos) que vuelven sensible una opción. Mismas familias que ActionSandbox. */
         // Formas verbales concretas: «página», «comprobante» o «borrador» no son sensibles.
         private val SENSITIVE = Regex(

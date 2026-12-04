@@ -212,7 +212,10 @@ class ComposeOverlayHost(
                 mainHandler.post { if (simpleCallbacks === this) action() }
             }
             override fun onOptionChosen(option: SimpleOption) = deliver { callbacks.onOptionChosen(option) }
+            override fun onConfirm(approved: Boolean) = deliver { callbacks.onConfirm(approved) }
             override fun onVoice() = deliver { callbacks.onVoice() }
+            override fun onBack() = deliver { callbacks.onBack() }
+            override fun onHelp() = deliver { callbacks.onHelp() }
             override fun onExit() = deliver { callbacks.onExit() }
         }
         simpleCallbacks = wrapper
