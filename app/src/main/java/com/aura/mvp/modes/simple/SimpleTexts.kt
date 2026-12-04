@@ -3,6 +3,7 @@ package com.aura.mvp.modes.simple
 /** Textos del modo Simple (español de México, sin tecnicismos). Los usan el modo y la ventana. */
 object SimpleTexts {
     const val PREPARING = "Preparando tu pantalla…"
+    const val WORKING_NOTE = "AURA lo está haciendo por ti. No necesitas tocar nada."
     const val EXIT = "Ver la app como es"
     const val VOICE = "Decirlo con mi voz"
     const val SENSITIVE_NOTE = "Te pido confirmar"
