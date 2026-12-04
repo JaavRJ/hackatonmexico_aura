@@ -58,9 +58,9 @@ import com.aura.mvp.presentation.theme.AuraPalette
 /** Un solo contenido por tipo de estado y grado: si solo cambia el aviso, no hay fundido. */
 private fun stateKey(s: SimpleScreenState): String = when (s) {
     is SimpleScreenState.Showing -> "showing-${s.level}"
-    is SimpleScreenState.Preparing -> "preparing"
+    is SimpleScreenState.Preparing -> if (s.level == SimplifyLevel.LIGHT) "preparing-bar" else "preparing"
     is SimpleScreenState.Working -> "working"
-    is SimpleScreenState.Unavailable -> "unavailable"
+    is SimpleScreenState.Unavailable -> if (s.level == SimplifyLevel.LIGHT) "unavailable-bar" else "unavailable"
 }
 
 /** Contenido de la ventana del modo Simple según el estado (T-44). Los cambios de estado se funden, sin parpadeo. */
@@ -91,10 +91,19 @@ fun SimpleScreenContent(state: SimpleScreenState, callbacks: SimpleScreenCallbac
                     } else {
                         ShowingScreen(s.screen, s.level, scheme, callbacks)
                     }
-                is SimpleScreenState.Preparing ->
-                    StatusScreen(scheme, s.appLabel, SimpleTexts.PREPARING, callbacks::onExit)
+                is SimpleScreenState.Preparing -> when {
+                    s.level != SimplifyLevel.LIGHT -> StatusScreen(scheme, s.appLabel, SimpleTexts.PREPARING, callbacks::onExit)
+                    // Ligero: la barra de abajo (la anterior apagada si la había); la app de arriba sigue usable.
+                    s.previous != null -> BarraAtajos(
+                        SimplePresentation.visibleOptions(s.previous, s.level), scheme,
+                        onOption = {}, onExit = callbacks::onExit, busy = true
+                    )
+                    else -> BarraPreparando(scheme, callbacks::onExit)
+                }
                 is SimpleScreenState.Working -> StatusScreen(scheme, null, s.description, null)
-                is SimpleScreenState.Unavailable -> UnavailableScreen(s.reason, scheme, callbacks)
+                is SimpleScreenState.Unavailable ->
+                    if (s.level == SimplifyLevel.LIGHT) BarraNoDisponible(s.reason, scheme, callbacks::onVoice, callbacks::onExit)
+                    else UnavailableScreen(s.reason, scheme, callbacks)
             }
         }
     }
@@ -253,6 +262,15 @@ private fun GuidedPreview() = SimpleScreenContent(SimpleScreenState.Showing(prev
 @Preview(name = "Preparando", widthDp = 360, heightDp = 760)
 @Composable
 private fun PreparingPreview() = SimpleScreenContent(SimpleScreenState.Preparing("Mi Banco"), noCallbacks)
+
+@Preview(name = "Ligero preparando", widthDp = 360, heightDp = 200)
+@Composable
+private fun LightPreparingPreview() = SimpleScreenContent(SimpleScreenState.Preparing("Mi Banco", SimplifyLevel.LIGHT), noCallbacks)
+
+@Preview(name = "Ligero preparando con barra", widthDp = 360, heightDp = 360)
+@Composable
+private fun LightPreparingKeepPreview() =
+    SimpleScreenContent(SimpleScreenState.Preparing("Mi Banco", SimplifyLevel.LIGHT, previewScreen), noCallbacks)
 
 @Preview(name = "Trabajando", widthDp = 360, heightDp = 760)
 @Composable

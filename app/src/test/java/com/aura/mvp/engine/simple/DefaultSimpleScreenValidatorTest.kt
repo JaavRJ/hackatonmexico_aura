@@ -51,6 +51,97 @@ class DefaultSimpleScreenValidatorTest {
         assertEquals(good.map { it.text }, v.screen!!.options.map { it.text })
     }
 
+    private fun chatState() = com.aura.mvp.system.accessibility.ScreenState(
+        activePackage = "chat",
+        nodes = listOf(
+            com.aura.mvp.system.accessibility.ScreenNode("n0", text = "Ana", className = "TextView"),
+            com.aura.mvp.system.accessibility.ScreenNode("n1", text = null, contentDescription = "Mensaje", className = "EditText", isEditable = true, isClickable = true),
+            com.aura.mvp.system.accessibility.ScreenNode("n2", text = null, contentDescription = "Enviar", className = "ImageButton", isClickable = true, viewIdResourceName = "chat:id/send"),
+            com.aura.mvp.system.accessibility.ScreenNode("n3", text = "Atras", className = "Button", isClickable = true),
+            com.aura.mvp.system.accessibility.ScreenNode("n4", text = "Llamar", className = "Button", isClickable = true),
+            com.aura.mvp.system.accessibility.ScreenNode("n5", text = "Info", className = "Button", isClickable = true)
+        )
+    )
+
+    @Test fun `un boton de enviar o un campo editable con objetivo pierde el nodo y va por objetivo`() {
+        val v = validator.validate(
+            screen(listOf(
+                SimpleOption("Enviar mensaje", goal = "mandarle un mensaje a Ana", nodeId = "n2"),
+                SimpleOption("Escribir", goal = "escribirle a Ana", nodeId = "n1"),
+                SimpleOption("Volver", nodeId = "n3"),
+                SimpleOption("Llamar a Ana", nodeId = "n4")
+            )),
+            chatState()
+        )
+        val options = v.screen!!.options
+        assertEquals(4, options.size)
+        assertNull(options[0].nodeId); assertEquals("mandarle un mensaje a Ana", options[0].goal)
+        assertNull(options[1].nodeId); assertEquals("escribirle a Ana", options[1].goal)
+        assertEquals("n3", options[2].nodeId)
+        assertEquals("n4", options[3].nodeId, "otras acciones finales no cambian")
+    }
+
+    @Test fun `una fila de chat que dice manda o send no es un boton de enviar`() {
+        val state = com.aura.mvp.system.accessibility.ScreenState(
+            activePackage = "chat",
+            nodes = listOf(
+                com.aura.mvp.system.accessibility.ScreenNode("n0", text = "Ana, te manda saludos y un abrazo grande", className = "TextView", isClickable = true),
+                com.aura.mvp.system.accessibility.ScreenNode("n1", text = "Please send me the photos", className = "TextView", isClickable = true),
+                com.aura.mvp.system.accessibility.ScreenNode("n2", text = "Beto", className = "TextView", isClickable = true, viewIdResourceName = "chat:id/conversations_row_contact_name"),
+                com.aura.mvp.system.accessibility.ScreenNode("n3", contentDescription = "Enviar", className = "ImageButton", isClickable = true, viewIdResourceName = "chat:id/send_button")
+            )
+        )
+        val v = validator.validate(
+            screen(listOf(
+                SimpleOption("Abrir chat con Ana", goal = "hablar con Ana", nodeId = "n0"),
+                SimpleOption("Abrir chat de fotos", nodeId = "n1"),
+                SimpleOption("Abrir chat con Beto", nodeId = "n2"),
+                SimpleOption("Mandar", goal = "mandar mensaje", nodeId = "n3")
+            )),
+            state
+        )
+        val o = v.screen!!.options
+        assertEquals(listOf("n0", "n1", "n2", null), o.map { it.nodeId })
+    }
+
+    @Test fun `un boton sensible de enviar dinero conserva el nodo para pasar por la confirmacion`() {
+        val state = com.aura.mvp.system.accessibility.ScreenState(
+            activePackage = "banco",
+            nodes = listOf(
+                com.aura.mvp.system.accessibility.ScreenNode("n0", text = "Enviar dinero", className = "Button", isClickable = true),
+                com.aura.mvp.system.accessibility.ScreenNode("n1", text = "Send money", className = "Button", isClickable = true),
+                com.aura.mvp.system.accessibility.ScreenNode("n2", text = "Ayuda", className = "Button", isClickable = true),
+                com.aura.mvp.system.accessibility.ScreenNode("n3", text = "Inicio", className = "Button", isClickable = true)
+            )
+        )
+        val v = validator.validate(
+            screen(listOf(
+                SimpleOption("Enviar dinero", goal = "enviar dinero", nodeId = "n0"),
+                SimpleOption("Send money", goal = "send money", nodeId = "n1"),
+                SimpleOption("Ayuda", nodeId = "n2"),
+                SimpleOption("Inicio", nodeId = "n3")
+            )),
+            state
+        )
+        val o = v.screen!!.options
+        assertEquals("n0", o[0].nodeId); assertTrue(o[0].sensitive)
+        assertEquals("n1", o[1].nodeId); assertTrue(o[1].sensitive)
+    }
+
+    @Test fun `un boton de enviar o un campo editable sin objetivo se descarta`() {
+        val v = validator.validate(
+            screen(listOf(
+                SimpleOption("Enviar", nodeId = "n2"),
+                SimpleOption("Escribir", nodeId = "n1"),
+                SimpleOption("Volver", nodeId = "n3"),
+                SimpleOption("Información", nodeId = "n5")
+            )),
+            chatState()
+        )
+        assertEquals(listOf("Volver", "Información"), v.screen!!.options.map { it.text })
+        assertEquals(2, v.droppedOptions)
+    }
+
     @Test fun `opcion solo con objetivo se queda`() {
         val v = validator.validate(screen(good.take(2) + SimpleOption("Ver mis tarjetas", goal = "ver mis tarjetas")), sampleBankState())
         assertEquals(3, v.screen!!.options.size)
@@ -291,7 +382,7 @@ class DefaultSimpleScreenValidatorTest {
                 "Laura",
                 listOf(SimpleDatum("Último mensaje", "¿Ya llegaste?", "n4")),
                 listOf(
-                    SimpleOption("Escribir un mensaje", nodeId = "n5"),
+                    SimpleOption("Escribir un mensaje", goal = "mandarle un mensaje a Laura", nodeId = "n5"),
                     SimpleOption("Llamar a Laura", nodeId = "n2"),
                     SimpleOption("Videollamada", nodeId = "n3"),
                     SimpleOption("Volver", nodeId = "n0")
@@ -303,6 +394,7 @@ class DefaultSimpleScreenValidatorTest {
         assertNotNull(v.screen)
         assertEquals(4, v.screen!!.options.size)
         assertEquals(1, v.screen!!.data.size)
+        assertNull(v.screen!!.options.first { it.text == "Escribir un mensaje" }.nodeId, "el campo editable va por objetivo")
     }
 
     @Test fun `titulo y pregunta se recortan y una pregunta vacia queda null`() {

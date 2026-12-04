@@ -85,14 +85,21 @@ class ComposeOverlayHost(
 
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val banner = ComposeWindow()
-    private val confirmation = ComposeWindow()
+    // Con el modo Simple puesto, su ventana (de accesibilidad) queda por encima de las de aplicación: avisos y
+    // confirmaciones usan la misma capa (y se añaden después, así que quedan encima y tocables).
+    private val overAuraTarget: () -> Pair<WindowManager, Int>? = { if (simpleActive) simpleWindowTarget() else null }
+    private val banner = ComposeWindow(overAuraTarget)
+    private val confirmation = ComposeWindow(overAuraTarget)
     private val replyCard = ComposeWindow()
     private var replyState by mutableStateOf<ReplyCardState?>(null)
     private var replyCallbacks by mutableStateOf<ReplyCardCallbacks?>(null)
     private val simpleWindow = ComposeWindow(simpleWindowTarget)
     private var simpleState by mutableStateOf<SimpleScreenState?>(null)
     private var simpleCallbacks by mutableStateOf<SimpleScreenCallbacks?>(null)
+    /** true entre el primer [showSimpleScreen] y [hideSimpleScreen] (aunque la ventana se quite un rato). */
+    private var simpleActive = false
+    /** El modo Simple activo está en Ligero (barra abajo). */
+    private var simpleLight = false
     /** Tipo de la ventana del modo Simple que está puesta (null = ninguna). */
     private var simpleKind: SimpleWindowKind? = null
 
@@ -104,7 +111,8 @@ class ComposeOverlayHost(
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            // Con la barra Ligera abajo, el aviso va arriba para no taparla.
+            gravity = (if (simpleActive && simpleLight) Gravity.TOP else Gravity.BOTTOM) or Gravity.CENTER_HORIZONTAL
             y = dp(80)
         }
         this.banner.show(params) { ResultBannerContent(banner) { mainHandler.post(onTap) } }
@@ -224,6 +232,13 @@ class ComposeOverlayHost(
         }
         simpleCallbacks = wrapper
         simpleState = state
+        simpleActive = true
+        when (state) {
+            is SimpleScreenState.Showing -> simpleLight = state.level == com.aura.mvp.engine.contracts.SimplifyLevel.LIGHT
+            is SimpleScreenState.Preparing -> simpleLight = state.level == com.aura.mvp.engine.contracts.SimplifyLevel.LIGHT
+            is SimpleScreenState.Unavailable -> simpleLight = state.level == com.aura.mvp.engine.contracts.SimplifyLevel.LIGHT
+            is SimpleScreenState.Working -> Unit
+        }
         val kind = SimpleWindowPolicy.kindFor(state, simpleKind)
         if (kind == SimpleWindowKind.NONE) {
             simpleWindow.hide()
@@ -285,6 +300,18 @@ class ComposeOverlayHost(
         simpleKind = null
         simpleState = null
         simpleCallbacks = null
+        simpleActive = false
+        simpleLight = false
+    }
+
+    /** Quita solo la ventana (el modo sigue activo): avisos y confirmaciones siguen en la capa de accesibilidad. */
+    override fun suspendSimpleScreen() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { suspendSimpleScreen() }
+            return
+        }
+        simpleWindow.hide()
+        simpleKind = null
     }
 
     private fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()

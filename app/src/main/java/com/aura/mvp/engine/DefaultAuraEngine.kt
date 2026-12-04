@@ -114,7 +114,8 @@ class DefaultAuraEngine(
 
     private fun cancel() {
         synchronized(lock) {
-            if (finished) return
+            // Una aclaración pendiente es un estado terminal, pero cerrar la hoja sí debe cancelarla.
+            if (finished && _state.value !is EngineState.NeedsClarification) return
             generation++
             finished = true
             pendingConfirm?.complete(false)

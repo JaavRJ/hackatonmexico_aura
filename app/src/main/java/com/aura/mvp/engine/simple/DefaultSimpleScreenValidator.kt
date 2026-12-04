@@ -17,6 +17,8 @@ import java.text.Normalizer
  *   ni dígitos pegados): «$4,820» vale en «Saldo: $4,820», pero «$4,8» no. Sin distinguir mayúsculas.
  * - Una opción que habla de dinero, pagos, compras, borrados o cerrar sesión (en su texto, su objetivo o
  *   su nodo) se marca [SimpleOption.sensitive] aunque el modelo no lo haya hecho.
+ * - Una opción cuyo nodo es un botón de enviar o un campo editable pierde el nodo y va solo por objetivo (el modo
+ *   Normal pregunta qué escribir); si no tiene objetivo, se descarta.
  * Los contadores cuentan todo lo que se quitó (inválido, repetido o de más).
  */
 class DefaultSimpleScreenValidator : SimpleScreenValidator {
@@ -29,12 +31,18 @@ class DefaultSimpleScreenValidator : SimpleScreenValidator {
         val options = screen.options.mapNotNull { option ->
             val text = option.text.trim()
             if (text.isEmpty() || !option.hasTarget) return@mapNotNull null
-            val node = option.nodeId?.let { id -> byId[id] ?: return@mapNotNull null }
+            val found = option.nodeId?.let { id -> byId[id] ?: return@mapNotNull null }
+            // Enviar o escribir no se toca directo (con el campo vacío no sirve): va por objetivo al modo Normal,
+            // que pregunta el texto. Sin objetivo no hay a dónde mandarla.
+            // Un botón sensible («Enviar dinero») conserva el nodo: así pasa por la confirmación de Simple.
+            val sensitiveOption = option.sensitive || looksSensitive(text, option.goal, found)
+            val needsGoal = found != null && !sensitiveOption && needsTextFromPerson(found)
+            if (needsGoal && option.goal.isNullOrBlank()) return@mapNotNull null
+            val node = if (needsGoal) null else found
             if (node != null && (!node.isClickable || !node.isEnabled)) return@mapNotNull null
             if (!usedTexts.add(normalize(text))) return@mapNotNull null
             if (node != null && !usedNodes.add(node.nodeId)) return@mapNotNull null
-            val sensitive = option.sensitive || looksSensitive(text, option.goal, node)
-            option.copy(text = text, sensitive = sensitive)
+            option.copy(text = text, nodeId = node?.nodeId, sensitive = sensitiveOption)
         }
         val keptOptions = options.take(SimpleScreen.MAX_OPTIONS)
 
@@ -117,6 +125,22 @@ class DefaultSimpleScreenValidator : SimpleScreenValidator {
             val odd = core.length < 3 || core.length > MAX_QUESTION_CHARS || core.none { it.isLetter() } ||
                 core.any { it in "¿?¡!\n" } || Regex("\\bn\\d+\\b").containsMatchIn(core)
             return if (odd) GENERAL_QUESTION else "¿$core?"
+        }
+
+        private val SEND_WORDS = Regex("\\b(enviar|envia|send|mandar|manda)\\b")
+        private val SEND_ID_TOKENS = setOf("send", "enviar", "envia")
+        private const val MAX_SEND_LABEL_WORDS = 3
+        private const val MAX_SEND_LABEL_CHARS = 25
+
+        /** Un botón de enviar o un campo editable: la persona tiene que escribir o dictar algo antes. */
+        internal fun needsTextFromPerson(node: ScreenNode): Boolean {
+            if (node.isEditable) return true
+            // Solo etiquetas cortas (un botón), no filas de chat como «Ana, te manda saludos».
+            val shortLabel = listOfNotNull(node.text, node.contentDescription).map(::normalize).any {
+                it.length <= MAX_SEND_LABEL_CHARS && it.split(' ').size <= MAX_SEND_LABEL_WORDS && SEND_WORDS.containsMatchIn(it)
+            }
+            val idTokens = node.viewIdResourceName?.substringAfter(":id/")?.lowercase()?.split(Regex("[^a-z]+")).orEmpty()
+            return shortLabel || idTokens.any { it in SEND_ID_TOKENS }
         }
 
         /** Palabras (sin acentos) que vuelven sensible una opción. Mismas familias que ActionSandbox. */

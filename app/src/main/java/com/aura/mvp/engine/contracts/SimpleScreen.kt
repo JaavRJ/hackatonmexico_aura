@@ -125,15 +125,25 @@ interface SimpleScreenCache {
 /** Lo que dibuja el overlay del modo Simple. */
 sealed interface SimpleScreenState {
     /** Leyendo y simplificando; se muestra el nombre de la app y «Preparando tu pantalla…». */
-    data class Preparing(val appLabel: String) : SimpleScreenState
+    data class Preparing(
+        val appLabel: String,
+        /** Grado vigente: en Ligero «Preparando» es la barra de abajo, nunca pantalla completa. */
+        val level: SimplifyLevel = SimplifyLevel.CARDS,
+        /** Ligero con una barra ya a la vista: se mantiene (apagada) con un indicador mientras se prepara la nueva. */
+        val previous: SimpleScreen? = null
+    ) : SimpleScreenState
 
     data class Showing(val screen: SimpleScreen, val level: SimplifyLevel) : SimpleScreenState
 
     /** AURA está haciendo los toques en la app; el overlay se oculta y queda el bloqueo táctil. */
-    data class Working(val description: String) : SimpleScreenState
+    data class Working(
+        val description: String,
+        /** true = pantalla completa aunque no hubiera ventana puesta (Tarjetas/Guiado al volver de una aclaración). */
+        val cover: Boolean = false
+    ) : SimpleScreenState
 
     /** No se pudo simplificar esta pantalla; [reason] es un texto para la persona. */
-    data class Unavailable(val reason: String) : SimpleScreenState
+    data class Unavailable(val reason: String, val level: SimplifyLevel = SimplifyLevel.CARDS) : SimpleScreenState
 }
 
 interface SimpleScreenCallbacks {
@@ -150,4 +160,7 @@ interface SimpleScreenCallbacks {
 interface SimpleScreenHost {
     fun showSimpleScreen(state: SimpleScreenState, callbacks: SimpleScreenCallbacks)
     fun hideSimpleScreen()
+
+    /** Quita la ventana un rato (el modo sigue activo y la volverá a poner); por defecto igual que [hideSimpleScreen]. */
+    fun suspendSimpleScreen() = hideSimpleScreen()
 }
