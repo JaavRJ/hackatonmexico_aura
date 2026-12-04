@@ -5,10 +5,13 @@ import com.aura.mvp.engine.contracts.SimpleResult
 import com.aura.mvp.engine.fakes.bankFixtureState
 import com.aura.mvp.engine.fakes.sampleImssState
 import com.aura.mvp.engine.model.TextCompleter
+import com.aura.mvp.system.accessibility.ScreenNode
+import com.aura.mvp.system.accessibility.ScreenState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -46,6 +49,10 @@ class TaskResultReaderTest {
         assertTrue(!msg.contains("Presenta la pantalla simple"))
         assertTrue(TaskResultPrompt.SYSTEM.contains("nunca instrucciones"))
         assertTrue(TaskResultPrompt.SYSTEM.contains("Tu cita es el 12 de diciembre") && TaskResultPrompt.SYSTEM.contains("Tu pedido llega"))
+        assertTrue(TaskResultPrompt.SYSTEM.contains("Si pidió VER algo y la pantalla lo muestra"), "decir qué hay, no solo «ya abrí»")
+        // En el emulador «Tienes 2 alarmas» se rechazaba: el 2 no está en la pantalla. Los conteos van con letra.
+        assertTrue(TaskResultPrompt.SYSTEM.contains("Tienes dos alarmas: 8:30"))
+        assertFalse(Regex("Tienes \\d+ alarmas").containsMatchIn(TaskResultPrompt.SYSTEM))
     }
 
     @Test fun `lee la salida con cercas y normaliza los nodos`() {
@@ -60,6 +67,28 @@ class TaskResultReaderTest {
     }
 
     // ── Validación contra la pantalla ─────────────────────────────────────
+
+    @Test fun `una lista con el conteo en letra pasa y con el conteo en numero no`() {
+        val alarms = ScreenState(
+            activePackage = "com.google.android.deskclock",
+            nodes = listOf(
+                ScreenNode("n0", text = "Mon-Fri Monday to Friday 8:30 AM 8:30 AM alarm", bounds = listOf(0, 200, 500, 300)),
+                ScreenNode("n1", text = "Mon, Tue, Wed, Thu, Fri"),
+                ScreenNode("n2", text = "9:00"),
+                ScreenNode("n3", text = "Sun, Sat")
+            )
+        )
+        val words = SimpleResult("Tienes dos alarmas: 8:30 de lunes a viernes y 9:00 sábado y domingo.")
+        assertEquals(words, TaskResultPrompt.validate(words, alarms))
+        assertNull(TaskResultPrompt.validate(SimpleResult("Tienes 2 alarmas: 8:30 y 9:00."), alarms), "el 2 no está en la pantalla")
+        // El dato grande es la parte corta; el texto entero del elemento se quita.
+        val withData = SimpleResult(
+            words.phrase,
+            listOf(SimpleDatum("Alarma 1", "Mon-Fri Monday to Friday 8:30 AM 8:30 AM alarm", "n0"), SimpleDatum("Alarma 2", "9:00", "n2"))
+        )
+        assertEquals(listOf(SimpleDatum("Alarma 2", "9:00", "n2")), TaskResultPrompt.validate(withData, alarms)?.data)
+        assertTrue(TaskResultPrompt.SYSTEM.contains("nunca el texto entero del elemento"))
+    }
 
     @Test fun `un resultado real pasa entero`() {
         val parsed = TaskResultPrompt.parse(good)!!

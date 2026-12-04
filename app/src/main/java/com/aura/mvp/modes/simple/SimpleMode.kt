@@ -234,6 +234,8 @@ class SimpleMode(
     private suspend fun refresh() {
         menu = null
         blockedReason()?.let { unavailable(it); return }
+        // Aviso inmediato: esperar a que la pantalla se quede quieta puede tardar hasta 2 s.
+        show(SimpleScreenState.Preparing(SimpleTexts.BADGE))
         stabilizer.awaitStable(STABLE_QUIET_MS, STABLE_TIMEOUT_MS)
         val state = readScreen()
         val pkg = state?.activePackage
