@@ -3,6 +3,8 @@ package com.aura.mvp.system.window
 import android.Manifest
 import android.animation.ValueAnimator
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.content.pm.PackageManager
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
@@ -59,7 +61,6 @@ import com.aura.mvp.engine.replies.ReplyCoordinatorTexts
 import com.aura.mvp.engine.contracts.ResultBanner
 import com.aura.mvp.system.notifications.ChatNotifications
 import com.aura.mvp.system.accessibility.AuraAccessibilityService
-import com.aura.mvp.modes.simple.AccessibilityNodeTapper
 import com.aura.mvp.modes.simple.SimpleMode
 import com.aura.mvp.modes.simple.SimplePresentation
 import com.aura.mvp.modes.simple.SimpleSurface
@@ -165,14 +166,7 @@ class ConserjeOverlayService(private val context: Context) : NormalSurface {
     private var destroyed = false
     private val touchLock = TouchLockManager(context)
     private val voiceOutputManager by lazy { VoiceOutputManager(context) }
-    // La ventana del modo Simple va como TYPE_ACCESSIBILITY_OVERLAY (ventana de confianza del servicio de
-    // accesibilidad): Android 12+ no bloquea los gestos que cruzan bajo ella, a diferencia de una ventana
-    // TYPE_APPLICATION_OVERLAY opaca. Si el servicio no está, se usa la ventana de aplicación (alpha 0.8 al ser intocable).
-    private val composeHost = ComposeOverlayHost(context, simpleWindowTarget = {
-        AuraAccessibilityService.instance?.let { svc ->
-            (svc.getSystemService(Context.WINDOW_SERVICE) as WindowManager) to WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
-        }
-    })
+    private val composeHost = ComposeOverlayHost(context)
 
     // Modo Normal: envía eventos al motor compartido y dibuja según su estado (Views desde aquí, Compose en el host).
     private val normalMode = NormalMode(
@@ -180,6 +174,8 @@ class ConserjeOverlayService(private val context: Context) : NormalSurface {
         scope = serviceScope,
         turbo = { preferences.turbo },
         messagingApp = { preferences.messagingApp },
+        // Con el modo Simple abierto, el resultado lo dibuja su pantalla (no el aviso ni la burbuja).
+        resultsShownElsewhere = { simpleModeInstance?.isActive == true },
     )
 
     // onTrimMemory: este objeto no es un Service, así que se registra como callback de la aplicación.
@@ -282,18 +278,30 @@ class ConserjeOverlayService(private val context: Context) : NormalSurface {
     private var simpleModeInstance: SimpleMode? = null
 
     private val simpleSurface = object : SimpleSurface {
-        override fun lockTouches(message: String, onCancel: () -> Unit) = this@ConserjeOverlayService.lockTouches(message, onCancel)
-        override fun unlockTouches() = this@ConserjeOverlayService.unlockTouches()
         override fun speak(text: String) = voiceOutputManager.speak(text)
         override fun speakIfEnabled(text: String) = this@ConserjeOverlayService.speakIfEnabled(text)
         override fun stopSpeaking() = voiceOutputManager.stop()
         override suspend fun listen(): VoiceResult = listenOnce()
         override fun onSimpleExited() { if (!destroyed) showFab() }
-        override val isClarificationVisible: Boolean get() = isSheetVisible
+        override fun helpName(): String? = preferences.familyContact?.first
+        override fun callHelp() = callFamily()
     }
 
-    /** Durante un gesto de AURA la ventana del modo Simple deja pasar el toque sin quitarse. */
-    private val passthroughHook: (Boolean) -> Unit = { active -> composeHost.setSimpleTouchable(!active) }
+    /** Tarjeta roja del modo Simple: llama directo si hay permiso de llamadas; si no, abre el marcador con el número. */
+    private fun callFamily() {
+        val phone = preferences.familyContact?.second ?: return
+        val uri = Uri.fromParts("tel", phone, null)
+        val canCall = ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
+        val dial = Intent(Intent.ACTION_DIAL, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            context.startActivity(if (canCall) Intent(Intent.ACTION_CALL, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) else dial)
+        } catch (e: Exception) {
+            Timber.w("ConserjeOverlayService: no se pudo llamar (%s)", e::class.simpleName)
+            if (canCall) try { context.startActivity(dial) } catch (e2: Exception) {
+                Timber.w("ConserjeOverlayService: no se pudo abrir el marcador (%s)", e2::class.simpleName)
+            }
+        }
+    }
 
     private fun simpleMode(): SimpleMode = simpleModeInstance ?: SimpleMode(
         surface = simpleSurface,
@@ -305,22 +313,22 @@ class ConserjeOverlayService(private val context: Context) : NormalSurface {
         validator = AuraContainer.simpleScreenValidator,
         cache = AuraContainer.simpleScreenCache,
         signer = AuraContainer.screenSigner,
-        tapper = AccessibilityNodeTapper(AuraContainer.screenStabilizer),
+        resultReader = AuraContainer.taskResultReader,
         level = { preferences.simplifyLevel },
         turbo = { preferences.turbo },
         messagingApp = { preferences.messagingApp },
         blockedReason = {
             SimplePresentation.blockedReason(
                 serviceConnected = AuraAccessibilityService.instance != null,
-                suspended = AuraAccessibilityService.isSuspended,
                 preference = preferences.modelPreference,
                 online = AuraContainer.networkMonitor.isOnline()
             )
         },
-        appLabel = ::appLabelOf
+        appLabel = ::appLabelOf,
+        // Banco, IMSS, SAT: AURA está pausada y el modo Simple solo lee (nunca toca).
+        readOnly = { AuraAccessibilityService.isSuspended }
     ).also {
         it.attach(AuraContainer.engine, guardedHost)
-        TouchLockManager.passthroughListener = passthroughHook
         simpleModeInstance = it
     }
 
@@ -672,6 +680,8 @@ class ConserjeOverlayService(private val context: Context) : NormalSurface {
     /** Cierre de la hoja inferior: cancela cualquier preparación o tarea pendiente. */
     private fun closeSheetAndCancel() {
         normalMode.cancelFromSheet()
+        // Si era la aclaración de una tarjeta del modo Simple, el motor ya no seguirá: vuelve a las tarjetas.
+        simpleModeInstance?.onClarificationClosed()
         hideBottomSheet()
     }
 
@@ -685,7 +695,6 @@ class ConserjeOverlayService(private val context: Context) : NormalSurface {
             try {
                 simpleModeInstance?.detach()
                 simpleModeInstance = null
-                if (TouchLockManager.passthroughListener === passthroughHook) TouchLockManager.passthroughListener = null
                 composeHost.hideSimpleScreen()
                 normalMode.detach()
                 composeHost.hideBanner()

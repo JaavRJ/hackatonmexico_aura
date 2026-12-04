@@ -143,8 +143,6 @@ class ScreenTreeSerializer {
                 isEditable = node.isEditable,
                 isScrollable = node.isScrollable,
                 isChecked = node.isChecked,
-                isCheckable = node.isCheckable,
-                isSelected = node.isSelected,
                 isEnabled = node.isEnabled,
                 isFocused = node.isFocused,
                 bounds = listOf(bounds.left, bounds.top, bounds.right, bounds.bottom),

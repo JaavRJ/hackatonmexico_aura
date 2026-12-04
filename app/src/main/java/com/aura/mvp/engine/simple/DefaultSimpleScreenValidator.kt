@@ -11,14 +11,15 @@ import java.text.Normalizer
 
 /**
  * T-41. Reglas del contrato ([SimpleScreenValidator]) y, además (solo más estrictas o más seguras):
+ * - Toda opción necesita un nodo real: AURA solo ofrece lo que la pantalla de verdad permite.
  * - El nodo de una opción también debe estar habilitado, y dos opciones no pueden tocar el mismo nodo.
  * - Un dato con [SimpleDatum.nodeId] válido se busca en ESE nodo; sin nodo (o con uno que no existe), en
  *   cualquiera. El valor tiene que ser el texto completo del nodo o aparecer dentro con bordes (no letras
  *   ni dígitos pegados): «$4,820» vale en «Saldo: $4,820», pero «$4,8» no. Sin distinguir mayúsculas.
+ * - Del valor se quita la etiqueta repetida al inicio y se descartan los valores que no ayudan
+ *   (puros símbolos, listas de integrantes).
  * - Una opción que habla de dinero, pagos, compras, borrados o cerrar sesión (en su texto, su objetivo o
  *   su nodo) se marca [SimpleOption.sensitive] aunque el modelo no lo haya hecho.
- * - Una opción cuyo nodo es un botón de enviar o un campo editable pierde el nodo y va solo por objetivo (el modo
- *   Normal pregunta qué escribir); si no tiene objetivo, se descarta.
  * Los contadores cuentan todo lo que se quitó (inválido, repetido o de más).
  */
 class DefaultSimpleScreenValidator : SimpleScreenValidator {
@@ -30,35 +31,22 @@ class DefaultSimpleScreenValidator : SimpleScreenValidator {
         val usedNodes = mutableSetOf<String>()
         val options = screen.options.mapNotNull { option ->
             val text = option.text.trim()
-            if (text.isEmpty() || !option.hasTarget) return@mapNotNull null
-            val found = option.nodeId?.let { id -> byId[id] ?: return@mapNotNull null }
-            // Enviar o escribir no se toca directo (con el campo vacío no sirve): va por objetivo al modo Normal,
-            // que pregunta el texto. Sin objetivo no hay a dónde mandarla.
-            // Un botón sensible («Enviar dinero») conserva el nodo: así pasa por la confirmación de Simple.
-            val sensitiveOption = option.sensitive || looksSensitive(text, option.goal, found)
-            val needsGoal = found != null && !sensitiveOption && needsTextFromPerson(found)
-            if (needsGoal && option.goal.isNullOrBlank()) return@mapNotNull null
-            val node = if (needsGoal) null else found
-            if (node != null && (!node.isClickable || !node.isEnabled)) return@mapNotNull null
+            if (text.isEmpty()) return@mapNotNull null
+            val node = option.nodeId?.let { byId[it] } ?: return@mapNotNull null
+            if (!node.isClickable || !node.isEnabled) return@mapNotNull null
             if (!usedTexts.add(normalize(text))) return@mapNotNull null
-            if (node != null && !usedNodes.add(node.nodeId)) return@mapNotNull null
-            option.copy(text = text, nodeId = node?.nodeId, sensitive = sensitiveOption)
+            if (!usedNodes.add(node.nodeId)) return@mapNotNull null
+            val sensitive = option.sensitive || looksSensitive(text, option.goal, node)
+            option.copy(
+                text = text,
+                goal = option.goal?.trim()?.takeIf { it.isNotEmpty() },
+                sensitive = sensitive,
+                icon = SimpleIcons.normalizeKey(option.icon)
+            )
         }
         val keptOptions = options.take(SimpleScreen.MAX_OPTIONS)
 
-        val usedData = mutableSetOf<String>()
-        val data = screen.data.mapNotNull { datum ->
-            val label = datum.label.trim()
-            val value = stripLabelPrefix(label, datum.value.trim())
-            if (label.isEmpty() || value.isEmpty()) return@mapNotNull null
-            val anchored = datum.nodeId?.let { byId[it] }
-            if (isJunkValue(label, value, anchored?.viewIdResourceName)) return@mapNotNull null
-            val found = if (anchored != null) containsValue(anchored, value) else state.nodes.any { containsValue(it, value) }
-            if (!found) return@mapNotNull null
-            if (!usedData.add(normalize(label))) return@mapNotNull null
-            datum.copy(label = label, value = value, nodeId = anchored?.nodeId)
-        }
-        val keptData = data.take(SimpleScreen.MAX_DATA)
+        val keptData = realData(screen.data, state).take(SimpleScreen.MAX_DATA)
 
         val droppedOptions = screen.options.size - keptOptions.size
         val droppedData = screen.data.size - keptData.size
@@ -67,7 +55,9 @@ class DefaultSimpleScreenValidator : SimpleScreenValidator {
             title = screen.title.trim(),
             data = keptData,
             options = keptOptions,
-            guidedQuestion = normalizeQuestion(screen.guidedQuestion)
+            guidedQuestion = normalizeQuestion(screen.guidedQuestion),
+            greeting = screen.greeting?.trim()?.takeIf { it.isNotEmpty() },
+            icon = SimpleIcons.normalizeKey(screen.icon)
         )
         return SimpleValidation(result, droppedOptions, droppedData)
     }
@@ -82,8 +72,7 @@ class DefaultSimpleScreenValidator : SimpleScreenValidator {
         private val MEMBERS_VIEW = Regex("member|participant|group|integrante|miembro")
         private val WEIRD_SYMBOL = Regex("[^\\p{L}\\p{N}\\s.'\\-,]")
 
-        const val GENERAL_QUESTION = "¿Qué quieres hacer?"
-        private const val MAX_QUESTION_CHARS = 70
+        private const val MAX_QUESTION_CHARS = 120
 
         /** Quita del valor una etiqueta de la interfaz repetida al inicio (la del dato o una en inglés típica). */
         internal fun stripLabelPrefix(label: String, value: String): String {
@@ -115,32 +104,41 @@ class DefaultSimpleScreenValidator : SimpleScreenValidator {
         }
 
         /**
-         * «¿…?» con la última frase interrogativa (o la única frase); si sale rara (larga, con ids, signos
-         * sueltos o sin letras) o no hay, la pregunta general [GENERAL_QUESTION].
+         * «¿…?» con la última frase interrogativa (o la única frase). Si sale rara (larga, con ids, signos
+         * sueltos o sin letras) o no hay, null: la presentación arma la pregunta con las opciones.
          */
-        internal fun normalizeQuestion(raw: String?): String {
+        internal fun normalizeQuestion(raw: String?): String? {
             val sentences = raw?.trim().orEmpty().split(Regex("(?<=[?!.])\\s+")).filter { it.isNotBlank() }
             val chosen = sentences.lastOrNull { it.trimEnd().endsWith("?") } ?: sentences.singleOrNull()
             val core = chosen?.trim()?.trim('¿', '?', '¡', '!', '.', ' ')?.trim().orEmpty()
             val odd = core.length < 3 || core.length > MAX_QUESTION_CHARS || core.none { it.isLetter() } ||
                 core.any { it in "¿?¡!\n" } || Regex("\\bn\\d+\\b").containsMatchIn(core)
-            return if (odd) GENERAL_QUESTION else "¿$core?"
+            return if (odd) null else "¿$core?"
         }
 
-        private val SEND_WORDS = Regex("\\b(enviar|envia|send|mandar|manda)\\b")
-        private val SEND_ID_TOKENS = setOf("send", "enviar", "envia")
-        private const val MAX_SEND_LABEL_WORDS = 3
-        private const val MAX_SEND_LABEL_CHARS = 25
+        /**
+         * Los datos cuyo valor aparece de verdad en [state] (en su nodo si lo trae y existe; si no, en
+         * cualquiera), sin etiquetas repetidas. Lo usa también el lector del resultado.
+         */
+        /** Largo máximo del valor de un dato grande (en el emulador, el texto entero de una alarma ocupaba 4 renglones). */
+        internal const val MAX_DATA_VALUE = 28
 
-        /** Un botón de enviar o un campo editable: la persona tiene que escribir o dictar algo antes. */
-        internal fun needsTextFromPerson(node: ScreenNode): Boolean {
-            if (node.isEditable) return true
-            // Solo etiquetas cortas (un botón), no filas de chat como «Ana, te manda saludos».
-            val shortLabel = listOfNotNull(node.text, node.contentDescription).map(::normalize).any {
-                it.length <= MAX_SEND_LABEL_CHARS && it.split(' ').size <= MAX_SEND_LABEL_WORDS && SEND_WORDS.containsMatchIn(it)
+        internal fun realData(data: List<SimpleDatum>, state: ScreenState): List<SimpleDatum> {
+            val byId = state.nodes.associateBy { it.nodeId }
+            val usedLabels = mutableSetOf<String>()
+            return data.mapNotNull { datum ->
+                val label = datum.label.trim()
+                val value = stripLabelPrefix(label, datum.value.trim())
+                if (label.isEmpty() || value.isEmpty()) return@mapNotNull null
+                // Un dato grande es una cifra, hora, fecha o nombre; el texto entero de un elemento no cabe.
+                if (value.length > MAX_DATA_VALUE) return@mapNotNull null
+                val anchored = datum.nodeId?.let { byId[it] }
+                if (isJunkValue(label, value, anchored?.viewIdResourceName)) return@mapNotNull null
+                val found = if (anchored != null) containsValue(anchored, value) else state.nodes.any { containsValue(it, value) }
+                if (!found) return@mapNotNull null
+                if (!usedLabels.add(normalize(label))) return@mapNotNull null
+                datum.copy(label = label, value = value, nodeId = anchored?.nodeId)
             }
-            val idTokens = node.viewIdResourceName?.substringAfter(":id/")?.lowercase()?.split(Regex("[^a-z]+")).orEmpty()
-            return shortLabel || idTokens.any { it in SEND_ID_TOKENS }
         }
 
         /** Palabras (sin acentos) que vuelven sensible una opción. Mismas familias que ActionSandbox. */

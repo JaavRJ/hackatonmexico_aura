@@ -1,366 +1,473 @@
 package com.aura.mvp.ui.simple
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aura.mvp.R
 import com.aura.mvp.engine.contracts.SimpleDatum
 import com.aura.mvp.engine.contracts.SimpleOption
+import com.aura.mvp.engine.simple.SimpleIcons
 import com.aura.mvp.modes.simple.SimplePresentation
 import com.aura.mvp.modes.simple.SimpleTexts
-import com.aura.mvp.presentation.theme.AuraPalette
 
-// Catálogo fijo del modo Simple (T-42, PLAN §3 punto 3): mismos tamaños, tipografía y colores en todas
-// las apps. Tarjetas de al menos 72 dp, texto de 22 sp o más y el color solo de AuraPalette.
+// Catálogo fijo del modo Simple (T-42), con el aspecto del demo «AURA Simple»: fondo crema, tarjetas
+// blancas con borde negro grueso, ícono a la izquierda, globo de voz negro y la tarjeta roja de ayuda.
+// Mismo aspecto en todas las apps: la persona aprende una sola interfaz. Tarjetas de al menos 72 dp.
+
+/** Colores del modo Simple. Alto contraste en claro y en oscuro. */
+data class SimpleColors(
+    val background: Color,
+    val card: Color,
+    val ink: Color,
+    val muted: Color,
+    val line: Color,
+    val accent: Color,
+    val onAccent: Color,
+    val help: Color,
+    val bubble: Color,
+    val onBubble: Color,
+    val pressed: Color,
+    val onPressed: Color,
+    val scrim: Color
+) {
+    companion object {
+        val Light = SimpleColors(
+            background = Color(0xFFFDFCF8), card = Color.White, ink = Color(0xFF111111), muted = Color(0xFF555555),
+            line = Color(0xFF111111), accent = Color(0xFF7A1F45), onAccent = Color.White, help = Color(0xFFC4152F),
+            bubble = Color(0xFF111111), onBubble = Color.White, pressed = Color(0xFFFFD23F), onPressed = Color(0xFF111111),
+            scrim = Color(0x8C000000)
+        )
+        val Dark = SimpleColors(
+            background = Color(0xFF14161B), card = Color(0xFF1D2027), ink = Color(0xFFEEF0F4), muted = Color(0xFFA3AAB6),
+            line = Color(0xFFEEF0F4), accent = Color(0xFFE48AB2), onAccent = Color(0xFF1A0D13), help = Color(0xFFFF6B7D),
+            bubble = Color(0xFFEEF0F4), onBubble = Color(0xFF14161B), pressed = Color(0xFFFFD23F), onPressed = Color(0xFF111111),
+            scrim = Color(0xB3000000)
+        )
+    }
+}
 
 /** Alto mínimo de cualquier tarjeta o botón del modo Simple. */
 val SIMPLE_MIN_TOUCH = 72.dp
 
 private val CARD_SHAPE = RoundedCornerShape(18.dp)
+private val CARD_BORDER = 3.dp
 
-/**
- * Texto que nunca parte palabras. Calcula la letra ANTES de dibujar (con [rememberTextMeasurer] y el ancho
- * disponible): baja de 1 en 1 sp hasta [minSp] mientras una línea corte a media palabra o no quepa en
- * [maxLines]. Así no hay parpadeo ni saltos de alto.
- */
+/** Con letra muy grande, las filas se apilan. */
 @Composable
-fun FitText(
-    text: String,
-    color: Color,
-    startSp: Float,
+internal fun bigFont(): Boolean = LocalDensity.current.fontScale > 1.3f
+
+/** «🏦 Tu banco» con la insignia AURA a la derecha. */
+@Composable
+fun Encabezado(icon: String, title: String, colors: SimpleColors, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            "$icon $title", color = colors.ink, fontSize = 26.sp, fontWeight = FontWeight.Bold, lineHeight = 32.sp,
+            modifier = Modifier.weight(1f).semantics { heading() }
+        )
+        Text(
+            SimpleTexts.BADGE, color = colors.onAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier
+                .padding(start = 8.dp)
+                .clip(RoundedCornerShape(50))
+                .background(colors.accent)
+                .padding(horizontal = 10.dp, vertical = 4.dp)
+                .clearAndSetSemantics { }
+        )
+    }
+}
+
+/** Globo negro con lo que AURA dice en voz alta (🔊). */
+@Composable
+fun GloboVoz(text: String, colors: SimpleColors, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 68.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(colors.bubble)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("🔊", fontSize = 20.sp, modifier = Modifier.clearAndSetSemantics { })
+        Text(text, color = colors.onBubble, fontSize = 20.sp, lineHeight = 27.sp, modifier = Modifier.padding(start = 10.dp))
+    }
+}
+
+/** «Tienes en tu cuenta» / «$4,820» en grande. TalkBack lo lee como una sola frase. */
+@Composable
+fun DatoGrande(datum: SimpleDatum, colors: SimpleColors, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(colors.card)
+            .border(CARD_BORDER, colors.line, RoundedCornerShape(22.dp))
+            .padding(horizontal = 16.dp, vertical = 20.dp)
+            .clearAndSetSemantics { contentDescription = "${datum.label}: ${datum.value}" },
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(datum.label, color = colors.ink, fontSize = 20.sp, textAlign = TextAlign.Center)
+        Text(
+            datum.value, color = colors.ink, fontSize = 44.sp, fontWeight = FontWeight.Bold, lineHeight = 50.sp,
+            textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp)
+        )
+    }
+}
+
+/** Una tarjeta: ícono, texto en palabras cotidianas y, si es sensible, «(te pido confirmar)». */
+@Composable
+fun TarjetaOpcion(
+    option: SimpleOption,
+    colors: SimpleColors,
     modifier: Modifier = Modifier,
-    minSp: Float = 18f,
-    maxLines: Int = Int.MAX_VALUE,
-    fontWeight: FontWeight? = null,
-    textAlign: TextAlign? = null
+    readOnly: Boolean = false,
+    onClick: () -> Unit
 ) {
-    val measurer = rememberTextMeasurer()
-    val fontScale = LocalDensity.current.fontScale
-    BoxWithConstraints(modifier) {
-        val widthPx = constraints.maxWidth
-        val bounded = constraints.hasBoundedWidth
-        val size = remember(text, widthPx, fontScale, startSp, minSp, maxLines, fontWeight) {
-            if (!bounded) startSp else {
-                var s = startSp
-                while (s > minSp) {
-                    val r = measurer.measure(
-                        text, TextStyle(fontSize = s.sp, lineHeight = (s * 1.3f).sp, fontWeight = fontWeight),
-                        overflow = TextOverflow.Ellipsis, maxLines = maxLines, constraints = Constraints(maxWidth = widthPx)
-                    )
-                    val ends = (0 until r.lineCount - 1).map { r.getLineEnd(it, visibleEnd = false) }
-                    if (!r.didOverflowHeight && !r.didOverflowWidth && !SimplePresentation.splitsWord(text, ends)) break
-                    s -= 1f
-                }
-                maxOf(s, minSp)
+    CardBase(
+        colors = colors, border = colors.line, description = SimplePresentation.optionDescription(option, readOnly),
+        modifier = modifier, onClick = onClick
+    ) { content ->
+        Text(SimpleIcons.optionEmoji(option.icon), fontSize = 30.sp)
+        Column(Modifier.padding(start = 12.dp)) {
+            Text(option.text, color = content, fontSize = 21.sp, fontWeight = FontWeight.Bold, lineHeight = 27.sp)
+            if (option.sensitive && !readOnly) {
+                Text("(${SimpleTexts.SENSITIVE_NOTE})", color = content, fontSize = 16.sp, fontStyle = FontStyle.Italic)
             }
         }
+    }
+}
+
+/** Tarjeta roja: llamar al familiar guardado. */
+@Composable
+fun TarjetaAyuda(name: String, colors: SimpleColors, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    CardBase(
+        colors = colors, border = colors.help, description = "${SimpleTexts.HELP}. ${SimpleTexts.helpDescription(name)}",
+        modifier = modifier, contentColor = colors.help, onClick = onClick
+    ) { content ->
+        Text(SimpleIcons.HELP, fontSize = 30.sp)
+        Column(Modifier.padding(start = 12.dp)) {
+            Text(SimpleTexts.HELP, color = content, fontSize = 21.sp, fontWeight = FontWeight.Bold, lineHeight = 27.sp)
+            Text(SimpleTexts.helpDescription(name), color = content, fontSize = 16.sp)
+        }
+    }
+}
+
+/** «🎤 Decirlo con mi voz»: borde más delgado para no confundirse con una tarjeta de la app. */
+@Composable
+fun BotonVoz(colors: SimpleColors, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    CardBase(
+        colors = colors, border = colors.muted, borderWidth = 2.dp, description = SimpleTexts.VOICE,
+        modifier = modifier, onClick = onClick
+    ) { content ->
+        Text("🎤", fontSize = 26.sp)
         Text(
-            text, color = color, fontSize = size.sp, lineHeight = (size * 1.3f).sp, fontWeight = fontWeight,
-            textAlign = textAlign, maxLines = maxLines, overflow = TextOverflow.Ellipsis,
-            modifier = if (textAlign == TextAlign.Center) Modifier.fillMaxWidth() else Modifier
+            SimpleTexts.VOICE, color = content, fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(start = 12.dp)
         )
     }
 }
 
-/** «Tu saldo» / «$4,820». Compacto: etiqueta chica y valor de hasta 2 líneas con elipsis. TalkBack lo lee como una frase. */
+/** Botón negro lleno («⬅ Regresar», «Sí, continuar»). */
 @Composable
-fun DatoGrande(datum: SimpleDatum, scheme: AuraPalette.Scheme, modifier: Modifier = Modifier, compact: Boolean = true) {
-    Column(
+fun BotonPrincipal(text: String, colors: SimpleColors, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
         modifier
             .fillMaxWidth()
+            .heightIn(min = SIMPLE_MIN_TOUCH)
             .clip(CARD_SHAPE)
-            .background(Color(scheme.surfaceVariant))
-            .padding(horizontal = 16.dp, vertical = if (compact) 8.dp else 12.dp)
-            .clearAndSetSemantics { contentDescription = "${datum.label}: ${datum.value}" }
+            .background(colors.ink)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(14.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text, color = colors.background, fontSize = 21.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+    }
+}
+
+/** Botón con borde («No, regresar»). */
+@Composable
+fun BotonSecundario(text: String, colors: SimpleColors, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = SIMPLE_MIN_TOUCH)
+            .clip(CARD_SHAPE)
+            .background(colors.card)
+            .border(CARD_BORDER, colors.line, CARD_SHAPE)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(14.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text, color = colors.ink, fontSize = 21.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+    }
+}
+
+/** «Ver la app normal», subrayado y abajo, como en el demo. Área de toque de 56 dp. */
+@Composable
+fun EnlaceSalir(colors: SimpleColors, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center
     ) {
         Text(
-            datum.label, color = Color(scheme.onSurfaceVariant), fontSize = if (compact) 15.sp else 18.sp,
-            maxLines = 1, overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            datum.value, color = Color(scheme.onSurface), fontSize = if (compact) 22.sp else 28.sp,
-            fontWeight = FontWeight.Bold, lineHeight = if (compact) 28.sp else 36.sp,
-            maxLines = 2, overflow = TextOverflow.Ellipsis
+            SimpleTexts.EXIT, color = colors.muted, fontSize = 18.sp, textDecoration = TextDecoration.Underline,
+            textAlign = TextAlign.Center
         )
     }
 }
 
-/** Tarjeta de una acción normal. */
+/** Hoja inferior de confirmación de una tarjeta sensible («⚠️ Esto mueve tu dinero»). */
 @Composable
-fun TarjetaAccion(text: String, scheme: AuraPalette.Scheme, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    CardBase(
-        modifier = modifier,
-        background = scheme.primaryContainer, border = scheme.primary,
-        description = text, onClick = onClick
-    ) {
-        FitText(
-            text, Color(scheme.onPrimaryContainer), startSp = 22f, maxLines = 3,
-            fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center
-        )
-    }
-}
-
-/** Tarjeta de una acción sensible (dinero, borrar, cerrar sesión): avisa que se pedirá confirmar. */
-@Composable
-fun TarjetaSensible(text: String, scheme: AuraPalette.Scheme, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    CardBase(
-        modifier = modifier,
-        background = scheme.surface, border = AuraPalette.CANCEL,
-        description = SimpleTexts.sensitiveDescription(text), onClick = onClick
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            FitText(
-                text, Color(scheme.onSurface), startSp = 22f, maxLines = 3,
-                fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center
-            )
-            FitText(
-                "⚠ ${SimpleTexts.SENSITIVE_NOTE}", Color(scheme.onSurfaceVariant), startSp = 18f, minSp = 16f,
-                maxLines = 2, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 2.dp)
-            )
-        }
-    }
-}
-
-/** La tarjeta que toca según [SimpleOption.sensitive]. */
-@Composable
-fun TarjetaOpcion(option: SimpleOption, scheme: AuraPalette.Scheme, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    if (option.sensitive) TarjetaSensible(option.text, scheme, modifier, onClick)
-    else TarjetaAccion(option.text, scheme, modifier, onClick)
-}
-
-/** Grado Guiado: una pregunta grande y 2 o 3 respuestas grandes. El micrófono y la salida los fija la pantalla abajo. */
-@Composable
-fun PreguntaGuiada(
-    question: String,
-    options: List<SimpleOption>,
-    scheme: AuraPalette.Scheme,
-    onOption: (SimpleOption) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(
-            question, color = Color(scheme.onSurface), fontSize = 30.sp, fontWeight = FontWeight.Bold, lineHeight = 38.sp,
-            modifier = Modifier.padding(bottom = 6.dp).semantics { heading() }
-        )
-        options.forEach { option ->
-            TarjetaOpcion(option, scheme, Modifier.fillMaxWidth().heightIn(min = 96.dp)) { onOption(option) }
-        }
-    }
-}
-
-/** Contenedor de la barra de abajo del grado Ligero: la app de arriba sigue visible y usable. */
-@Composable
-private fun BarraBase(scheme: AuraPalette.Scheme, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
+fun HojaConfirmacion(option: SimpleOption, colors: SimpleColors, onDecision: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     Column(
         modifier
             .fillMaxWidth()
-            .background(Color(AuraPalette.withAlpha(scheme.surface, 245)), shape)
-            .border(1.dp, Color(scheme.outline), shape)
-            .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        content = content
-    )
-}
-
-/** Indicador pequeño de «Preparando…» (el texto lo lee TalkBack como aviso amable). */
-@Composable
-private fun IndicadorPreparando(scheme: AuraPalette.Scheme, text: String) {
-    // Sin región viva: el anuncio de «Preparando…» ya lo hace la ventana.
-    Row(
-        Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
+            .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
+            .background(colors.card)
+            .padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        CircularProgressIndicator(Modifier.size(22.dp), color = Color(scheme.primary), strokeWidth = 3.dp)
-        Spacer(Modifier.width(10.dp))
-        Text(text, color = Color(scheme.onSurfaceVariant), fontSize = 18.sp)
+        Text("⚠️", fontSize = 34.sp, modifier = Modifier.clearAndSetSemantics { })
+        Text(
+            SimplePresentation.confirmTitle(option), color = colors.ink, fontSize = 26.sp, fontWeight = FontWeight.Bold,
+            lineHeight = 31.sp, modifier = Modifier.semantics { heading() }
+        )
+        Text(SimpleTexts.confirmBody(option.text), color = colors.ink, fontSize = 19.sp, lineHeight = 25.sp)
+        BotonPrincipal(SimpleTexts.CONFIRM_YES, colors, Modifier.padding(top = 4.dp)) { onDecision(true) }
+        BotonSecundario(SimpleTexts.CONFIRM_NO, colors) { onDecision(false) }
     }
 }
 
-/**
- * Grado Ligero: atajos encima de la app (3 o 2 columnas según el largo de las palabras) y la salida.
- * Con [busy] la barra se queda a la vista, apagada y con un indicador, mientras se prepara la siguiente.
- */
+/** Grado Ligero: atajos grandes encima de la app (la app sigue a la vista) y la salida. */
 @Composable
 fun BarraAtajos(
     options: List<SimpleOption>,
-    scheme: AuraPalette.Scheme,
+    helpName: String?,
+    colors: SimpleColors,
     onOption: (SimpleOption) -> Unit,
+    onHelp: () -> Unit,
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
-    busy: Boolean = false
+    readOnly: Boolean = false
 ) {
-    BoxWithConstraints(modifier.fillMaxWidth()) {
-        val columns = SimplePresentation.lightColumns(options, maxWidth.value, LocalDensity.current.fontScale)
-        BarraBase(scheme) {
-            if (busy) IndicadorPreparando(scheme, SimpleTexts.PREPARING_SHORT)
-            Column(
-                // Apagadas: TalkBack ni las lee ni se pueden tocar mientras se prepara la nueva.
-                Modifier.alpha(if (busy) 0.5f else 1f).then(if (busy) Modifier.clearAndSetSemantics { } else Modifier),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                options.chunked(columns).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { option ->
-                            TarjetaOpcion(option, scheme, Modifier.weight(1f)) { if (!busy) onOption(option) }
-                        }
-                    }
+    val shape = RoundedCornerShape(24.dp)
+    Column(
+        modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp)
+            .clip(shape)
+            .background(colors.background)
+            .border(CARD_BORDER, colors.line, shape)
+            .padding(start = 10.dp, end = 10.dp, top = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        if (bigFont()) {
+            options.forEach { TarjetaOpcion(it, colors, Modifier.fillMaxWidth(), readOnly) { onOption(it) } }
+            helpName?.let { TarjetaAyuda(it, colors, Modifier.fillMaxWidth(), onHelp) }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                options.forEach { option ->
+                    Atajo(
+                        SimpleIcons.optionEmoji(option.icon), option.text, SimplePresentation.optionDescription(option, readOnly),
+                        colors.line, colors.ink, colors, Modifier.weight(1f)
+                    ) { onOption(option) }
+                }
+                helpName?.let { name ->
+                    Atajo(
+                        SimpleIcons.HELP, "Ayuda", "${SimpleTexts.HELP}. ${SimpleTexts.helpDescription(name)}",
+                        colors.help, colors.help, colors, Modifier.weight(1f), onHelp
+                    )
                 }
             }
-            BotonSecundario(SimpleTexts.EXIT, scheme, Modifier.fillMaxWidth(), onExit)
         }
+        EnlaceSalir(colors, onClick = onExit)
     }
 }
 
-/** Ligero, preparando sin barra previa: indicador y salida, pequeño; la app de arriba sigue a la vista. */
+/** Ligero, con la confirmación en la misma barra (la ventana no tapa la app). */
 @Composable
-fun BarraPreparando(scheme: AuraPalette.Scheme, onExit: () -> Unit, modifier: Modifier = Modifier) {
-    BarraBase(scheme, modifier) {
-        IndicadorPreparando(scheme, SimpleTexts.PREPARING_SHORT)
-        BotonSecundario(SimpleTexts.EXIT, scheme, Modifier.fillMaxWidth(), onExit)
-    }
-}
-
-/** Ligero, «no se pudo»: el motivo, el micrófono y la salida en la barra de abajo. */
-@Composable
-fun BarraNoDisponible(reason: String, scheme: AuraPalette.Scheme, onVoice: () -> Unit, onExit: () -> Unit, modifier: Modifier = Modifier) {
-    BarraBase(scheme, modifier) {
+fun BarraConfirmacion(option: SimpleOption, colors: SimpleColors, onDecision: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(24.dp)
+    Column(
+        modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp)
+            .clip(shape)
+            .background(colors.card)
+            .border(CARD_BORDER, colors.line, shape)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
         Text(
-            reason, color = Color(scheme.onSurface), fontSize = 20.sp, lineHeight = 26.sp,
-            modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }
+            "⚠️ ${SimplePresentation.confirmTitle(option)}", color = colors.ink, fontSize = 22.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.semantics { heading() }
         )
-        BotonVoz(scheme, Modifier.fillMaxWidth(), onVoice)
-        BotonSecundario(SimpleTexts.EXIT, scheme, Modifier.fillMaxWidth(), onExit)
-    }
-}
-
-/** «Decirlo con mi voz». */
-@Composable
-fun BotonVoz(scheme: AuraPalette.Scheme, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    CardBase(modifier = modifier, background = scheme.surface, border = scheme.primary, description = SimpleTexts.VOICE, onClick = onClick) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Image(
-                painterResource(R.drawable.ic_mic), contentDescription = null, modifier = Modifier.size(30.dp),
-                colorFilter = ColorFilter.tint(Color(scheme.primary))
-            )
-            Spacer(Modifier.width(10.dp))
-            Text(SimpleTexts.VOICE, color = Color(scheme.onSurface), fontSize = 22.sp, fontWeight = FontWeight.Medium)
+        Text(SimpleTexts.confirmBody(option.text), color = colors.ink, fontSize = 18.sp)
+        if (bigFont()) {
+            BotonPrincipal(SimpleTexts.CONFIRM_YES, colors) { onDecision(true) }
+            BotonSecundario(SimpleTexts.CONFIRM_NO, colors) { onDecision(false) }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BotonSecundario(SimpleTexts.CONFIRM_NO, colors, Modifier.weight(1f)) { onDecision(false) }
+                BotonPrincipal(SimpleTexts.CONFIRM_YES, colors, Modifier.weight(1f)) { onDecision(true) }
+            }
         }
     }
 }
 
-/** Botón de bajo énfasis («Ver la app como es»). */
 @Composable
-fun BotonSecundario(text: String, scheme: AuraPalette.Scheme, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    CardBase(modifier = modifier, background = scheme.surface, border = scheme.outline, description = text, onClick = onClick) {
-        Text(text, color = Color(scheme.onSurface), fontSize = 20.sp, textAlign = TextAlign.Center)
+private fun Atajo(
+    emoji: String,
+    text: String,
+    description: String,
+    border: Color,
+    content: Color,
+    colors: SimpleColors,
+    modifier: Modifier,
+    onClick: () -> Unit
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    Column(
+        modifier
+            .heightIn(min = 96.dp)
+            .clip(CARD_SHAPE)
+            .background(if (pressed) colors.pressed else colors.card)
+            .border(CARD_BORDER, border, CARD_SHAPE)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = description }
+            .padding(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Box(Modifier.clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(emoji, fontSize = 26.sp)
+                Text(
+                    text, color = if (pressed) colors.onPressed else content, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center, lineHeight = 21.sp, maxLines = 3
+                )
+            }
+        }
     }
 }
 
+/**
+ * Base de las tarjetas: fondo de tarjeta, borde grueso, ícono y texto a la izquierda. Al presionarla se
+ * pinta amarilla (como el demo). TalkBack lee solo [description] y «botón».
+ */
 @Composable
 private fun CardBase(
-    modifier: Modifier,
-    background: Int,
-    border: Int,
+    colors: SimpleColors,
+    border: Color,
     description: String,
+    modifier: Modifier,
+    borderWidth: androidx.compose.ui.unit.Dp = CARD_BORDER,
+    contentColor: Color = colors.ink,
     onClick: () -> Unit,
-    content: @Composable () -> Unit
+    content: @Composable RowScope.(Color) -> Unit
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
     Row(
         modifier
             .heightIn(min = SIMPLE_MIN_TOUCH)
             .clip(CARD_SHAPE)
-            .background(Color(background))
-            .border(2.dp, Color(border), CARD_SHAPE)
-            .clickable(role = Role.Button, onClick = onClick)
+            .background(if (pressed) colors.pressed else colors.card)
+            .border(borderWidth, border, CARD_SHAPE)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = description }
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        // Lo visible no se lee por separado: TalkBack dice solo [description] y «botón».
-        Box(Modifier.clearAndSetSemantics { }, contentAlignment = Alignment.Center) { content() }
+        Row(Modifier.clearAndSetSemantics { }, verticalAlignment = Alignment.CenterVertically) {
+            content(if (pressed) colors.onPressed else contentColor)
+        }
     }
 }
 
 // ── Vistas previas ─────────────────────────────────────────────────────────
 
-private val previewOptions = listOf(
-    SimpleOption("Pagar un servicio", nodeId = "n3"),
-    SimpleOption("Enviar dinero", nodeId = "n4", sensitive = true),
-    SimpleOption("Hablar con el banco", nodeId = "n5")
+internal val previewOptions = listOf(
+    SimpleOption("Ver cuánto dinero tengo", nodeId = "n3", icon = "dinero"),
+    SimpleOption("Mandar dinero", nodeId = "n4", sensitive = true, icon = "enviar"),
+    SimpleOption("Pagar luz, agua o teléfono", nodeId = "n5", icon = "pagar")
 )
 
-@Preview(name = "DatoGrande", widthDp = 360)
+@Preview(name = "Encabezado y globo", widthDp = 360, showBackground = true, backgroundColor = 0xFFFDFCF8)
 @Composable
-private fun DatoGrandePreview() = DatoGrande(SimpleDatum("Tu saldo", "$4,820"), AuraPalette.Light)
+private fun EncabezadoPreview() = Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Encabezado("🏦", "Tu banco", SimpleColors.Light)
+    GloboVoz("Hola. Estás en tu banco. ¿Qué quieres hacer?", SimpleColors.Light)
+}
 
-@Preview(name = "TarjetaAccion", widthDp = 360)
+@Preview(name = "DatoGrande", widthDp = 360, showBackground = true, backgroundColor = 0xFFFDFCF8)
 @Composable
-private fun TarjetaAccionPreview() = TarjetaAccion("Pagar un servicio", AuraPalette.Light, Modifier.fillMaxWidth()) {}
+private fun DatoGrandePreview() = Box(Modifier.padding(14.dp)) {
+    DatoGrande(SimpleDatum("Tienes en tu cuenta", "$4,820.50"), SimpleColors.Light)
+}
 
-@Preview(name = "TarjetaSensible (oscuro)", widthDp = 360, backgroundColor = 0xFF111B2A, showBackground = true)
+@Preview(name = "Tarjetas", widthDp = 360, showBackground = true, backgroundColor = 0xFFFDFCF8)
 @Composable
-private fun TarjetaSensiblePreview() = TarjetaSensible("Enviar dinero", AuraPalette.Dark, Modifier.fillMaxWidth()) {}
+private fun TarjetasPreview() = Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+    previewOptions.forEach { TarjetaOpcion(it, SimpleColors.Light, Modifier.fillMaxWidth()) {} }
+    TarjetaAyuda("Laura", SimpleColors.Light, Modifier.fillMaxWidth()) {}
+    BotonVoz(SimpleColors.Light, Modifier.fillMaxWidth()) {}
+}
 
-@Preview(name = "PreguntaGuiada (letra 2.0)", widthDp = 360, fontScale = 2f, showBackground = true)
+@Preview(name = "Tarjetas (oscuro, letra 2.0)", widthDp = 360, fontScale = 2f, showBackground = true, backgroundColor = 0xFF14161B)
 @Composable
-private fun PreguntaGuiadaPreview() =
-    PreguntaGuiada("¿Quieres ver tu saldo o pagar algo?", previewOptions, AuraPalette.Light, {})
+private fun TarjetasOscuroPreview() = Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+    previewOptions.take(2).forEach { TarjetaOpcion(it, SimpleColors.Dark, Modifier.fillMaxWidth()) {} }
+    TarjetaAyuda("Laura", SimpleColors.Dark, Modifier.fillMaxWidth()) {}
+}
 
-@Preview(name = "BarraAtajos", widthDp = 400)
+@Preview(name = "Confirmación", widthDp = 360, showBackground = true, backgroundColor = 0xFF777777)
 @Composable
-private fun BarraAtajosPreview() = BarraAtajos(previewOptions, AuraPalette.Light, {}, {})
+private fun HojaConfirmacionPreview() = HojaConfirmacion(previewOptions[1], SimpleColors.Light, {})
 
-@Preview(name = "BarraAtajos palabras largas", widthDp = 360)
+@Preview(name = "BarraAtajos", widthDp = 400, showBackground = true, backgroundColor = 0xFFDDE2E8)
 @Composable
-private fun BarraAtajosLargasPreview() = BarraAtajos(
-    listOf("Chats", "Notificaciones", "Comentarios").map { SimpleOption(it, nodeId = it) }, AuraPalette.Light, {}, {}
-)
+private fun BarraAtajosPreview() = BarraAtajos(previewOptions.take(2), "Laura", SimpleColors.Light, {}, {}, {})
+
+@Preview(name = "BarraConfirmacion", widthDp = 400, showBackground = true, backgroundColor = 0xFFDDE2E8)
+@Composable
+private fun BarraConfirmacionPreview() = Box(Modifier.width(400.dp)) { BarraConfirmacion(previewOptions[1], SimpleColors.Light, {}) }

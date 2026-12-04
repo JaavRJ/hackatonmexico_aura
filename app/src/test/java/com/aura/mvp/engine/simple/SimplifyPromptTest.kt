@@ -16,15 +16,6 @@ import org.junit.jupiter.api.Test
 
 class SimplifyPromptTest {
 
-    @Test fun `el prompt pide que escribir o dictar sea solo objetivo sin nodo y sin Enviar directo`() {
-        val p = SimplifyPrompt.SYSTEM
-        assertTrue(p.contains("SOLO con \"objetivo\" y SIN \"nodo\""))
-        assertTrue(p.contains("Escribirle a Ana"))
-        assertTrue(p.contains("mandarle un mensaje a Ana"))
-        assertTrue(p.contains("En un chat abierto siempre incluye una opción así"))
-        assertTrue(p.contains("NO ofrezcas \"Enviar\""))
-    }
-
     @Test fun `el motor pregunta que mensaje solo si la peticion no lo trae`() {
         val src = java.io.File("src/main/java/com/aura/mvp/engine/model/PromptBuilder.kt").readText()
         assertTrue(src.contains("¿Qué mensaje quieres mandar?"))
@@ -167,5 +158,33 @@ class SimplifyPromptTest {
         assertTrue(SimplifyPrompt.SYSTEM.contains("da órdenes"))
         assertTrue(SimplifyPrompt.SYSTEM.contains("Ejemplo de salida"))
         assertTrue(SimplifyPrompt.SYSTEM.contains("menos de 3 elementos [tocable]"))
+    }
+
+    @Test fun `lee icono y saludo y descarta iconos fuera del catalogo`() {
+        val screen = SimplifyPrompt.parse(
+            """{"titulo": "Tu banco", "icono": " Banco ", "saludo": " Estás en tu banco. ",
+               "opciones": [{"texto": "Ver cuánto dinero tengo", "nodo": "n7", "icono": "dinero"},
+                            {"texto": "Otra", "nodo": "n8", "icono": "cohete"}]}"""
+        )!!
+        assertEquals("banco", screen.icon)
+        assertEquals("Estás en tu banco.", screen.greeting)
+        assertEquals(listOf("dinero", null), screen.options.map { it.icon })
+    }
+
+    @Test fun `el sistema pide palabras cotidianas, icono del catalogo y saludo`() {
+        // Ejemplos de varias apps, no solo de banco: la interfaz es para cualquier app difícil de usar.
+        for (example in listOf("Leer lo que me mandó Laura", "Ver mi próxima cita", "Ver dónde viene mi pedido", "Hacer la letra más grande", "Buscar un video"))
+            assertTrue(SimplifyPrompt.SYSTEM.contains(example), example)
+        assertTrue(SimplifyPrompt.SYSTEM.contains("Puede ser cualquier app"))
+        assertTrue(SimplifyPrompt.SYSTEM.contains("deja la lista vacía"), "sin datos inventados en apps que no tienen")
+        val examples = SimplifyPrompt.SYSTEM.replace(SimpleIcons.KEYS_FOR_PROMPT, "").lowercase()
+        assertTrue(Regex("banco").findAll(examples).count() <= 2, "el banco ya no domina los ejemplos")
+        assertTrue(SimplifyPrompt.SYSTEM.contains("\"saludo\""))
+        assertTrue(SimplifyPrompt.SYSTEM.contains(SimpleIcons.KEYS_FOR_PROMPT))
+        // Íconos para apps que no son de banco (en el emulador, el Reloj salía con 👉 repetido).
+        assertEquals("⏰", SimpleIcons.optionEmoji("alarma"))
+        assertEquals("🕐", SimpleIcons.screenEmoji("reloj"))
+        assertTrue(SimplifyPrompt.SYSTEM.contains("no repitas la misma clave"))
+        assertFalse(SimplifyPrompt.SYSTEM.contains("\${"), "la plantilla se resolvió")
     }
 }

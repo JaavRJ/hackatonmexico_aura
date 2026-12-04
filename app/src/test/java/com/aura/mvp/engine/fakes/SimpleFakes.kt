@@ -4,12 +4,14 @@ import com.aura.mvp.engine.contracts.ScreenSignature
 import com.aura.mvp.engine.contracts.ScreenSimplifier
 import com.aura.mvp.engine.contracts.SimpleDatum
 import com.aura.mvp.engine.contracts.SimpleOption
+import com.aura.mvp.engine.contracts.SimpleResult
 import com.aura.mvp.engine.contracts.SimpleScreen
 import com.aura.mvp.engine.contracts.SimpleScreenCache
 import com.aura.mvp.engine.contracts.SimpleScreenCallbacks
 import com.aura.mvp.engine.contracts.SimpleScreenHost
 import com.aura.mvp.engine.contracts.SimpleScreenState
 import com.aura.mvp.engine.contracts.SimplifyLevel
+import com.aura.mvp.engine.contracts.TaskResultReader
 import com.aura.mvp.system.accessibility.ScreenNode
 import com.aura.mvp.system.accessibility.ScreenState
 
@@ -72,6 +74,18 @@ class FakeSimpleScreenHost : SimpleScreenHost {
         this.callbacks = callbacks
         visible = true
     }
-    var hides = 0
-    override fun hideSimpleScreen() { visible = false; hides++ }
+    override fun hideSimpleScreen() { visible = false }
+}
+
+/** Lector de resultado: devuelve [result] y anota qué se le pidió. */
+class FakeTaskResultReader(
+    var result: SimpleResult? = SimpleResult("Tienes $4,820 en tu cuenta.", listOf(SimpleDatum("Tienes en tu cuenta", "$4,820", "n2")))
+) : TaskResultReader {
+    val calls = mutableListOf<Pair<String, ScreenState>>()
+    val done = mutableListOf<String?>()
+    override suspend fun read(goal: String, state: ScreenState, done: String?): SimpleResult? {
+        calls += goal to state
+        this.done += done
+        return result
+    }
 }

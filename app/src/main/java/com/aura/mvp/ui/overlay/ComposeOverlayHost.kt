@@ -9,10 +9,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -62,7 +58,6 @@ import com.aura.mvp.engine.contracts.SimpleScreenHost
 import com.aura.mvp.engine.contracts.SimpleScreenState
 import com.aura.mvp.modes.simple.SimplePresentation
 import com.aura.mvp.modes.simple.SimpleWindowKind
-import com.aura.mvp.modes.simple.SimpleWindowPolicy
 import com.aura.mvp.ui.simple.SimpleScreenContent
 import com.aura.mvp.presentation.AuraTexts
 import com.aura.mvp.presentation.theme.AuraPalette
@@ -79,27 +74,18 @@ import timber.log.Timber
 class ComposeOverlayHost(
     override val context: Context,
     private val windowType: Int = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-    /** WindowManager y tipo para la ventana del modo Simple (accesibilidad); null = el de aplicación. */
-    private val simpleWindowTarget: () -> Pair<WindowManager, Int>? = { null },
 ) : OverlayHost, ReplyCardHost, SimpleScreenHost {
 
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val mainHandler = Handler(Looper.getMainLooper())
-    // Con el modo Simple puesto, su ventana (de accesibilidad) queda por encima de las de aplicación: avisos y
-    // confirmaciones usan la misma capa (y se añaden después, así que quedan encima y tocables).
-    private val overAuraTarget: () -> Pair<WindowManager, Int>? = { if (simpleActive) simpleWindowTarget() else null }
-    private val banner = ComposeWindow(overAuraTarget)
-    private val confirmation = ComposeWindow(overAuraTarget)
+    private val banner = ComposeWindow()
+    private val confirmation = ComposeWindow()
     private val replyCard = ComposeWindow()
     private var replyState by mutableStateOf<ReplyCardState?>(null)
     private var replyCallbacks by mutableStateOf<ReplyCardCallbacks?>(null)
-    private val simpleWindow = ComposeWindow(simpleWindowTarget)
+    private val simpleWindow = ComposeWindow()
     private var simpleState by mutableStateOf<SimpleScreenState?>(null)
     private var simpleCallbacks by mutableStateOf<SimpleScreenCallbacks?>(null)
-    /** true entre el primer [showSimpleScreen] y [hideSimpleScreen] (aunque la ventana se quite un rato). */
-    private var simpleActive = false
-    /** El modo Simple activo está en Ligero (barra abajo). */
-    private var simpleLight = false
     /** Tipo de la ventana del modo Simple que está puesta (null = ninguna). */
     private var simpleKind: SimpleWindowKind? = null
 
@@ -111,8 +97,7 @@ class ComposeOverlayHost(
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply {
-            // Con la barra Ligera abajo, el aviso va arriba para no taparla.
-            gravity = (if (simpleActive && simpleLight) Gravity.TOP else Gravity.BOTTOM) or Gravity.CENTER_HORIZONTAL
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             y = dp(80)
         }
         this.banner.show(params) { ResultBannerContent(banner) { mainHandler.post(onTap) } }
@@ -227,19 +212,15 @@ class ComposeOverlayHost(
                 mainHandler.post { if (simpleCallbacks === this) action() }
             }
             override fun onOptionChosen(option: SimpleOption) = deliver { callbacks.onOptionChosen(option) }
+            override fun onConfirm(approved: Boolean) = deliver { callbacks.onConfirm(approved) }
             override fun onVoice() = deliver { callbacks.onVoice() }
+            override fun onBack() = deliver { callbacks.onBack() }
+            override fun onHelp() = deliver { callbacks.onHelp() }
             override fun onExit() = deliver { callbacks.onExit() }
         }
         simpleCallbacks = wrapper
         simpleState = state
-        simpleActive = true
-        when (state) {
-            is SimpleScreenState.Showing -> simpleLight = state.level == com.aura.mvp.engine.contracts.SimplifyLevel.LIGHT
-            is SimpleScreenState.Preparing -> simpleLight = state.level == com.aura.mvp.engine.contracts.SimplifyLevel.LIGHT
-            is SimpleScreenState.Unavailable -> simpleLight = state.level == com.aura.mvp.engine.contracts.SimplifyLevel.LIGHT
-            is SimpleScreenState.Working -> Unit
-        }
-        val kind = SimpleWindowPolicy.kindFor(state, simpleKind)
+        val kind = SimplePresentation.windowKind(state)
         if (kind == SimpleWindowKind.NONE) {
             simpleWindow.hide()
             simpleKind = null
@@ -279,18 +260,6 @@ class ComposeOverlayHost(
         }
     }
 
-    /**
-     * Mientras un gesto de AURA cruza hacia la app, la ventana del modo Simple se vuelve intocable
-     * (FLAG_NOT_TOUCHABLE) pero sigue puesta: así el toque llega a la app y la app no se ve.
-     */
-    fun setSimpleTouchable(touchable: Boolean) {
-        if (Looper.myLooper() != Looper.getMainLooper()) {
-            mainHandler.post { setSimpleTouchable(touchable) }
-            return
-        }
-        simpleWindow.updateFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE, set = !touchable)
-    }
-
     override fun hideSimpleScreen() {
         if (Looper.myLooper() != Looper.getMainLooper()) {
             mainHandler.post { hideSimpleScreen() }
@@ -300,25 +269,12 @@ class ComposeOverlayHost(
         simpleKind = null
         simpleState = null
         simpleCallbacks = null
-        simpleActive = false
-        simpleLight = false
-    }
-
-    /** Quita solo la ventana (el modo sigue activo): avisos y confirmaciones siguen en la capa de accesibilidad. */
-    override fun suspendSimpleScreen() {
-        if (Looper.myLooper() != Looper.getMainLooper()) {
-            mainHandler.post { suspendSimpleScreen() }
-            return
-        }
-        simpleWindow.hide()
-        simpleKind = null
     }
 
     private fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()
 
     /** Una ventana con un ComposeView y su ciclo de vida propio. */
-    private inner class ComposeWindow(private val target: () -> Pair<WindowManager, Int>? = { null }) {
-        private var wm: WindowManager = windowManager
+    private inner class ComposeWindow {
         private var view: ComposeView? = null
         private var owner: OverlayLifecycleOwner? = null
 
@@ -328,7 +284,6 @@ class ComposeOverlayHost(
             content: @Composable () -> Unit,
         ) {
             hide()
-            target()?.let { (manager, type) -> wm = manager; params.type = type } ?: run { wm = windowManager }
             val newOwner = OverlayLifecycleOwner()
             val composeView = ComposeView(context).apply {
                 setViewTreeLifecycleOwner(newOwner)
@@ -337,7 +292,7 @@ class ComposeOverlayHost(
                 setContent { CompositionLocalProvider(LocalIndication provides ripple()) { content() } }
             }
             try {
-                wm.addView(composeView, params)
+                windowManager.addView(composeView, params)
                 newOwner.resume()
                 view = composeView
                 owner = newOwner
@@ -350,24 +305,10 @@ class ComposeOverlayHost(
 
         val isShown: Boolean get() = view != null
 
-        /** Pone o quita [flag] en la ventana puesta (si hay). */
-        fun updateFlags(flag: Int, set: Boolean) {
-            val v = view ?: return
-            val lp = v.layoutParams as? WindowManager.LayoutParams ?: return
-            val updated = if (set) lp.flags or flag else lp.flags and flag.inv()
-            if (updated == lp.flags) return
-            lp.flags = updated
-            // Ventana de aplicación (sin servicio): Android 12+ solo deja pasar toques bajo ventanas con opacidad <= 0.8.
-            if (flag == WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE && lp.type == WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY) {
-                lp.alpha = if (set) 0.8f else 1f
-            }
-            runCatching { wm.updateViewLayout(v, lp) }
-        }
-
         fun announce(text: String) { view?.let { v -> v.post { v.announceForAccessibility(text) } } }
 
         fun hide() {
-            view?.let { runCatching { wm.removeView(it) } }
+            view?.let { runCatching { windowManager.removeView(it) } }
             owner?.destroy()
             view = null
             owner = null

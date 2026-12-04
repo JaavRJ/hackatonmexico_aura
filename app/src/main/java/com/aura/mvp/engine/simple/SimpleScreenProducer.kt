@@ -98,8 +98,8 @@ class SimpleScreenProducer(
             val node = o.nodeId?.let { byId[it] }
             val reason = when {
                 text.isEmpty() -> "no tenía texto"
-                !o.hasTarget -> "no tenía nodo ni objetivo"
-                o.nodeId != null && node == null -> "su nodo no existe en la lista"
+                o.nodeId == null -> "no tenía nodo"
+                node == null -> "su nodo no existe en la lista"
                 node != null && !node.isClickable -> "el nodo ${node.nodeId} no es [tocable]"
                 node != null && !node.isEnabled -> "el nodo ${node.nodeId} está deshabilitado"
                 !usedTexts.add(DefaultSimpleScreenValidator.normalize(text)) -> "el texto estaba repetido"

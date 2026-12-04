@@ -28,6 +28,8 @@ class NormalMode(
     private val scope: CoroutineScope,
     private val turbo: () -> Boolean,
     private val messagingApp: () -> String,
+    /** true mientras otro modo (el Simple) muestra el resultado de la tarea: no se pone aviso ni burbuja. */
+    private val resultsShownElsewhere: () -> Boolean = { false },
 ) : InteractionMode {
 
     override val id = "normal"
@@ -204,6 +206,11 @@ class NormalMode(
 
     private fun showResult(state: EngineState, p: NormalPresentation.Result) {
         releaseLock()
+        if (resultsShownElsewhere()) {
+            // El modo Simple dibuja su pantalla de resultado; solo se cierra la hoja de una aclaración.
+            surface.hideBottomSheet(restoreFab = false)
+            return
+        }
         if (state is EngineState.Failed && surface.isSheetVisible) {
             surface.showNoticeInSheet("No pude entenderte bien: ${state.reason}")
             return

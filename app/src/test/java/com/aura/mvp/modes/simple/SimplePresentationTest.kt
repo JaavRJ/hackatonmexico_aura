@@ -3,9 +3,12 @@ package com.aura.mvp.modes.simple
 import com.aura.mvp.engine.contracts.ModelPreference
 import com.aura.mvp.engine.contracts.SimpleDatum
 import com.aura.mvp.engine.contracts.SimpleOption
+import com.aura.mvp.engine.contracts.SimpleResult
 import com.aura.mvp.engine.contracts.SimpleScreenState
 import com.aura.mvp.engine.contracts.SimplifyLevel
 import com.aura.mvp.engine.fakes.sampleBankScreen
+import com.aura.mvp.system.accessibility.ScreenNode
+import com.aura.mvp.system.accessibility.ScreenState
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -18,11 +21,12 @@ class SimplePresentationTest {
         options = sampleBankScreen().options + SimpleOption("Ver tarjetas", nodeId = "n6") + SimpleOption("Menú", nodeId = "n7")
     )
 
-    @Test fun `cada grado muestra sus tarjetas`() {
+    @Test fun `cada grado muestra sus tarjetas y en Ligero la de ayuda ocupa un lugar`() {
         assertEquals(3, SimplePresentation.visibleOptions(five, SimplifyLevel.LIGHT).size)
-        assertEquals(3, SimplePresentation.visibleOptions(five, SimplifyLevel.GUIDED).size)
-        assertEquals(5, SimplePresentation.visibleOptions(five, SimplifyLevel.CARDS).size)
-        assertEquals(five.options.take(3), SimplePresentation.visibleOptions(five, SimplifyLevel.LIGHT))
+        assertEquals(2, SimplePresentation.visibleOptions(five, SimplifyLevel.LIGHT, hasHelp = true).size)
+        assertEquals(3, SimplePresentation.visibleOptions(five, SimplifyLevel.GUIDED, hasHelp = true).size)
+        assertEquals(4, SimplePresentation.visibleOptions(five, SimplifyLevel.CARDS, hasHelp = true).size)
+        assertEquals(five.options.take(2), SimplePresentation.visibleOptions(SimpleScreenState.Showing(five, SimplifyLevel.LIGHT, helpName = "Laura")))
     }
 
     @Test fun `pregunta guiada del modelo o armada con las tarjetas`() {
@@ -39,34 +43,46 @@ class SimplePresentationTest {
         assertEquals(SimpleTexts.WHAT_TO_DO, SimpleTexts.guidedFallback(emptyList()))
     }
 
+    @Test fun `el globo dice el saludo del modelo y en Guiado la pregunta`() {
+        assertEquals(SimpleTexts.WHAT_TO_DO, SimplePresentation.greeting(five, SimplifyLevel.CARDS))
+        val greeted = five.copy(greeting = "Estás en tu banco. ¿Qué quieres hacer?")
+        assertEquals("Estás en tu banco. ¿Qué quieres hacer?", SimplePresentation.greeting(greeted, SimplifyLevel.CARDS))
+        assertEquals(five.guidedQuestion, SimplePresentation.greeting(greeted, SimplifyLevel.GUIDED))
+    }
+
     @Test fun `ventana por estado`() {
         assertEquals(SimpleWindowKind.BOTTOM_BAR, SimplePresentation.windowKind(SimpleScreenState.Showing(five, SimplifyLevel.LIGHT)))
         assertEquals(SimpleWindowKind.FULL_SCREEN, SimplePresentation.windowKind(SimpleScreenState.Showing(five, SimplifyLevel.CARDS)))
         assertEquals(SimpleWindowKind.FULL_SCREEN, SimplePresentation.windowKind(SimpleScreenState.Showing(five, SimplifyLevel.GUIDED)))
         assertEquals(SimpleWindowKind.FULL_SCREEN, SimplePresentation.windowKind(SimpleScreenState.Preparing("Banco")))
+        assertEquals(SimpleWindowKind.FULL_SCREEN, SimplePresentation.windowKind(result()))
         assertEquals(SimpleWindowKind.FULL_SCREEN, SimplePresentation.windowKind(SimpleScreenState.Unavailable("x")))
         assertEquals(SimpleWindowKind.NONE, SimplePresentation.windowKind(SimpleScreenState.Working("x")))
-        assertEquals(SimpleWindowKind.FULL_SCREEN, SimplePresentation.windowKind(SimpleScreenState.Working("x", cover = true)))
     }
 
-    @Test fun `en Ligero preparando y no se pudo son la barra, nunca pantalla completa`() {
-        assertEquals(SimpleWindowKind.BOTTOM_BAR, SimplePresentation.windowKind(SimpleScreenState.Preparing("Banco", SimplifyLevel.LIGHT)))
-        assertEquals(SimpleWindowKind.BOTTOM_BAR, SimplePresentation.windowKind(SimpleScreenState.Preparing("Banco", SimplifyLevel.LIGHT, five)))
-        assertEquals(SimpleWindowKind.BOTTOM_BAR, SimplePresentation.windowKind(SimpleScreenState.Unavailable("x", SimplifyLevel.LIGHT)))
-        for (level in listOf(SimplifyLevel.CARDS, SimplifyLevel.GUIDED)) {
-            assertEquals(SimpleWindowKind.FULL_SCREEN, SimplePresentation.windowKind(SimpleScreenState.Preparing("Banco", level)))
-            assertEquals(SimpleWindowKind.FULL_SCREEN, SimplePresentation.windowKind(SimpleScreenState.Unavailable("x", level)))
-        }
+    @Test fun `anuncios de TalkBack`() {
+        assertEquals("Banco. ${SimpleTexts.PREPARING}", SimplePresentation.announcement(SimpleScreenState.Preparing("Banco")))
+        assertEquals("Mi Banco. ${SimpleTexts.WHAT_TO_DO}", SimplePresentation.announcement(SimpleScreenState.Showing(five, SimplifyLevel.CARDS)))
+        assertEquals("Mi Banco. ${five.guidedQuestion}", SimplePresentation.announcement(SimpleScreenState.Showing(five, SimplifyLevel.GUIDED)))
+        assertEquals(
+            "Esto mueve tu dinero. Vas a «Enviar dinero». ¿Quieres continuar?",
+            SimplePresentation.announcement(SimpleScreenState.Showing(five, SimplifyLevel.CARDS, confirming = five.options[1]))
+        )
+        assertEquals("Tienes en tu cuenta: $4,820. Tienes $4,820.", SimplePresentation.announcement(result()))
     }
 
-    @Test fun `anuncios y voz`() {
-        assertEquals("Banco. Preparando tu pantalla…", SimplePresentation.announcement(SimpleScreenState.Preparing("Banco")))
-        assertEquals("Mi Banco. Hay 5 opciones.", SimplePresentation.announcement(SimpleScreenState.Showing(five, SimplifyLevel.CARDS)))
-        assertEquals("Mi Banco. Hay 3 opciones.", SimplePresentation.announcement(SimpleScreenState.Showing(five, SimplifyLevel.LIGHT)))
-        assertEquals(five.guidedQuestion, SimplePresentation.announcement(SimpleScreenState.Showing(five, SimplifyLevel.GUIDED)))
-        assertEquals(five.guidedQuestion, SimplePresentation.spokenPrompt(SimpleScreenState.Showing(five, SimplifyLevel.GUIDED)))
-        assertNull(SimplePresentation.spokenPrompt(SimpleScreenState.Showing(five, SimplifyLevel.CARDS)))
-        assertNull(SimplePresentation.spokenPrompt(SimpleScreenState.Preparing("x")))
+    @Test fun `que se dice en voz alta`() {
+        assertEquals(SimpleTexts.WHAT_TO_DO, SimplePresentation.spokenText(SimpleScreenState.Showing(five, SimplifyLevel.CARDS)))
+        assertEquals(five.guidedQuestion, SimplePresentation.spokenText(SimpleScreenState.Showing(five, SimplifyLevel.GUIDED)))
+        assertNull(SimplePresentation.spokenText(SimpleScreenState.Showing(five, SimplifyLevel.LIGHT)), "en Ligero la app sigue a la vista")
+        assertEquals(
+            SimplePresentation.confirmationText(five.options[1]),
+            SimplePresentation.spokenText(SimpleScreenState.Showing(five, SimplifyLevel.LIGHT, confirming = five.options[1]))
+        )
+        assertEquals("Tienes en tu cuenta: $4,820. Tienes $4,820.", SimplePresentation.spokenText(result()))
+        assertNull(SimplePresentation.spokenText(SimpleScreenState.Preparing("x")))
+        assertTrue(SimplePresentation.speaksAlways(SimplifyLevel.GUIDED))
+        assertFalse(SimplePresentation.speaksAlways(SimplifyLevel.CARDS))
     }
 
     @Test fun `una tarjeta sensible avisa en su descripcion`() {
@@ -74,85 +90,64 @@ class SimplePresentationTest {
         assertEquals("Pagar un servicio", SimplePresentation.optionDescription(five.options[0].copy(sensitive = false)))
     }
 
+    @Test fun `el titulo de la confirmacion dice si mueve dinero`() {
+        assertEquals(SimpleTexts.CONFIRM_MONEY_TITLE, SimplePresentation.confirmTitle(SimpleOption("Mandar dinero", nodeId = "n1", sensitive = true)))
+        assertEquals(SimpleTexts.CONFIRM_MONEY_TITLE, SimplePresentation.confirmTitle(SimpleOption("Pagar la luz", nodeId = "n1", sensitive = true)))
+        assertEquals(SimpleTexts.CONFIRM_TITLE, SimplePresentation.confirmTitle(SimpleOption("Cerrar sesión", nodeId = "n1", sensitive = true)))
+        assertEquals(SimpleTexts.CONFIRM_TITLE, SimplePresentation.confirmTitle(SimpleOption("Borrar el chat", nodeId = "n1", sensitive = true)))
+    }
+
+    @Test fun `la peticion al motor lleva la tarea y el boton por donde empieza`() {
+        val option = SimpleOption("Ver cuánto dinero tengo", goal = "ver el saldo de mi cuenta", nodeId = "n3")
+        val node = ScreenNode("n3", text = "Mis   productos", isClickable = true)
+        assertEquals("ver el saldo de mi cuenta (empieza por «Mis productos»)", SimplePresentation.engineGoal(option, node))
+        assertEquals("ver el saldo de mi cuenta", SimplePresentation.engineGoal(option, null))
+        assertEquals(
+            "Ayuda",
+            SimplePresentation.engineGoal(SimpleOption("Ayuda", nodeId = "n5"), ScreenNode("n5", text = "ayuda", isClickable = true)),
+            "si el botón dice lo mismo no se repite"
+        )
+        assertEquals(
+            "llamar a Laura (empieza por «Llamada de voz»)",
+            SimplePresentation.engineGoal(SimpleOption("Llamar", goal = "llamar a Laura", nodeId = "n2"), ScreenNode("n2", contentDescription = "Llamada de voz"))
+        )
+    }
+
     @Test fun `razones para no simplificar en orden`() {
         val p = SimplePresentation
-        assertEquals(SimpleTexts.NO_SERVICE, p.blockedReason(false, true, ModelPreference.LOCAL_ONLY, false))
-        assertEquals(SimpleTexts.SUSPENDED, p.blockedReason(true, true, ModelPreference.LOCAL_ONLY, false))
-        assertEquals(SimpleTexts.LOCAL_ONLY, p.blockedReason(true, false, ModelPreference.LOCAL_ONLY, true))
-        assertEquals(SimpleTexts.OFFLINE, p.blockedReason(true, false, ModelPreference.LOCAL_AND_CLOUD, false))
-        assertNull(p.blockedReason(true, false, ModelPreference.LOCAL_AND_CLOUD, true))
+        assertEquals(SimpleTexts.NO_SERVICE, p.blockedReason(false, ModelPreference.LOCAL_ONLY, false))
+        assertEquals(SimpleTexts.LOCAL_ONLY, p.blockedReason(true, ModelPreference.LOCAL_ONLY, true))
+        assertEquals(SimpleTexts.OFFLINE, p.blockedReason(true, ModelPreference.LOCAL_AND_CLOUD, false))
+        assertNull(p.blockedReason(true, ModelPreference.LOCAL_AND_CLOUD, true))
     }
 
-    @Test fun `confirmar sensible siempre, acciones finales salvo turbo`() {
-        val plain = SimpleOption("Ayuda", nodeId = "n1")
+    @Test fun `en apps protegidas el globo avisa que solo lee y las sensibles no piden confirmar`() {
+        val showing = SimpleScreenState.Showing(five, SimplifyLevel.CARDS, readOnly = true)
+        assertEquals("${SimpleTexts.WHAT_TO_DO} ${SimpleTexts.READ_ONLY_NOTE}", SimplePresentation.spokenText(showing))
+        assertEquals("Mi Banco. ${SimpleTexts.WHAT_TO_DO} ${SimpleTexts.READ_ONLY_NOTE}", SimplePresentation.announcement(showing))
+        assertEquals("Enviar dinero", SimplePresentation.optionDescription(five.options[1], readOnly = true))
+    }
+
+    @Test fun `donde tocar sale del texto del boton y su lugar en la pantalla`() {
+        val state = ScreenState(
+            activePackage = "x",
+            nodes = listOf(
+                ScreenNode("n0", text = "Fondo", bounds = listOf(0, 0, 1080, 2400)),
+                ScreenNode("n1", text = "Movimientos", isClickable = true, bounds = listOf(0, 2200, 300, 2400)),
+                ScreenNode("n2", contentDescription = "Menú", isClickable = true, bounds = listOf(960, 60, 1080, 180)),
+                ScreenNode("n3", isClickable = true, bounds = listOf(400, 1100, 680, 1300)),
+                ScreenNode("n4", text = "Sin lugar", isClickable = true)
+            )
+        )
         val p = SimplePresentation
-        assertTrue(p.needsConfirmation(plain.copy(sensitive = true), false, false, turbo = true))
-        assertTrue(p.needsConfirmation(plain, sandboxAsksConfirmation = true, isCommit = false, turbo = true))
-        assertTrue(p.needsConfirmation(plain, false, isCommit = true, turbo = false))
-        assertFalse(p.needsConfirmation(plain, false, isCommit = true, turbo = true))
-        assertFalse(p.needsConfirmation(plain, false, false, false))
+        assertEquals("En la app, toca «Movimientos», abajo a la izquierda.", p.whereToTap(state.nodes[1], state))
+        assertEquals("En la app, toca «Menú», arriba a la derecha.", p.whereToTap(state.nodes[2], state))
+        assertEquals("En la app, toca el botón que está en medio.", p.whereToTap(state.nodes[3], state))
+        assertEquals("En la app, toca «Sin lugar».", p.whereToTap(state.nodes[4], state))
+        assertEquals("Búscalo en la app; yo no puedo tocar aquí.", p.whereToTap(null, state))
     }
 
-    private fun opts(vararg t: String) = t.map { SimpleOption(it, nodeId = it) }
-    private fun withOptions(n: Int) = five.copy(
-        options = (1..n).map { SimpleOption("Opción $it", nodeId = "n$it") },
-        data = listOf(SimpleDatum("A", "1"), SimpleDatum("B", "2"), SimpleDatum("C", "3"))
+    private fun result() = SimpleScreenState.Result(
+        "Tu banco", "banco", SimpleResult("Tienes $4,820.", listOf(SimpleDatum("Tienes en tu cuenta", "$4,820"))), success = true
     )
-
-    @Test fun `solo Tarjetas muestra datos y el tope baja con las opciones`() {
-        val table = mapOf(3 to 2, 4 to 1, 5 to 0)
-        table.forEach { (n, expected) ->
-            assertEquals(expected, SimplePresentation.visibleData(withOptions(n), SimplifyLevel.CARDS).size, "opciones=$n")
-        }
-        assertTrue(SimplePresentation.visibleData(withOptions(3), SimplifyLevel.LIGHT).isEmpty())
-        assertTrue(SimplePresentation.visibleData(withOptions(3), SimplifyLevel.GUIDED).isEmpty())
-    }
-
-    @Test fun `presupuesto de alto de Tarjetas cabe en 411 x 914 con titulo de 2 lineas`() {
-        for (n in 3..5) {
-            val data = SimplePresentation.maxData(n)
-            val h = SimplePresentation.cardsBodyHeightDp(n, data)
-            assertTrue(h <= SimplePresentation.BODY_BUDGET_DP, "opciones=$n alto=$h")
-        }
-        // Sin el tope, 5 opciones con 2 datos se pasarian del presupuesto con margen real de tarjetas altas.
-        assertTrue(SimplePresentation.cardsBodyHeightDp(5, 2) > SimplePresentation.cardsBodyHeightDp(5, 0))
-    }
-
-    @Test fun `Ligero elige columnas segun ancho y letra`() {
-        val short = opts("Chats", "Citas", "Ver")
-        val mid = opts("Mensajes", "Llamadas", "Estados")
-        val long = opts("Chats", "Notificaciones", "Comentarios")
-        assertEquals(3, SimplePresentation.lightColumns(short, 360f, 1f))
-        assertEquals(2, SimplePresentation.lightColumns(mid, 360f, 1f))
-        assertEquals(3, SimplePresentation.lightColumns(mid, 411f, 1f))
-        assertEquals(2, SimplePresentation.lightColumns(mid, 411f, 1.15f))
-        assertEquals(1, SimplePresentation.lightColumns(long, 360f, 1.3f))
-        assertEquals(2, SimplePresentation.lightColumns(long, 411f, 1f))
-        assertEquals(3, SimplePresentation.lightColumns(short, 411f, 1.3f))
-        assertEquals(1, SimplePresentation.lightColumns(short, 411f, 1.31f))
-    }
-
-    @Test fun `Ligero con listas raras y palabras de 10 u 11 letras`() {
-        assertEquals(1, SimplePresentation.lightColumns(emptyList(), 411f, 1f))
-        assertEquals(1, SimplePresentation.lightColumns(opts("Pagar"), 411f, 1f).coerceAtMost(1))
-        assertEquals(2, SimplePresentation.lightColumns(opts("Pagar", "Ver"), 411f, 1f))
-        // En 2 columnas a 360 dp caben 12 letras: 10 y 11 sí, 14 no.
-        assertEquals(2, SimplePresentation.lightColumns(opts("Comentario", "Ver"), 360f, 1f))
-        assertEquals(2, SimplePresentation.lightColumns(opts("Comentarios", "Ver"), 360f, 1f))
-        assertEquals(1, SimplePresentation.lightColumns(opts("Notificaciones", "Ver"), 360f, 1f))
-        assertEquals(1, SimplePresentation.lightColumns(opts("Notificaciones", "Ver", "Ir"), 360f, 1f))
-    }
-
-    @Test fun `detecta palabras partidas entre lineas`() {
-        assertTrue(SimplePresentation.splitsWord("Notificaciones", listOf(9)))
-        assertFalse(SimplePresentation.splitsWord("Ver mensajes", listOf(4)))
-        assertFalse(SimplePresentation.splitsWord("Ver mensajes", emptyList()))
-        assertFalse(SimplePresentation.splitsWord("", listOf(0)))
-        assertFalse(SimplePresentation.splitsWord("Co-mentarios", listOf(3)))
-        assertTrue(SimplePresentation.splitsWord("Canción pequeña", listOf(4)))
-        assertFalse(SimplePresentation.splitsWord("Canción pequeña", listOf(8)))
-        assertFalse(SimplePresentation.splitsWord("Ver  mensajes", listOf(4)))
-        assertTrue(SimplePresentation.splitsWord("Supercalifragilistico", listOf(10)))
-        assertTrue(SimplePresentation.splitsWord("Ver Notificaciones", listOf(4, 9)))
-    }
 }
