@@ -43,8 +43,8 @@ class DefaultSimpleScreenValidator : SimpleScreenValidator {
             val label = datum.label.trim()
             val value = stripLabelPrefix(label, datum.value.trim())
             if (label.isEmpty() || value.isEmpty()) return@mapNotNull null
-            if (isJunkValue(label, value)) return@mapNotNull null
             val anchored = datum.nodeId?.let { byId[it] }
+            if (isJunkValue(label, value, anchored?.viewIdResourceName)) return@mapNotNull null
             val found = if (anchored != null) containsValue(anchored, value) else state.nodes.any { containsValue(it, value) }
             if (!found) return@mapNotNull null
             if (!usedData.add(normalize(label))) return@mapNotNull null
@@ -67,36 +67,56 @@ class DefaultSimpleScreenValidator : SimpleScreenValidator {
     companion object {
         private val ENGLISH_UI_PREFIX = Regex(
             "^(pinned message|last message|new message|unread messages?|" +
-                "tap to|view all|see all|suggested for you|sponsored)\\s*[:\\-]?\\s+",
+                "tap to|view all|see all|suggested for you|sponsored)\\s*(?::|-(?![\\s]*[\\d$]))?\\s+",
             RegexOption.IGNORE_CASE
         )
         private val MEMBERS_LABEL = Regex("\\b(integrantes|participantes|miembros|members|participants)\\b")
+        private val MEMBERS_VIEW = Regex("member|participant|group|integrante|miembro")
+        private val WEIRD_SYMBOL = Regex("[^\\p{L}\\p{N}\\s.'\\-,]")
+
+        const val GENERAL_QUESTION = "¿Qué quieres hacer?"
+        private const val MAX_QUESTION_CHARS = 70
 
         /** Quita del valor una etiqueta de la interfaz repetida al inicio (la del dato o una en inglés típica). */
         internal fun stripLabelPrefix(label: String, value: String): String {
             var v = value
             repeat(2) {
-                val own = Regex("^" + Regex.escape(label) + "\\s*[:\\-]?\\s+", RegexOption.IGNORE_CASE).find(v)
+                val own = Regex("^" + Regex.escape(label) + "\\s*(?::|-(?![\\s]*[\\d$]))?\\s+", RegexOption.IGNORE_CASE).find(v)
                 v = if (own != null) v.substring(own.range.last + 1).trim()
                 else ENGLISH_UI_PREFIX.find(v)?.let { v.substring(it.range.last + 1).trim() } ?: v
             }
             return v
         }
 
-        /** Valores que no ayudan: mayormente símbolos, sin letras ni cifras, o listas de integrantes. */
-        internal fun isJunkValue(label: String, value: String): Boolean {
+        /**
+         * Valores que no ayudan: sin letras ni cifras, mayormente símbolos (si no llevan cifras: «-$5» y «-5%»
+         * valen) o listas de integrantes (solo si la etiqueta o el id del nodo lo sugieren, o son 4 o más
+         * nombres cortos con símbolos raros; una dirección o una lista de compras no cuenta).
+         */
+        internal fun isJunkValue(label: String, value: String, viewId: String? = null): Boolean {
             val visible = value.filterNot { it.isWhitespace() }
             if (visible.isEmpty() || visible.none { it.isLetterOrDigit() }) return true
-            if (visible.count { it.isLetterOrDigit() } * 2 < visible.length) return true
-            if (MEMBERS_LABEL.containsMatchIn(normalize(label))) return true
+            val hasDigit = value.any { it.isDigit() }
+            if (!hasDigit && visible.count { it.isLetterOrDigit() } * 2 < visible.length) return true
             val parts = value.split(',').map { it.trim() }.filter { it.isNotEmpty() }
-            return parts.size >= 3 && value.none { it.isDigit() } && parts.all { it.length <= 25 }
+            val shortParts = parts.all { it.length <= 25 }
+            val membersHint = MEMBERS_LABEL.containsMatchIn(normalize(label)) ||
+                (viewId?.substringAfter(":id/")?.lowercase()?.let { MEMBERS_VIEW.containsMatchIn(it) } ?: false)
+            if (membersHint) return parts.size >= 3 && !hasDigit && shortParts
+            return parts.size >= 4 && !hasDigit && shortParts && WEIRD_SYMBOL.containsMatchIn(value)
         }
 
-        /** «¿…?» siempre: sin signos repetidos ni punto final; null si queda vacía. */
-        internal fun normalizeQuestion(raw: String?): String? {
-            val core = raw?.trim()?.trim('¿', '?', '¡', '!', '.', ' ')?.trim().orEmpty()
-            return if (core.isEmpty()) null else "¿$core?"
+        /**
+         * «¿…?» con la última frase interrogativa (o la única frase); si sale rara (larga, con ids, signos
+         * sueltos o sin letras) o no hay, la pregunta general [GENERAL_QUESTION].
+         */
+        internal fun normalizeQuestion(raw: String?): String {
+            val sentences = raw?.trim().orEmpty().split(Regex("(?<=[?!.])\\s+")).filter { it.isNotBlank() }
+            val chosen = sentences.lastOrNull { it.trimEnd().endsWith("?") } ?: sentences.singleOrNull()
+            val core = chosen?.trim()?.trim('¿', '?', '¡', '!', '.', ' ')?.trim().orEmpty()
+            val odd = core.length < 3 || core.length > MAX_QUESTION_CHARS || core.none { it.isLetter() } ||
+                core.any { it in "¿?¡!\n" } || Regex("\\bn\\d+\\b").containsMatchIn(core)
+            return if (odd) GENERAL_QUESTION else "¿$core?"
         }
 
         /** Palabras (sin acentos) que vuelven sensible una opción. Mismas familias que ActionSandbox. */

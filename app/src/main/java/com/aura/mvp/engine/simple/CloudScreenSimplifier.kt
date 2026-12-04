@@ -33,14 +33,17 @@ class CloudScreenSimplifier internal constructor(
     override val isLocal: Boolean = false
 
     override suspend fun simplify(state: ScreenState, level: SimplifyLevel): SimpleScreen? =
-        attempt(state, level, null).screen
+        attempt(state, level, null, null).screen
 
-    override suspend fun attempt(state: ScreenState, level: SimplifyLevel, feedback: String?): SimplifyAttempt {
-        if (models.isEmpty() || state.nodes.isEmpty()) return SimplifyAttempt(null, SimpleFailure.NETWORK)
-        if (!runCatching(allowed).getOrDefault(false)) return SimplifyAttempt(null, SimpleFailure.NETWORK)
+    override suspend fun attempt(
+        state: ScreenState, level: SimplifyLevel, feedback: String?, timeoutMs: Long?
+    ): SimplifyAttempt {
+        if (state.nodes.isEmpty()) return SimplifyAttempt(null, SimpleFailure.UNREADABLE)
+        if (models.isEmpty() || !runCatching(allowed).getOrDefault(false)) return SimplifyAttempt(null, SimpleFailure.NOT_ALLOWED)
+        val limit = if (timeoutMs == null) this.timeoutMs else minOf(this.timeoutMs, timeoutMs)
         val started = clock()
         val outcome = withContext(Dispatchers.IO) {
-            withTimeoutOrNull(timeoutMs) { simplifyWithin(state, level, feedback) }
+            withTimeoutOrNull(limit) { simplifyWithin(state, level, feedback) }
         }
         if (outcome == null) {
             Timber.w("Simple: se acabó el tiempo (%d ms)", (clock() - started) / 1_000_000)
