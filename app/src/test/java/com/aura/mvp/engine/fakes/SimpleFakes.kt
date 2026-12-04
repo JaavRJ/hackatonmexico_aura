@@ -54,10 +54,11 @@ class FakeScreenSimplifier(
     }
 }
 
+/** Sin reubicar nodos: devuelve la pantalla tal cual se guardó (los fakes de pantalla no cambian sus ids). */
 class InMemorySimpleScreenCache : SimpleScreenCache {
     val entries = mutableMapOf<ScreenSignature, SimpleScreen>()
-    override fun get(signature: ScreenSignature) = entries[signature]
-    override fun put(signature: ScreenSignature, screen: SimpleScreen) { entries[signature] = screen }
+    override fun get(signature: ScreenSignature, state: ScreenState) = entries[signature]
+    override fun put(signature: ScreenSignature, screen: SimpleScreen, state: ScreenState) { entries[signature] = screen }
     override fun invalidate(packageName: String) { entries.keys.removeAll { it.packageName == packageName } }
 }
 

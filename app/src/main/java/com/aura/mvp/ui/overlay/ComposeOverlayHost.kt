@@ -52,6 +52,13 @@ import com.aura.mvp.engine.contracts.ReplyCardCallbacks
 import com.aura.mvp.engine.contracts.ReplyCardHost
 import com.aura.mvp.engine.contracts.ReplyCardState
 import com.aura.mvp.engine.contracts.ResultBanner
+import com.aura.mvp.engine.contracts.SimpleOption
+import com.aura.mvp.engine.contracts.SimpleScreenCallbacks
+import com.aura.mvp.engine.contracts.SimpleScreenHost
+import com.aura.mvp.engine.contracts.SimpleScreenState
+import com.aura.mvp.modes.simple.SimplePresentation
+import com.aura.mvp.modes.simple.SimpleWindowKind
+import com.aura.mvp.ui.simple.SimpleScreenContent
 import com.aura.mvp.presentation.AuraTexts
 import com.aura.mvp.presentation.theme.AuraPalette
 import timber.log.Timber
@@ -67,7 +74,7 @@ import timber.log.Timber
 class ComposeOverlayHost(
     override val context: Context,
     private val windowType: Int = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-) : OverlayHost, ReplyCardHost {
+) : OverlayHost, ReplyCardHost, SimpleScreenHost {
 
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -76,6 +83,11 @@ class ComposeOverlayHost(
     private val replyCard = ComposeWindow()
     private var replyState by mutableStateOf<ReplyCardState?>(null)
     private var replyCallbacks by mutableStateOf<ReplyCardCallbacks?>(null)
+    private val simpleWindow = ComposeWindow()
+    private var simpleState by mutableStateOf<SimpleScreenState?>(null)
+    private var simpleCallbacks by mutableStateOf<SimpleScreenCallbacks?>(null)
+    /** Tipo de la ventana del modo Simple que está puesta (null = ninguna). */
+    private var simpleKind: SimpleWindowKind? = null
 
     override fun showBanner(banner: ResultBanner, onTap: () -> Unit) {
         val params = WindowManager.LayoutParams(
@@ -184,6 +196,76 @@ class ComposeOverlayHost(
         replyCard.hide()
         replyState = null
         replyCallbacks = null
+    }
+
+    // ── Modo Simple (T-44) ───────────────────────────────────────────────────────
+
+    override fun showSimpleScreen(state: SimpleScreenState, callbacks: SimpleScreenCallbacks) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { showSimpleScreen(state, callbacks) }
+            return
+        }
+        // Los clics llegan al modo fuera del manejador del clic y solo desde el envoltorio vigente
+        // (un clic de una pantalla anterior se descarta). Los toques dobles los filtra el modo.
+        val wrapper = object : SimpleScreenCallbacks {
+            fun deliver(action: () -> Unit) {
+                mainHandler.post { if (simpleCallbacks === this) action() }
+            }
+            override fun onOptionChosen(option: SimpleOption) = deliver { callbacks.onOptionChosen(option) }
+            override fun onVoice() = deliver { callbacks.onVoice() }
+            override fun onExit() = deliver { callbacks.onExit() }
+        }
+        simpleCallbacks = wrapper
+        simpleState = state
+        val kind = SimplePresentation.windowKind(state)
+        if (kind == SimpleWindowKind.NONE) {
+            simpleWindow.hide()
+            simpleKind = null
+            return
+        }
+        if (simpleWindow.isShown && simpleKind == kind) {
+            // Misma ventana: solo cambia el contenido.
+            simpleWindow.announce(SimplePresentation.announcement(state))
+            return
+        }
+        simpleKind = kind
+        val params = if (kind == SimpleWindowKind.FULL_SCREEN) {
+            WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                windowType,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT
+            ).apply { gravity = Gravity.TOP or Gravity.START }
+        } else {
+            WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                windowType,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                // Sobre la navegación por gestos.
+                y = dp(16)
+            }
+        }
+        simpleWindow.show(params, afterShown = { it.announceForAccessibility(SimplePresentation.announcement(state)) }) {
+            val s = simpleState
+            val c = simpleCallbacks
+            if (s != null && c != null) SimpleScreenContent(s, c)
+        }
+    }
+
+    override fun hideSimpleScreen() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { hideSimpleScreen() }
+            return
+        }
+        simpleWindow.hide()
+        simpleKind = null
+        simpleState = null
+        simpleCallbacks = null
     }
 
     private fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()

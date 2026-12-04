@@ -98,10 +98,22 @@ fun interface SimpleScreenValidator {
     fun validate(screen: SimpleScreen, state: ScreenState): SimpleValidation
 }
 
-/** T-43. Clave = [ScreenSignature] de la Fase 3 (misma pantalla con otros datos → misma entrada). */
+/**
+ * T-43. Clave = [ScreenSignature] de la Fase 3 (misma pantalla con otros datos → misma entrada).
+ *
+ * Recibe la pantalla porque los `nodo` («n12») cambian en cada lectura: [put] guarda con qué nodo
+ * real se corresponde cada opción y cada dato, y [get] los vuelve a ubicar en [ScreenState] actual.
+ */
 interface SimpleScreenCache {
-    fun get(signature: ScreenSignature): SimpleScreen?
-    fun put(signature: ScreenSignature, screen: SimpleScreen)
+    /**
+     * Pantalla guardada para [signature] adaptada a [state]: los `nodo` apuntan a los nodos de [state] y
+     * los datos traen el texto que hay ahora (el saldo nuevo). null si no hay entrada, caducó o alguna
+     * opción ya no se encuentra en [state]. Sin validar: se pasa por [SimpleScreenValidator] igual que la del modelo.
+     */
+    fun get(signature: ScreenSignature, state: ScreenState): SimpleScreen?
+
+    /** [screen] ya validada contra [state] (la pantalla de la que salió). */
+    fun put(signature: ScreenSignature, screen: SimpleScreen, state: ScreenState)
 
     /** Borra todo lo de una app (p. ej. tras actualizarse). */
     fun invalidate(packageName: String)

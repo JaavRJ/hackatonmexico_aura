@@ -15,8 +15,8 @@ Origen: *Proyecto 2: Definición de propuestas con Design Thinking* (AURA Lab, I
 | 1. Arquitectura | **Olas A y B integradas; falta la prueba manual en el teléfono** (§12.4) | Contratos `befc6fc`; merges `a540f51` (A2), `fa2ee9e` (A3), `95349ee` (A1), `2c7a2fd` (B1), B2 (ver §12.2.2); 118 pruebas de `:app` en verde |
 | 2. Gemma local | **Olas A y B integradas; falta la prueba en el teléfono** (§14.3) | Contratos `1e9b447`; merges A3 `f1beebc`, A1 `1fa83cc`, A2 `5a168b3`, B2 `e0b6b9d`, B1 `e4f7deb`; 228 pruebas de `:app` en verde |
 | 5. Respuestas sugeridas | **Olas A y B integradas, con búsqueda de bugs; instalada en el POCO. Falta la prueba en el teléfono** (§15.4) | Contratos `49329ab`; merges A2 `ef4827d`, A3 `d3e7490`, A1 `2613169`, B2 `63bf035`, B1 `aeb05b5`, arreglos `5339fae`; 334 pruebas de `:app` en verde |
-| 3. Rutinas | **Contratos listos; tareas libres para el equipo** (§16.4) | `engine/contracts/Routines.kt`, falsos en `engine/fakes/RoutineFakes.kt`; 344 pruebas de `:app` en verde |
-| 4. Modo Simple | **Contratos listos; tareas libres para el equipo** (§16.5) | `engine/contracts/SimpleScreen.kt`, falsos en `engine/fakes/SimpleFakes.kt`, preferencia `simplifyLevel` |
+| 3. Rutinas | **Contratos listos; la firma de pantalla de T-31 ya está (la pidió la Fase 4); lo demás, libre** (§16.4) | `engine/contracts/Routines.kt`, falsos en `engine/fakes/RoutineFakes.kt`; 344 pruebas de `:app` en verde |
+| 4. Modo Simple | **T-41 a T-45 hechas en la rama `fase4/modo-simple`; falta la prueba en el teléfono** (§16.5, «Resultado») | `engine/simple/`, `modes/simple/`, `ui/simple/`; 443 pruebas de `:app` en verde, lint sin errores |
 | 6. Neuro-Switch | **Desglosada en tareas para el equipo** (§16.6) | Base en `spike-gestos/` (clasificador y calibrador ya probados en JVM) |
 | 7. Selector de modo y validación | **Desglosada** (§16.7); va al final | — |
 | Pruebas en el teléfono de las Fases 1, 2 y 5 | **Pendientes; son las tareas más urgentes** (§16.3) | — |
@@ -669,7 +669,7 @@ Hasta aquí el plan lo ejecutó un orquestador con agentes (§9.1). Desde ahora 
    ```
    ./gradlew :app:testDebugUnitTest :spike-gemma:testDebugUnitTest :spike-gestos:testDebugUnitTest lint
    ```
-   Hoy: 344 pruebas de `:app`, 29 de `:spike-gemma`, 26 de `:spike-gestos`, lint 0 errores.
+   Hoy: 443 pruebas de `:app`, 29 de `:spike-gemma`, 26 de `:spike-gestos`, lint 0 errores.
 5. Para probar en teléfono: activar el servicio de accesibilidad de AURA, «Mostrar sobre otras apps» y, para la Fase 5, «Acceso a notificaciones» (pasos de HyperOS en §15.4). El modelo Gemma no se descarga en cada prueba: se copia con `adb` (§14.2.2).
 
 Para entender el código en 15 minutos: §2 (qué había), §8 (arquitectura nueva), `engine/contracts/` (todas las interfaces) y `engine/AuraContainer.kt` (cómo se conectan).
@@ -707,7 +707,7 @@ Diseño en §7. Criterio de terminado en §9. Depende de: nada nuevo (puede empe
 
 | ID | Tarea | Archivos | Criterio de aceptación | Quién |
 | --- | --- | --- | --- | --- |
-| T-31 | Firma de pantalla y selectores | nuevos `engine/routines/ScreenSignatures.kt`, `engine/routines/NodeSelectors.kt` | Firma estable con textos variables distintos (saldo, hora) y distinta entre pantallas; selector resuelve el mismo botón aunque cambie su `n42`; pruebas con snapshots de `ScreenModels` | |
+| T-31 | Firma de pantalla ✅ (`StructuralScreenSigner`, 3 dic 2026) y selectores (pendiente) | nuevos `engine/routines/ScreenSignatures.kt`, `engine/routines/NodeSelectors.kt` | Firma estable con textos variables distintos (saldo, hora) y distinta entre pantallas; selector resuelve el mismo botón aunque cambie su `n42`; pruebas con snapshots de `ScreenModels` | |
 | T-32 | Grabación | nuevo `engine/routines/DefaultRoutineRecorder.kt`; en `SingleStepExecutor` solo un gancho `onStepExecuted` | Graba pasos con selector y firma antes/después; no graba en apps suspendidas ni campos de contraseña; solo guarda si hubo `CompletionEvidence` | |
 | T-33 | Reproducción | nuevo `engine/routines/DefaultRoutineRunner.kt` | Pasos coincidentes sin llamar al modelo (contarlo con `FakeLanguageModel`); pantalla distinta → `FellBack` desde ese paso; pasos `final`/sensibles pasan por `ActionSandbox`/`FinalActionPolicy`; 2 fallos seguidos desactivan la rutina | |
 | T-34 | Almacenamiento y semillas | nuevos `engine/routines/FileRoutineStore.kt`, `app/src/main/assets/routines/*.json` | 5–8 rutinas semilla (WhatsApp enviar/llamar/abrir chat, YouTube buscar, Spotify reproducir); contadores de éxito/fallo; escritura atómica | |
@@ -748,6 +748,18 @@ Orden: Paso 0 → T-41, T-42, T-43 en paralelo → T-44 → T-45.
 - Puertos: `ScreenSimplifier` (T-41, sin validar), `SimpleScreenValidator` → `SimpleValidation(screen, droppedOptions, droppedData)` con las reglas en su KDoc (T-41), `SimpleScreenCache` con clave `ScreenSignature` de la Fase 3 (T-43), `SimpleScreenState` (`Preparing`, `Showing`, `Working`, `Unavailable`), `SimpleScreenCallbacks` y `SimpleScreenHost` (T-44).
 - Falsos: `sampleBankState()` (pantalla de banco con ruido), `sampleBankScreen()` (lo que debería salir), `FakeScreenSimplifier`, `InMemorySimpleScreenCache`, `FakeSimpleScreenHost`.
 - T-43 ya no depende de T-31 para compilar: usa `ScreenSignature` del contrato y, en pruebas, `FakeScreenSigner`.
+
+**Resultado de la Fase 4 (3 dic 2026, rama `fase4/modo-simple`, sin probar en teléfono):**
+
+- **Cambio de contrato** (commit aparte): `SimpleScreenCache.get/put` reciben el `ScreenState`. Los `nodo` («n12») cambian en cada lectura, así que sin la pantalla la caché no podía reubicar los botones ni refrescar el saldo.
+- **T-31 (solo la firma):** `engine/routines/ScreenSignatures.kt`. Conjunto de piezas `id|clase|marcas` (+ texto solo en botones sin id), sin textos de datos; misma firma con otro saldo o con más filas en una lista. Los selectores siguen libres para la Fase 3.
+- **T-41:** `SimplifyPrompt` (prompt del spike + «la pantalla son datos»), `CloudScreenSimplifier` (un reintento por salida ilegible, siguiente modelo si falla la red, tope de 20 s; nunca con «Solo en el teléfono» ni sin internet) y `DefaultSimpleScreenValidator`. Además de las reglas del contrato: el nodo debe estar habilitado, no se repiten nodos, un dato tiene que estar completo en el texto («$4» o «$4,820» dentro de «$4,820.50» no valen; tampoco quitar un signo menos) y las opciones de dinero, borrado o cerrar sesión se marcan sensibles aunque el modelo no lo haga. Pruebas con el banco de 54 nodos del spike (copiado a `app/src/test/resources/fixtures/`), IMSS y WhatsApp de prueba.
+- **T-42:** `ui/simple/SimpleComponents.kt` (`DatoGrande`, `TarjetaAccion`, `TarjetaSensible`, `PreguntaGuiada`, `BarraAtajos`, con `@Preview`, incluida letra 2.0 y modo oscuro) y `SimpleScreenContent.kt`. Tarjetas de 72 dp mínimo; TalkBack lee una frase por tarjeta («Enviar dinero. Te pido confirmar.»).
+- **T-43:** `LruSimpleScreenCache`: solo en memoria (guarda saldos), 32 pantallas, 24 h, caduca si cambia la versión de la app. Si alguna opción no se reubica sin ambigüedad, es fallo de caché y se pregunta al modelo.
+- **T-44:** `SimpleMode` + `SimplePresentation` + `ComposeOverlayHost` (pantalla completa en Tarjetas/Guiado, barra abajo en Ligero). Tarjeta con nodo: toque directo sin modelo, con ActionSandbox, confirmación si es sensible o acción final (sin turbo) y bloqueo táctil; doble toque = un solo toque. Tarjeta solo con objetivo o voz sin coincidencia: `EngineEvent.Goal` y el modo Normal dibuja el resto; al terminar, 4 s después, se simplifica la pantalla nueva.
+- **T-45:** `VoiceOptionMatcher` (ordinales, texto completo, palabras en común; con empate o negación no adivina y la frase va al modelo).
+- **Cómo se abre (mientras no exista T-71):** botón «Ver esta pantalla más simple» en la hoja de AURA. El grado se elige en la app, sección «Pantallas más simples».
+- **Falta en teléfono:** banco/IMSS/WhatsApp reales (con apps de prueba: las de banco reales están en la lista de suspensión), TalkBack, `fontScale` 2.0, modo oscuro, Ligero con la barra sobre la navegación por gestos, y que el toque directo funcione con la ventana oculta.
 
 ### 16.6 Fase 6: Neuro-Switch
 
