@@ -1,5 +1,6 @@
 package com.aura.mvp.modes.simple
 
+import com.aura.mvp.engine.ClarificationContext
 import com.aura.mvp.engine.contracts.ModelPreference
 import com.aura.mvp.engine.contracts.SimpleOption
 import com.aura.mvp.engine.contracts.SimpleScreen
@@ -131,7 +132,7 @@ object SimplePresentation {
     fun engineGoal(option: SimpleOption, node: ScreenNode?): String {
         val task = option.task.trim()
         val label = (node?.text ?: node?.contentDescription)?.replace(Regex("\\s+"), " ")?.trim()?.take(60)
-        return if (label.isNullOrEmpty() || label.equals(task, ignoreCase = true)) task else "$task (empieza por «$label»)"
+        return if (label.isNullOrEmpty() || label.equals(task, ignoreCase = true)) task else task + ClarificationContext.startHint(label)
     }
 
     /**

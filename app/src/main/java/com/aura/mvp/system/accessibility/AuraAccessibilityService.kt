@@ -319,6 +319,9 @@ class AuraAccessibilityService : AccessibilityService() {
                 result.add(0, active)
             } else active.recycle()
         }
+        if (result.isEmpty()) {
+            Timber.w("getScreenRoots: sin raíces (ventanas=%d)", windows.size)
+        }
         return result
     }
 
@@ -539,7 +542,10 @@ class AuraAccessibilityService : AccessibilityService() {
                     return dispatchTap(action.x, action.y)
                 }
 
-                val target = screenState?.resolveNode(action.elementId) ?: return false
+                val target = screenState?.resolveNode(action.elementId) ?: run {
+                    Timber.w("executeAction: TapElement '%s' no está en la pantalla leída", action.elementId)
+                    return false
+                }
                 val node = resolveLiveNode(target, screenState.activePackage) ?: return false
                 try {
                     if (!node.isEnabled) false
@@ -631,7 +637,11 @@ class AuraAccessibilityService : AccessibilityService() {
         try {
             val root = roots.firstOrNull {
                 it.windowId == target.windowId && it.packageName?.toString() == expectedPackage
-            } ?: return null
+            } ?: run {
+                Timber.w("resolveLiveNode: ventana %d no encontrada (ventanas=%s paquete=%s)",
+                    target.windowId, roots.map { it.windowId }, expectedPackage)
+                return null
+            }
             var current: AccessibilityNodeInfo? = AccessibilityNodeInfo.obtain(root)
             try {
                 for (index in target.treePath) {

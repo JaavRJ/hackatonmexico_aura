@@ -82,8 +82,10 @@ class FakeTaskResultReader(
     var result: SimpleResult? = SimpleResult("Tienes $4,820 en tu cuenta.", listOf(SimpleDatum("Tienes en tu cuenta", "$4,820", "n2")))
 ) : TaskResultReader {
     val calls = mutableListOf<Pair<String, ScreenState>>()
-    override suspend fun read(goal: String, state: ScreenState): SimpleResult? {
+    val done = mutableListOf<String?>()
+    override suspend fun read(goal: String, state: ScreenState, done: String?): SimpleResult? {
         calls += goal to state
+        this.done += done
         return result
     }
 }
