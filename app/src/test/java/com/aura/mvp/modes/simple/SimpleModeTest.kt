@@ -210,6 +210,7 @@ class SimpleModeTest {
         r.engine.flow.value = EngineState.Done("Listo", true); runCurrent()
         assertTrue(r.screenHost.shown.contains(SimpleScreenState.Preparing("Mi Banco", SimpleTexts.READING_RESULT)))
         assertEquals(talk, r.reader.calls.single().first, "al lector va la tarea, sin la pista del botón")
+        assertEquals(listOf<String?>("Listo"), r.reader.done, "y lo que el motor dice que hizo (tras una aclaración la tarjeta no lo dice todo)")
         assertEquals(readsBefore + 1, r.reads)
         val result = r.current as SimpleScreenState.Result
         assertEquals("Mi Banco", result.title)

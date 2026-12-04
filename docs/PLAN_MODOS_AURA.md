@@ -16,7 +16,7 @@ Origen: *Proyecto 2: Definición de propuestas con Design Thinking* (AURA Lab, I
 | 2. Gemma local | **Olas A y B integradas; falta la prueba en el teléfono** (§14.3) | Contratos `1e9b447`; merges A3 `f1beebc`, A1 `1fa83cc`, A2 `5a168b3`, B2 `e0b6b9d`, B1 `e4f7deb`; 228 pruebas de `:app` en verde |
 | 5. Respuestas sugeridas | **Olas A y B integradas, con búsqueda de bugs; instalada en el POCO. Falta la prueba en el teléfono** (§15.4) | Contratos `49329ab`; merges A2 `ef4827d`, A3 `d3e7490`, A1 `2613169`, B2 `63bf035`, B1 `aeb05b5`, arreglos `5339fae`; 334 pruebas de `:app` en verde |
 | 3. Rutinas | **Contratos listos; la firma de pantalla de T-31 ya está (la pidió la Fase 4); lo demás, libre** (§16.4) | `engine/contracts/Routines.kt`, falsos en `engine/fakes/RoutineFakes.kt`; 344 pruebas de `:app` en verde |
-| 4. Modo Simple | **T-41 a T-45 hechas y rediseñadas con el demo «AURA Simple» en la rama `fase4/modo-simple` (PR #1); falta la prueba en el teléfono** (§16.5, «Resultado» y «Rediseño») | `engine/simple/`, `modes/simple/`, `ui/simple/`; 481 pruebas de `:app` en verde, lint sin errores |
+| 4. Modo Simple | **T-41 a T-45 hechas y rediseñadas con el demo «AURA Simple» en la rama `fase4/modo-simple` (PR #1); falta la prueba en el teléfono** (§16.5, «Resultado» y «Rediseño») | `engine/simple/`, `modes/simple/`, `ui/simple/`; 499 pruebas de `:app` en verde, lint sin errores |
 | 6. Neuro-Switch | **Desglosada en tareas para el equipo** (§16.6) | Base en `spike-gestos/` (clasificador y calibrador ya probados en JVM) |
 | 7. Selector de modo y validación | **Desglosada** (§16.7); va al final | — |
 | Pruebas en el teléfono de las Fases 1, 2 y 5 | **Pendientes; son las tareas más urgentes** (§16.3) | — |
@@ -671,7 +671,7 @@ Hasta aquí el plan lo ejecutó un orquestador con agentes (§9.1). Desde ahora 
    ```
    ./gradlew :app:testDebugUnitTest :spike-gemma:testDebugUnitTest :spike-gestos:testDebugUnitTest lint
    ```
-   Hoy: 481 pruebas de `:app`, 29 de `:spike-gemma`, 26 de `:spike-gestos`, lint 0 errores.
+   Hoy: 499 pruebas de `:app`, 29 de `:spike-gemma`, 26 de `:spike-gestos`, lint 0 errores.
 5. Para probar en teléfono: activar el servicio de accesibilidad de AURA, «Mostrar sobre otras apps» y, para la Fase 5, «Acceso a notificaciones» (pasos de HyperOS en §15.4). El modelo Gemma no se descarga en cada prueba: se copia con `adb` (§14.2.2).
 
 Para entender el código en 15 minutos: §2 (qué había), §8 (arquitectura nueva), `engine/contracts/` (todas las interfaces) y `engine/AuraContainer.kt` (cómo se conectan).
@@ -780,6 +780,15 @@ Orden: Paso 0 → T-41, T-42, T-43 en paralelo → T-44 → T-45.
    - La barra de estado salía blanca sobre crema: la franja de arriba ahora es transparente y se ve la de la app.
    - «Estoy leyendo la pantalla…» sale de inmediato, antes de esperar a que la pantalla se quede quieta.
    - Notas: Ajustes oculta las ventanas flotantes de otras apps (Android), así que no sirve para probar. Tras reinstalar hay que volver a activar el servicio de accesibilidad.
+
+9. **«Añadir una nueva alarma» fallaba** (4 dic 2026, emulador, Groq `gpt-oss-120b`). Se vio y se corrigió:
+   - **Leía la pantalla a medio animar.** Tras «+» el selector de hora entra con animación; el botón OK se movía y `resolveLiveNode` lo rechazaba («identity changed»). El agente regresaba, volvía a tocar «+» (otra alarma a las 12:00) y terminaba con una pregunta confusa. Ahora `orchestration/SteadyScreen.kt` vuelve a leer cada 150 ms hasta que dos lecturas seguidas coinciden (tope 1.5 s) antes de decidir el siguiente paso.
+   - **Guardaba la hora por defecto.** Sin hora en la tarjeta, tocaba OK con la 1:00 y luego preguntaba. Ahora el prompt pide preguntar antes de empezar, y `RepeatAfterSaveGuard` no deja guardar justo después de abrir algo nuevo sin haber puesto ningún dato (primero avisa al agente; si insiste, pregunta a la persona).
+   - **Inventaba la hora.** Una vez escribió 7 y 30 por su cuenta. `TypedNumbers`: el agente solo escribe números que la persona dijo; si no, se le pide preguntar.
+   - **Repetía la tarea después de guardar.** Tras OK volvía a tocar «Add alarm» y OK (otra alarma a la 1:00). La pista «(empieza por «Add alarm»)» se quita al combinar la respuesta de la persona (`ClarificationContext`), y `RepeatAfterSaveGuard` cierra, tras guardar, los botones ya usados y los de crear («Add», «Añadir», «Nuevo», «+»).
+   - **El resultado decía «Ya abrí para crear una nueva alarma»** porque el lector solo veía la tarjeta. Ahora recibe también lo que el motor dice que hizo y responde en español («Listo, tu alarma de las 9:15 PM quedó puesta.»).
+   - Prueba final: pregunta la hora sin guardar nada, se responde «a las 9:15 de la noche» y queda una sola alarma a las 9:15 PM.
+   - Notas: no usar `uiautomator dump` durante una tarea (suspende el servicio de AURA y la lectura sale vacía). El micrófono del emulador a veces oye ruido y responde solo a la hoja de aclaración.
 
 - **Falta en teléfono:** que el demo se vea igual en un teléfono real (no hay emulador ni capturas: solo compila y pasa pruebas JVM), banco/IMSS/WhatsApp de prueba, cuánto tarda una tarjeta (motor + lector), TalkBack, `fontScale` 2.0, modo oscuro, la barra de Ligero sobre la navegación por gestos, la hoja de aclaración del motor encima del modo Simple y la llamada directa.
 

@@ -359,7 +359,7 @@ class SimpleMode(
         show(SimpleScreenState.Preparing(title, SimpleTexts.READING_RESULT))
         stabilizer.awaitStable(STABLE_QUIET_MS, STABLE_TIMEOUT_MS)
         val state = readScreen()?.takeIf { it.nodes.isNotEmpty() && blockedReason() == null }
-        val result = state?.let { resultReader.read(readerGoal, it) }
+        val result = state?.let { resultReader.read(readerGoal, it, engineSummary) }
             ?: state?.let { engineSummaryIfTrue(engineSummary, it) }
             ?: SimpleResult(SimpleTexts.DONE)
         val shown = SimpleScreenState.Result(title, menu?.screen?.icon, result, success = true)
