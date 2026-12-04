@@ -289,6 +289,7 @@ class ConserjeOverlayService(private val context: Context) : NormalSurface {
         override fun stopSpeaking() = voiceOutputManager.stop()
         override suspend fun listen(): VoiceResult = listenOnce()
         override fun onSimpleExited() { if (!destroyed) showFab() }
+        override val isClarificationVisible: Boolean get() = isSheetVisible
     }
 
     /** Durante un gesto de AURA la ventana del modo Simple deja pasar el toque sin quitarse. */

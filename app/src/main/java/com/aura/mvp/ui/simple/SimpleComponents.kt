@@ -212,8 +212,9 @@ private fun BarraBase(scheme: AuraPalette.Scheme, modifier: Modifier = Modifier,
 /** Indicador pequeño de «Preparando…» (el texto lo lee TalkBack como aviso amable). */
 @Composable
 private fun IndicadorPreparando(scheme: AuraPalette.Scheme, text: String) {
+    // Sin región viva: el anuncio de «Preparando…» ya lo hace la ventana.
     Row(
-        Modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
@@ -241,7 +242,8 @@ fun BarraAtajos(
         BarraBase(scheme) {
             if (busy) IndicadorPreparando(scheme, SimpleTexts.PREPARING_SHORT)
             Column(
-                Modifier.alpha(if (busy) 0.5f else 1f),
+                // Apagadas: TalkBack ni las lee ni se pueden tocar mientras se prepara la nueva.
+                Modifier.alpha(if (busy) 0.5f else 1f).then(if (busy) Modifier.clearAndSetSemantics { } else Modifier),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 options.chunked(columns).forEach { row ->

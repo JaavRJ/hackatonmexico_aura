@@ -25,6 +25,12 @@ class SimplifyPromptTest {
         assertTrue(p.contains("NO ofrezcas \"Enviar\""))
     }
 
+    @Test fun `el motor pregunta que mensaje solo si la peticion no lo trae`() {
+        val src = java.io.File("src/main/java/com/aura/mvp/engine/model/PromptBuilder.kt").readText()
+        assertTrue(src.contains("¿Qué mensaje quieres mandar?"))
+        assertTrue(src.contains("ya viene en la petición o en la aclaración"))
+    }
+
     @Test fun `el mensaje lista los nodos utiles con sus marcas y omite los mudos`() {
         val msg = SimplifyPrompt.userMessage(bankFixtureState(), SimplifyLevel.CARDS)
         assertTrue(msg.startsWith("PANTALLA ACTUAL (app: mx.banco.demo):"))

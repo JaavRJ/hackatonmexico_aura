@@ -61,6 +61,8 @@ class SimpleModeTest {
         override fun stopSpeaking() { log += "stop" }
         override suspend fun listen(): VoiceResult { log += "listen"; return voice }
         override fun onSimpleExited() { exited++ }
+        var clarificationVisible = true
+        override val isClarificationVisible: Boolean get() = clarificationVisible
     }
 
     private class FakeHost : OverlayHost {
@@ -472,7 +474,43 @@ class SimpleModeTest {
         r.engine.flow.value = EngineState.Thinking("g", "…"); runCurrent()
         r.engine.flow.value = EngineState.NeedsClarification("g", "¿Qué mensaje quieres mandar?"); runCurrent()
         r.engine.flow.value = EngineState.Cancelled; runCurrent()
-        assertFalse(r.screenHost.shown.any { it is SimpleScreenState.Working && it.cover })
+        assertEquals(SimpleScreenState.Working(SimpleTexts.working("Escribirle a Ana"), cover = true), r.screenHost.shown.filterIsInstance<SimpleScreenState.Working>().last(),
+            "la cubierta vuelve aunque termine sin pasar por Thinking")
+        advanceTimeBy(SimpleMode.RESUME_DELAY_MS + 1); runCurrent()
+        assertTrue(r.current is SimpleScreenState.Showing)
+    }
+
+    @Test fun `si la hoja de aclaracion se cierra sin que el motor avise, Simple cancela y sigue`() = runTest {
+        val r = messageRig()
+        val readsBefore = r.reads
+        r.mode.onOptionChosen(r.option("Escribirle a Ana")); runCurrent()
+        r.engine.flow.value = EngineState.Thinking("g", "…"); runCurrent()
+        r.engine.flow.value = EngineState.NeedsClarification("g", "¿Qué mensaje quieres mandar?"); runCurrent()
+        r.surface.clarificationVisible = false
+        advanceTimeBy(SimpleMode.CLARIFICATION_GRACE_MS + SimpleMode.CLARIFICATION_POLL_MS * 2); runCurrent()
+        assertTrue(r.engine.sent.contains(EngineEvent.Cancel))
+        advanceTimeBy(SimpleMode.RESUME_DELAY_MS + 1); runCurrent()
+        assertEquals(readsBefore + 1, r.reads)
+        assertTrue(r.current is SimpleScreenState.Showing)
+    }
+
+    @Test fun `si nadie contesta la aclaracion hay un tope`() = runTest {
+        val r = messageRig()
+        val readsBefore = r.reads
+        r.mode.onOptionChosen(r.option("Escribirle a Ana")); runCurrent()
+        r.engine.flow.value = EngineState.Thinking("g", "…"); runCurrent()
+        r.engine.flow.value = EngineState.NeedsClarification("g", "¿?"); runCurrent()
+        advanceTimeBy(SimpleMode.CLARIFICATION_TIMEOUT_MS + 1_000); runCurrent()
+        assertTrue(r.engine.sent.contains(EngineEvent.Cancel))
+        advanceTimeBy(SimpleMode.RESUME_DELAY_MS + 1); runCurrent()
+        assertEquals(readsBefore + 1, r.reads)
+    }
+
+    @Test fun `en Ligero el motivo de seguridad sigue a pantalla completa y los demas fallos en barra`() = runTest {
+        val bank = started(Rig(this, level = SimplifyLevel.LIGHT, blocked = SimpleTexts.SUSPENDED)).current as SimpleScreenState.Unavailable
+        assertEquals(SimpleWindowKind.FULL_SCREEN, SimplePresentation.windowKind(bank))
+        val offline = started(Rig(this, level = SimplifyLevel.LIGHT, blocked = SimpleTexts.OFFLINE)).current as SimpleScreenState.Unavailable
+        assertEquals(SimpleWindowKind.BOTTOM_BAR, SimplePresentation.windowKind(offline))
     }
 
     // ── Voz ────────────────────────────────────────────────────────────────

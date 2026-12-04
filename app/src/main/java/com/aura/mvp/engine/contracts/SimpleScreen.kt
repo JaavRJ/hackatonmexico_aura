@@ -160,4 +160,7 @@ interface SimpleScreenCallbacks {
 interface SimpleScreenHost {
     fun showSimpleScreen(state: SimpleScreenState, callbacks: SimpleScreenCallbacks)
     fun hideSimpleScreen()
+
+    /** Quita la ventana un rato (el modo sigue activo y la volverá a poner); por defecto igual que [hideSimpleScreen]. */
+    fun suspendSimpleScreen() = hideSimpleScreen()
 }

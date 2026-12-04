@@ -34,14 +34,15 @@ class DefaultSimpleScreenValidator : SimpleScreenValidator {
             val found = option.nodeId?.let { id -> byId[id] ?: return@mapNotNull null }
             // Enviar o escribir no se toca directo (con el campo vacío no sirve): va por objetivo al modo Normal,
             // que pregunta el texto. Sin objetivo no hay a dónde mandarla.
-            val needsGoal = found != null && needsTextFromPerson(found)
+            // Un botón sensible («Enviar dinero») conserva el nodo: así pasa por la confirmación de Simple.
+            val sensitiveOption = option.sensitive || looksSensitive(text, option.goal, found)
+            val needsGoal = found != null && !sensitiveOption && needsTextFromPerson(found)
             if (needsGoal && option.goal.isNullOrBlank()) return@mapNotNull null
             val node = if (needsGoal) null else found
             if (node != null && (!node.isClickable || !node.isEnabled)) return@mapNotNull null
             if (!usedTexts.add(normalize(text))) return@mapNotNull null
             if (node != null && !usedNodes.add(node.nodeId)) return@mapNotNull null
-            val sensitive = option.sensitive || looksSensitive(text, option.goal, found)
-            option.copy(text = text, nodeId = node?.nodeId, sensitive = sensitive)
+            option.copy(text = text, nodeId = node?.nodeId, sensitive = sensitiveOption)
         }
         val keptOptions = options.take(SimpleScreen.MAX_OPTIONS)
 
@@ -127,15 +128,19 @@ class DefaultSimpleScreenValidator : SimpleScreenValidator {
         }
 
         private val SEND_WORDS = Regex("\\b(enviar|envia|send|mandar|manda)\\b")
+        private val SEND_ID_TOKENS = setOf("send", "enviar", "envia")
+        private const val MAX_SEND_LABEL_WORDS = 3
+        private const val MAX_SEND_LABEL_CHARS = 25
 
         /** Un botón de enviar o un campo editable: la persona tiene que escribir o dictar algo antes. */
         internal fun needsTextFromPerson(node: ScreenNode): Boolean {
             if (node.isEditable) return true
-            val label = listOfNotNull(
-                node.text, node.contentDescription,
-                node.viewIdResourceName?.substringAfter(":id/")?.replace('_', ' ')
-            ).joinToString(" ")
-            return SEND_WORDS.containsMatchIn(normalize(label))
+            // Solo etiquetas cortas (un botón), no filas de chat como «Ana, te manda saludos».
+            val shortLabel = listOfNotNull(node.text, node.contentDescription).map(::normalize).any {
+                it.length <= MAX_SEND_LABEL_CHARS && it.split(' ').size <= MAX_SEND_LABEL_WORDS && SEND_WORDS.containsMatchIn(it)
+            }
+            val idTokens = node.viewIdResourceName?.substringAfter(":id/")?.lowercase()?.split(Regex("[^a-z]+")).orEmpty()
+            return shortLabel || idTokens.any { it in SEND_ID_TOKENS }
         }
 
         /** Palabras (sin acentos) que vuelven sensible una opción. Mismas familias que ActionSandbox. */

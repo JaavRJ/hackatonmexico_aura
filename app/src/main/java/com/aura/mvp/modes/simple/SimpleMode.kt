@@ -44,6 +44,9 @@ interface SimpleSurface {
     /** Habla siempre (grado Guiado: la pregunta es por voz). */
     fun speak(text: String)
 
+    /** ¿Sigue a la vista la hoja donde AURA pregunta algo? Si ya no, la espera de la aclaración termina. */
+    val isClarificationVisible: Boolean get() = true
+
     /** Habla solo si la persona activó los resultados hablados. */
     fun speakIfEnabled(text: String)
     fun stopSpeaking()
@@ -194,7 +197,9 @@ class SimpleMode(
     // ── Leer y simplificar ────────────────────────────────────────────────────
 
     /** «No se pudo» en el grado vigente: en Ligero es la barra de abajo, en los otros pantalla completa. */
-    private fun unavailable(reason: String) = SimpleScreenState.Unavailable(reason, level())
+    private fun unavailable(reason: String) =
+        // El motivo de seguridad (app de banco) siempre tapa la pantalla; los demás fallos van en la barra de Ligero.
+        SimpleScreenState.Unavailable(reason, if (reason == SimpleTexts.SUSPENDED) SimplifyLevel.CARDS else level())
 
     private suspend fun refresh(notice: String? = null) {
         // Ligero con una barra a la vista: se mantiene (apagada) mientras se prepara la nueva.
@@ -340,10 +345,25 @@ class SimpleMode(
         while (true) {
             val state = engine.state.first { it.isFinished() || it is EngineState.NeedsClarification }
             if (state.isFinished()) return
-            screenHost.hideSimpleScreen()
-            val next = engine.state.first { it !is EngineState.NeedsClarification }
-            if (next.isFinished()) return
+            screenHost.suspendSimpleScreen()
+            val answered = waitForAnswer(engine)
+            // La cubierta vuelve antes de mirar cómo terminó: la app no se ve y los avisos quedan encima.
             show(SimpleScreenState.Working(working, cover = level() != SimplifyLevel.LIGHT))
+            if (!answered || engine.state.value.isFinished()) return
+        }
+    }
+
+    /** Espera a que la aclaración se conteste; si la hoja se cerró o pasó demasiado tiempo, cancela y sigue. */
+    private suspend fun waitForAnswer(engine: AuraEngine): Boolean {
+        var waited = 0L
+        while (true) {
+            if (withTimeoutOrNull(CLARIFICATION_POLL_MS) { engine.state.first { it !is EngineState.NeedsClarification } } != null) return true
+            waited += CLARIFICATION_POLL_MS
+            val sheetGone = waited >= CLARIFICATION_GRACE_MS && !surface.isClarificationVisible
+            if (sheetGone || waited >= CLARIFICATION_TIMEOUT_MS) {
+                engine.send(EngineEvent.Cancel)
+                return false
+            }
         }
     }
 
@@ -404,6 +424,9 @@ class SimpleMode(
         /** Deja leer el aviso del modo Normal (mínimo de [ResultBanner.autoDismissMs]) antes de tapar la app. */
         const val RESUME_DELAY_MS = 4_000L
         const val ENGINE_START_TIMEOUT_MS = 2_000L
+        const val CLARIFICATION_POLL_MS = 500L
+        const val CLARIFICATION_GRACE_MS = 3_000L
+        const val CLARIFICATION_TIMEOUT_MS = 120_000L
         const val STABLE_QUIET_MS = 300L
         const val STABLE_TIMEOUT_MS = 2_000L
     }

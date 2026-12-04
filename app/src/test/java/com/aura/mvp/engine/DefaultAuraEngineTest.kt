@@ -68,6 +68,18 @@ class DefaultAuraEngineTest {
         assertEquals(EngineState.Done("ok", true, AgentAction.GoalReached("ok")), h.engine.state.value)
     }
 
+    @Test fun `cancelar una aclaracion pendiente la pasa a Cancelled y un Answer posterior se ignora`() = runTest {
+        var runs = 0
+        val h = harness(runner { _, l -> runs++; l.onClarification("¿Qué mensaje?") })
+        h.send(EngineEvent.Goal("escribe")); advanceUntilIdle()
+        assertTrue(h.engine.state.value is EngineState.NeedsClarification)
+        h.send(EngineEvent.Cancel); advanceUntilIdle()
+        assertEquals(EngineState.Cancelled, h.engine.state.value)
+        h.send(EngineEvent.Answer("hola")); advanceUntilIdle()
+        assertEquals(EngineState.Cancelled, h.engine.state.value)
+        assertEquals(1, runs)
+    }
+
     @Test fun `confirmacion aprobada`() = runTest {
         var result: Boolean? = null
         val h = harness(runner { _, l ->

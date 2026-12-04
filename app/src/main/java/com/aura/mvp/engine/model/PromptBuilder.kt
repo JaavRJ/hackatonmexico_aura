@@ -32,7 +32,7 @@ internal object PromptBuilder {
 
         3. MENSAJERÍA SEGURA (WhatsApp, SMS, etc.):
            - Selecciona al destinatario indicado en la petición y redacta el contenido solicitado.
-           - Si la petición no dice qué mensaje mandar, NO lo inventes: llama a request_clarification("¿Qué mensaje quieres mandar?") antes de escribir nada.
+           - Si la petición no dice qué mensaje mandar, NO lo inventes: llama a request_clarification("¿Qué mensaje quieres mandar?") antes de escribir nada. Si el mensaje ya viene en la petición o en la aclaración del usuario ("manda 'hola' a Ana"), no preguntes: envíalo.
            - Redacta el mensaje en primera persona de forma limpia ("Dile a X que ya voy" -> "Ya voy").
            - Tras presionar Enviar, verifica en una nueva pantalla que el mensaje aparece en el chat correcto y el campo de escritura quedó vacío. No vuelvas a enviar el mismo mensaje.
 
