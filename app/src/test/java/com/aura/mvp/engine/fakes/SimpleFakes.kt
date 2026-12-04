@@ -72,5 +72,6 @@ class FakeSimpleScreenHost : SimpleScreenHost {
         this.callbacks = callbacks
         visible = true
     }
-    override fun hideSimpleScreen() { visible = false }
+    var hides = 0
+    override fun hideSimpleScreen() { visible = false; hides++ }
 }

@@ -165,7 +165,14 @@ class ConserjeOverlayService(private val context: Context) : NormalSurface {
     private var destroyed = false
     private val touchLock = TouchLockManager(context)
     private val voiceOutputManager by lazy { VoiceOutputManager(context) }
-    private val composeHost = ComposeOverlayHost(context)
+    // La ventana del modo Simple va como TYPE_ACCESSIBILITY_OVERLAY (ventana de confianza del servicio de
+    // accesibilidad): Android 12+ no bloquea los gestos que cruzan bajo ella, a diferencia de una ventana
+    // TYPE_APPLICATION_OVERLAY opaca. Si el servicio no está, se usa la ventana de aplicación (alpha 0.8 al ser intocable).
+    private val composeHost = ComposeOverlayHost(context, simpleWindowTarget = {
+        AuraAccessibilityService.instance?.let { svc ->
+            (svc.getSystemService(Context.WINDOW_SERVICE) as WindowManager) to WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+        }
+    })
 
     // Modo Normal: envía eventos al motor compartido y dibuja según su estado (Views desde aquí, Compose en el host).
     private val normalMode = NormalMode(
@@ -284,6 +291,9 @@ class ConserjeOverlayService(private val context: Context) : NormalSurface {
         override fun onSimpleExited() { if (!destroyed) showFab() }
     }
 
+    /** Durante un gesto de AURA la ventana del modo Simple deja pasar el toque sin quitarse. */
+    private val passthroughHook: (Boolean) -> Unit = { active -> composeHost.setSimpleTouchable(!active) }
+
     private fun simpleMode(): SimpleMode = simpleModeInstance ?: SimpleMode(
         surface = simpleSurface,
         screenHost = composeHost,
@@ -309,6 +319,7 @@ class ConserjeOverlayService(private val context: Context) : NormalSurface {
         appLabel = ::appLabelOf
     ).also {
         it.attach(AuraContainer.engine, guardedHost)
+        TouchLockManager.passthroughListener = passthroughHook
         simpleModeInstance = it
     }
 
@@ -673,6 +684,7 @@ class ConserjeOverlayService(private val context: Context) : NormalSurface {
             try {
                 simpleModeInstance?.detach()
                 simpleModeInstance = null
+                if (TouchLockManager.passthroughListener === passthroughHook) TouchLockManager.passthroughListener = null
                 composeHost.hideSimpleScreen()
                 normalMode.detach()
                 composeHost.hideBanner()

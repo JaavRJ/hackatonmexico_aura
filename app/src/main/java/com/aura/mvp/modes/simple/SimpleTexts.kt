@@ -37,4 +37,6 @@ object SimpleTexts {
 
     private fun String.lowercaseFirst(): String =
         if (length > 1 && this[1].isUpperCase()) this else replaceFirstChar { it.lowercase() }
+
+    const val NO_EFFECT = "Eso no funcionó. ¿Me lo dices con tu voz?"
 }
