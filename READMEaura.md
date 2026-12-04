@@ -1,4 +1,7 @@
 # AURA — MVP
+
+> **Documento historico.** Es la especificacion original del MVP y ya no describe el codigo actual (por ejemplo, no usa Lynx JS ni TypeScript). Para el estado actual ver [README.md](README.md) y [docs/PLAN_MODOS_AURA.md](docs/PLAN_MODOS_AURA.md).
+
 **Asistente de Usabilidad y Rescate Autónomo**
 
 Este documento es la especificación funcional y técnica completa del **MVP (Fase 1)**. Está escrito para que un agente de desarrollo (o un equipo humano) pueda implementar el producto sin ambigüedad.

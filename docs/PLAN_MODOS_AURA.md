@@ -1,12 +1,12 @@
 # Plan: AURA con modos (Simple y Neuro-Switch), Gemma 4 local y rutinas aprendidas
 
-Creado: 18 de noviembre de 2026. Última actualización: 3 de diciembre de 2026.
+Creado: 18 de noviembre de 2026. Última actualización: 4 de diciembre de 2026.
 
 > **¿Eres del equipo y vienes a trabajar?** Ve directo a la **§16** (cómo arrancar, cómo tomar una tarea y el tablero de tareas libres). Lo demás es contexto y el historial de lo que ya se hizo.
-Rama: `feat/modos-aura` (sale de `fix/resultados-interfaz`, commit `ce8a24c`).
+Rama de trabajo: `feat/modos-aura` (sale de `fix/resultados-interfaz`, commit `ce8a24c`); `main` tiene integrado hasta el PR #5.
 Origen: *Proyecto 2: Definición de propuestas con Design Thinking* (AURA Lab, IHC 6BM2).
 
-## 0. Estado actual (3 dic 2026)
+## 0. Estado actual (4 dic 2026)
 
 | Fase | Estado | Evidencia |
 | --- | --- | --- |
@@ -16,7 +16,7 @@ Origen: *Proyecto 2: Definición de propuestas con Design Thinking* (AURA Lab, I
 | 2. Gemma local | **Olas A y B integradas; falta la prueba en el teléfono** (§14.3) | Contratos `1e9b447`; merges A3 `f1beebc`, A1 `1fa83cc`, A2 `5a168b3`, B2 `e0b6b9d`, B1 `e4f7deb`; 228 pruebas de `:app` en verde |
 | 5. Respuestas sugeridas | **Olas A y B integradas, con búsqueda de bugs; instalada en el POCO. Falta la prueba en el teléfono** (§15.4) | Contratos `49329ab`; merges A2 `ef4827d`, A3 `d3e7490`, A1 `2613169`, B2 `63bf035`, B1 `aeb05b5`, arreglos `5339fae`; 334 pruebas de `:app` en verde |
 | 3. Rutinas | **Contratos listos; la firma de pantalla de T-31 ya está (la pidió la Fase 4); lo demás, libre** (§16.4) | `engine/contracts/Routines.kt`, falsos en `engine/fakes/RoutineFakes.kt`; 344 pruebas de `:app` en verde |
-| 4. Modo Simple | **T-41 a T-45 hechas y rediseñadas con el demo «AURA Simple» en la rama `fase4/modo-simple` (PR #1); falta la prueba en el teléfono** (§16.5, «Resultado» y «Rediseño») | `engine/simple/`, `modes/simple/`, `ui/simple/`; 499 pruebas de `:app` en verde, lint sin errores |
+| 4. Modo Simple | **T-41 a T-45 hechas, rediseñadas con el demo «AURA Simple» (PR #1 a #5 en `main`) e integradas con los arreglos de `feat/modos-aura`; falta la prueba en el teléfono** (§16.5, «Resultado», «Rediseño» e «Integración») | `engine/simple/`, `modes/simple/`, `ui/simple/`; 530 pruebas de `:app` en verde, lint sin errores |
 | 6. Neuro-Switch | **Desglosada en tareas para el equipo** (§16.6) | Base en `spike-gestos/` (clasificador y calibrador ya probados en JVM) |
 | 7. Selector de modo y validación | **Desglosada** (§16.7); va al final | — |
 | Pruebas en el teléfono de las Fases 1, 2 y 5 | **Pendientes; son las tareas más urgentes** (§16.3) | — |
@@ -37,7 +37,7 @@ Convertir AURA en un **motor de accesibilidad con modos**. El motor (leer pantal
 | Modo | Persona | Entrada | Qué ve | Estado hoy |
 | --- | --- | --- | --- | --- |
 | Normal | Cualquiera | Voz o texto | La app tal cual | Existe |
-| Simple | Don Roberto | Toca tarjetas grandes o voz | Interfaz nueva generada desde la pantalla | Nuevo |
+| Simple | Don Roberto | Toca tarjetas grandes o voz | Interfaz nueva generada desde la pantalla | Hecho; falta teléfono |
 | Neuro-Switch | Ricardo | 3 micro-gestos faciales | 3 tarjetas con acciones completas | Nuevo |
 
 Además, en este upgrade:
@@ -49,7 +49,9 @@ Además, en este upgrade:
 
 Fuera de alcance: ECO (es hardware y un proyecto aparte), detector de fraude, aviso a familiar y gesto de auxilio. Quedan anotados en el Roadmap.
 
-## 2. Cómo funciona hoy (lo que se reutiliza)
+## 2. Cómo funcionaba antes del upgrade (lo que se reutiliza)
+
+> Punto de partida del 18 nov 2026. La Fase 1 ya resolvió los problemas 1 y 4; la arquitectura actual está en §8 y en el README.
 
 - `AuraAccessibilityService` + `ScreenTreeSerializer`: leen la pantalla (máx. ~100 nodos) con identidad estable por `windowId` y ruta.
 - `LocalIntentResolver`: comandos locales sin modelo (abrir app, linterna, Wi-Fi…).
@@ -96,9 +98,9 @@ El PDF propone que la simplificación se ajuste a la persona en tres grados. Los
      "pregunta_guiada": "¿Quieres ver tu saldo o pagar algo?"
    }
    ```
-   Cada opción apunta a un nodo real (`nodo`) o a un objetivo de varios pasos (`objetivo`) que se resuelve con el ciclo normal o con una rutina aprendida.
+   Cada opción necesita un botón real (`nodo`) y lleva la tarea completa (`objetivo`) que resuelve el ciclo normal (más adelante, una rutina aprendida).
 2. **Validación antes de dibujar**: se descarta toda opción cuyo `nodo` no exista en el snapshot actual o no sea clicable; los `datos` deben aparecer textualmente en la pantalla (evita que el modelo invente un saldo).
-3. **Catálogo fijo de componentes Compose** (`presentation/simple/`): `DatoGrande`, `TarjetaAccion`, `TarjetaSensible`, `PreguntaGuiada`, `BarraAtajos`. Mismos tamaños (mín. 72 dp), tipografía y colores en todas las apps.
+3. **Catálogo fijo de componentes Compose** (`ui/simple/`; la lista vigente está en §16.5, «Rediseño»). Mismos tamaños (mín. 72 dp), tipografía y colores en todas las apps.
 4. **Overlay a pantalla completa** con `ComposeView` en `TYPE_ACCESSIBILITY_OVERLAY` (requiere `ViewTreeLifecycleOwner` y `SavedStateRegistryOwner` propios del servicio).
 5. **Caché por pantalla**: clave = paquete + firma estructural de la pantalla (ids de recurso y clases, sin textos variables). Si la firma ya se simplificó, se dibuja al instante y se refrescan solo los `datos`.
 6. **Ejecución** (cambiada el 3 dic 2026, ver §16.5): tocar tarjeta → (si es sensible, hoja de confirmación en la ventana) → oculta el overlay → el `objetivo` va al motor como `Goal` (el modo Normal dibuja progreso, bloqueo, confirmaciones del motor y aclaraciones) → al terminar, AURA lee la pantalla a la que llegó y muestra la respuesta («Tienes en tu cuenta $4,820») con «Regresar» a las tarjetas. Lo sensible pasa además por `ActionSandbox` dentro del motor, como hoy.
@@ -248,7 +250,7 @@ Puntos concretos:
 | 1. Arquitectura | `AuraEngine`, `EngineState`, `InteractionMode`, `ModelRouter`, `LanguageModel`; `NormalMode` envuelve el comportamiento actual. Pantalla estable por eventos. | El modo Normal se comporta igual que hoy; pruebas actuales en verde; pruebas nuevas del motor con fakes. |
 | 2. Gemma local | `GemmaLocalModel`, descarga del modelo, preferencia local/nube, enrutamiento de `classifyIntent`. | «Abre WhatsApp» y clasificación de intención funcionan en modo avión. |
 | 3. Rutinas | `RoutineRecorder`, `RoutineRunner`, almacenamiento, rutinas semilla, caída al ciclo normal, pantalla de gestión. | Segunda ejecución de «mándale a X por WhatsApp» sin llamadas al modelo en pasos coincidentes; prueba con pantalla cambiada que cae al ciclo y se recupera. |
-| 4. Modo Simple | Contrato `present_simple_screen`, validación, catálogo Compose, overlay completo, caché, grados Ligero/Tarjetas/Guiado, voz. | Banco/IMSS/WhatsApp de prueba muestran 3–5 tarjetas válidas; ninguna tarjeta apunta a un nodo inexistente; lo sensible pide confirmación. |
+| 4. Modo Simple (hecha; falta teléfono) | Contrato `present_simple_screen`, validación, catálogo Compose, overlay completo, caché, grados Ligero/Tarjetas/Guiado, voz. | Banco/IMSS/WhatsApp de prueba muestran 3–5 tarjetas válidas; ninguna tarjeta apunta a un nodo inexistente; lo sensible pide confirmación. |
 | 5. Respuestas sugeridas | Detección de chat, 3 respuestas, integración en los tres modos. | En un chat con mensaje entrante aparecen 3 respuestas y el envío respeta la confirmación. |
 | 6. Neuro-Switch | Servicio de cámara, calibración, clasificador con sostén y refractario, overlay de 3 tarjetas, confirmación por gesto, pausa. | Responder un WhatsApp con 1 gesto (+1 de confirmación); falsos positivos < 1 por 5 min en reposo durante la prueba. |
 | 7. Selector de modo y validación | Onboarding «¿Cómo quieres usar AURA?», cambio de modo en Configuración, pruebas con usuarios (siguientes pasos del PDF). | Pruebas con 2–3 adultos mayores (Simple) y una persona con discapacidad motriz o simulación (Neuro-Switch); hallazgos en `docs/`. |
@@ -469,6 +471,8 @@ Estimación: 1 a 1.5 semanas, de ellas la Ola B es la más riesgosa (B2 toca el 
 | Borrar restos de `.claude/worktrees/` (`upgrade-toolchain`, `a3-motor`, `b1-ejecutor`, `b2-normal-mode`): unos bloqueados por el daemon de Gradle (`gradlew --stop`), otros por «Filename too long» (`git config core.longpaths true` y volver a borrar) | Usuario u orquestador con permiso | Nada |
 | ~~Ejemplos de «mándale a…» en el prompt de intención (falló 5/5)~~ Hecho en la Fase 2 (`IntentPrompt`, 8 ejemplos); falta medirlo en el teléfono (T-02) | — | — |
 | Ramas viejas ya integradas (`f5/*`, `fase1/*`, `chore/upgrade-toolchain`, `spike/*`) y worktrees en `.claude/worktrees/` | Ver T-00 (§16.3) | Nada, pero confunden al equipo |
+| Repetir en emulador las pruebas del Reloj y de la alarma (§16.5, puntos 8 y 9) con el código integrado el 4 dic | Equipo | Dar por buena la integración |
+| Decidir si se recuperan los ajustes de vista descartados de `fix/simple-vista` (texto ajustado, columnas de Ligero, márgenes con insets; historial en `98d1b06`) | Equipo | Nada; mejora la Fase 4 |
 
 ## 14. Fase 2 lista para ejecutar: Gemma local
 
@@ -671,7 +675,7 @@ Hasta aquí el plan lo ejecutó un orquestador con agentes (§9.1). Desde ahora 
    ```
    ./gradlew :app:testDebugUnitTest :spike-gemma:testDebugUnitTest :spike-gestos:testDebugUnitTest lint
    ```
-   Hoy: 499 pruebas de `:app`, 29 de `:spike-gemma`, 26 de `:spike-gestos`, lint 0 errores.
+   Hoy: 530 pruebas de `:app`, 29 de `:spike-gemma`, 26 de `:spike-gestos`, lint 0 errores.
 5. Para probar en teléfono: activar el servicio de accesibilidad de AURA, «Mostrar sobre otras apps» y, para la Fase 5, «Acceso a notificaciones» (pasos de HyperOS en §15.4). El modelo Gemma no se descarga en cada prueba: se copia con `adb` (§14.2.2).
 
 Para entender el código en 15 minutos: §2 (qué había), §8 (arquitectura nueva), `engine/contracts/` (todas las interfaces) y `engine/AuraContainer.kt` (cómo se conectan).
@@ -690,7 +694,7 @@ Para entender el código en 15 minutos: §2 (qué había), §8 (arquitectura nue
 
 ### 16.3 Tareas urgentes (antes de abrir más fases)
 
-Todo lo de las Fases 1, 2 y 5 pasa pruebas JVM, pero **nada se ha comprobado en un teléfono real**. Si algo falla ahí, conviene saberlo antes de construir encima.
+Todo lo de las Fases 1, 2, 4 y 5 pasa pruebas JVM, pero **nada se ha comprobado en un teléfono real** (la Fase 4 solo en emulador, antes de integrarse). Si algo falla ahí, conviene saberlo antes de construir encima.
 
 | ID | Tarea | Necesita | Criterio de terminado | Quién |
 | --- | --- | --- | --- | --- |
@@ -700,6 +704,7 @@ Todo lo de las Fases 1, 2 y 5 pasa pruebas JVM, pero **nada se ha comprobado en 
 | T-03 | Prueba de la **Fase 5**: los 7 puntos de §15 con otra persona mandando WhatsApps, con y sin internet | Teléfono con WhatsApp + segundo teléfono | `docs/pruebas/FASE5_TELEFONO.md`; anotar versión de WhatsApp y si trae `MessagingStyle` completo | |
 | T-04 | Pendientes de la Fase 0 (§13): Gemma en **CPU**, medir **E4B** si hay espacio, y la prueba completa de **gestos** (10 intentos por gesto + 5 min en reposo) | POCO X5 Pro | Filas nuevas en `FASE0_GEMMA.md` y `FASE0_GESTOS.md`. **La de gestos bloquea la Fase 6** | |
 | T-05 | Spike: prompt de **simplificar pantalla** solo con nodos clicables y respuesta corta, en `:spike-gemma` | Teléfono con el modelo | Si baja de 8 s con ≥ 90 % de JSON válido, la Fase 4 puede ser local; si no, se queda en nube (decisión anotada en §0) | |
+| T-06 | Prueba de la **Fase 4** con el código integrado: los tres grados, banco/IMSS/WhatsApp de prueba, tiempo por tarjeta, TalkBack, `fontScale` 2.0, modo oscuro, aclaración del motor sobre el modo Simple y llamada al familiar | Teléfono Android 9+ | `docs/pruebas/FASE4_TELEFONO.md`; cada falla abre un issue | |
 
 ### 16.4 Fase 3: rutinas aprendidas
 
@@ -729,23 +734,23 @@ Orden: Paso 0 → T-31, T-34, T-36 en paralelo → T-32, T-33 → T-35.
 
 ### 16.5 Fase 4: modo Simple
 
-Diseño en §3. Puede ir **en paralelo con la Fase 6** (archivos distintos). Si T-05 sale bien, el sugeridor puede ser local; si no, nube con caché.
+Diseño en §3. **T-41 a T-45 están hechas: no hay que tomarlas.** La tabla y el primer «Resultado» quedan como historial; el comportamiento vigente es el de «Rediseño» e «Integración». Lo pendiente es T-06 (§16.3) y §13. Si T-05 sale bien, el sugeridor puede ser local; si no, nube con caché.
 
 **Paso 0 ✅ (3 dic 2026, ver abajo).** Era: `engine/contracts/SimpleScreen.kt`: `SimpleScreen` (título, datos, opciones, pregunta guiada; el JSON de §3), `SimpleOption`, `SimplifyLevel` (`LIGERO`, `TARJETAS`, `GUIADO`), `ScreenSimplifier` (snapshot → `SimpleScreen?`), `SimpleScreenValidator`, `SimpleScreenHost` (lo implementa `ComposeOverlayHost`); falsos en `engine/fakes/SimpleFakes.kt`; preferencia `simplifyLevel` en `AssistantPreferences`.
 
 | ID | Tarea | Archivos | Criterio de aceptación | Quién |
 | --- | --- | --- | --- | --- |
-| T-41 | Prompt, parser y validación | nuevos `engine/simple/SimplifyPrompt.kt`, `CloudScreenSimplifier.kt`, `DefaultSimpleScreenValidator.kt` | Descarta opciones con `nodo` inexistente o no clicable; `datos` que no aparecen textuales en la pantalla se quitan; 3–5 opciones o null; pruebas con pantallas de banco/IMSS/WhatsApp de prueba (reutilizar `PantallaFixture` del spike) | |
-| T-42 | Catálogo de componentes | nuevo paquete `ui/simple/` (`DatoGrande`, `TarjetaAccion`, `TarjetaSensible`, `PreguntaGuiada`, `BarraAtajos`) | ≥ 72 dp, `AuraPalette`, TalkBack lee cada tarjeta, `fontScale` 2.0, modo oscuro; `@Preview` de cada uno | |
-| T-43 | Caché por pantalla | nuevo `engine/simple/SimpleScreenCache.kt` (usa la firma de T-31; si T-31 no está, acordar la interfaz con esa persona) | Misma firma → dibujo instantáneo y se refrescan solo los `datos`; caduca por app actualizada | |
-| T-44 | `SimpleMode` y overlay | nuevos `modes/simple/SimpleMode.kt`, `SimplePresentation.kt`; `ui/overlay/ComposeOverlayHost.kt` (pantalla completa) | Tocar tarjeta → oculta overlay → `TapElement` o `Goal` → pantalla estable → nueva pantalla simple; sensible pide confirmación; los 3 grados | |
-| T-45 | Voz en grado Guiado | `modes/simple/` | La respuesta hablada se compara con las opciones antes de llamar al modelo | |
+| T-41 | Prompt, parser y validación | nuevos `engine/simple/SimplifyPrompt.kt`, `CloudScreenSimplifier.kt`, `DefaultSimpleScreenValidator.kt` | Descarta opciones con `nodo` inexistente o no clicable; `datos` que no aparecen textuales en la pantalla se quitan; 3–5 opciones o null; pruebas con pantallas de banco/IMSS/WhatsApp de prueba (reutilizar `PantallaFixture` del spike) | ✅ Hecha |
+| T-42 | Catálogo de componentes | nuevo paquete `ui/simple/` (`DatoGrande`, `TarjetaAccion`, `TarjetaSensible`, `PreguntaGuiada`, `BarraAtajos`) | ≥ 72 dp, `AuraPalette`, TalkBack lee cada tarjeta, `fontScale` 2.0, modo oscuro; `@Preview` de cada uno | ✅ Hecha |
+| T-43 | Caché por pantalla | nuevo `engine/simple/SimpleScreenCache.kt` (usa la firma de T-31; si T-31 no está, acordar la interfaz con esa persona) | Misma firma → dibujo instantáneo y se refrescan solo los `datos`; caduca por app actualizada | ✅ Hecha |
+| T-44 | `SimpleMode` y overlay | nuevos `modes/simple/SimpleMode.kt`, `SimplePresentation.kt`; `ui/overlay/ComposeOverlayHost.kt` (pantalla completa) | Tocar tarjeta → oculta overlay → `TapElement` o `Goal` → pantalla estable → nueva pantalla simple; sensible pide confirmación; los 3 grados | ✅ Hecha |
+| T-45 | Voz en grado Guiado | `modes/simple/` | La respuesta hablada se compara con las opciones antes de llamar al modelo | ✅ Hecha |
 
 Orden: Paso 0 → T-41, T-42, T-43 en paralelo → T-44 → T-45.
 
 **Qué quedó en los contratos de la Fase 4** (`engine/contracts/SimpleScreen.kt`):
 
-- `SimpleScreen`, `SimpleDatum`, `SimpleOption` con las claves en español del JSON de §3 (`@SerialName`: `titulo`, `datos`, `opciones`, `texto`, `objetivo`, `nodo`, `sensible`, `pregunta_guiada`); `SimpleScreenJson` tolera claves de más. Límites: 3–5 opciones, máx. 3 datos, 3 en grado Ligero.
+- `SimpleScreen`, `SimpleDatum`, `SimpleOption` con las claves en español del JSON de §3 (`@SerialName`: `titulo`, `datos`, `opciones`, `texto`, `objetivo`, `nodo`, `sensible`, `pregunta_guiada`); `SimpleScreenJson` tolera claves de más. Límites: se piden 3–5 opciones (desde el 4 dic se aceptan 2 tras un reintento), máx. 3 datos, 3 en grado Ligero.
 - `SimplifyLevel` (`LIGHT`, `CARDS` predeterminado, `GUIDED`) y la preferencia `simplifyLevel` ya en `AssistantPreferences`.
 - Puertos: `ScreenSimplifier` (T-41, sin validar), `SimpleScreenValidator` → `SimpleValidation(screen, droppedOptions, droppedData)` con las reglas en su KDoc (T-41), `SimpleScreenCache` con clave `ScreenSignature` de la Fase 3 (T-43), `SimpleScreenState` (`Preparing`, `Showing`, `Working`, `Unavailable`), `SimpleScreenCallbacks` y `SimpleScreenHost` (T-44).
 - Falsos: `sampleBankState()` (pantalla de banco con ruido), `sampleBankScreen()` (lo que debería salir), `FakeScreenSimplifier`, `InMemorySimpleScreenCache`, `FakeSimpleScreenHost`.
@@ -792,6 +797,8 @@ Orden: Paso 0 → T-41, T-42, T-43 en paralelo → T-44 → T-45.
 
 - **Falta en teléfono:** que el demo se vea igual en un teléfono real (no hay emulador ni capturas: solo compila y pasa pruebas JVM), banco/IMSS/WhatsApp de prueba, cuánto tarda una tarjeta (motor + lector), TalkBack, `fontScale` 2.0, modo oscuro, la barra de Ligero sobre la navegación por gestos, la hoja de aclaración del motor encima del modo Simple y la llamada directa.
 
+**Integración con `feat/modos-aura` (4 dic 2026).** Base: el diseño de arriba. Se sumaron el presupuesto de tiempo con un reintento (mínimo aceptado: 2 opciones), la limpieza de datos y el recorte del prompt; se descartaron el toque directo y los cambios de vista de la otra rama. Detalle en `docs/CONTEXTO_CAMBIOS.md`. **Falta** repetir en emulador la prueba del Reloj y la de la alarma con el código integrado.
+
 ### 16.6 Fase 6: Neuro-Switch
 
 Diseño en §4. **Bloqueada por la prueba de gestos de T-04** (criterio < 1 falso positivo / 5 min). Mientras tanto se puede adelantar T-61 y T-63.
@@ -833,9 +840,9 @@ Sin conocer el tamaño exacto del equipo, una forma de repartirlo para 4 persona
 
 | Persona | Primero | Después |
 | --- | --- | --- |
-| A (coordina) | T-00, revisar PRs | Paso 0 de las Fases 3 y 4, T-35 |
+| A (coordina) | T-00, revisar PRs | T-35 |
 | B (tiene el POCO) | T-01, T-02, T-04 | Paso 0 y T-61–T-64 (Fase 6) |
-| C | T-03, T-05 | T-41, T-43, T-44, T-45 (Fase 4) |
-| D | T-31, T-34 | T-32, T-33, T-36, T-42 |
+| C | T-03, T-05 | T-06 (probar la Fase 4) |
+| D | T-31, T-34 | T-32, T-33, T-36 |
 
 T-72 y T-73 (pruebas con usuarios) se reparten entre todos al final.

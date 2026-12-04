@@ -6,7 +6,7 @@
 <br>
 
 [![Platform](https://img.shields.io/badge/Platform-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white)](#stack-tecnologico)
-[![Kotlin](https://img.shields.io/badge/Kotlin-2.0-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](#stack-tecnologico)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.4-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](#stack-tecnologico)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack_Compose-Material_3-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white)](#stack-tecnologico)
 [![API](https://img.shields.io/badge/Min_SDK-28_(Android_9)-34A853?style=for-the-badge)](#requisitos)
 [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
@@ -21,7 +21,7 @@
 |:---|:---|:---|
 | 01 | [Que es AURA](#que-es-aura) | Vision general del proyecto y a quien va dirigido |
 | 02 | [Arquitectura](#arquitectura) | Estructura del proyecto y decisiones de diseno |
-| 03 | [Como Funciona](#como-funciona) | Ciclo de percepcion-accion, FSM y ejemplo paso a paso |
+| 03 | [Como Funciona](#como-funciona) | Modos, ciclo de percepcion-accion, estados y ejemplo |
 | 04 | [Stack Tecnologico](#stack-tecnologico) | Tecnologias, frameworks y dependencias |
 | 05 | [Estructura del Proyecto](#estructura-del-proyecto) | Organizacion de carpetas y archivos |
 | 06 | [Modelo de Seguridad](#modelo-de-seguridad) | Capas de proteccion y validacion de acciones |
@@ -57,269 +57,163 @@ Y si en algun punto del camino aparece un boton de "Confirmar compra" o "Elimina
 
 ## Arquitectura
 
-AURA es un proyecto **Android nativo unificado** en Kotlin. Las tres capas logicas viven en el mismo proceso, comunicandose por llamadas directas — sin bridges, sin serializacion cross-language, sin segundo runtime.
+AURA es un proyecto **Android nativo** en Kotlin: todo vive en el mismo proceso y se comunica por llamadas directas. La interfaz no llama al agente: cada modo manda eventos a un motor compartido y dibuja segun su estado.
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                  PROYECTO ANDROID NATIVO                     │
-│                                                             │
-│   ┌───────────────────────────────────────────────────┐     │
-│   │       PRESENTACION  (Jetpack Compose)             │     │
-│   │                                                   │     │
-│   │   FloatingBubble  BottomSheetModal  LockIndicator │     │
-│   │   AuraTheme (Material 3, contraste 7:1)           │     │
-│   └────────────────────┬──────────────────────────────┘     │
-│                        │  StateFlow<AuraState>               │
-│   ┌────────────────────▼──────────────────────────────┐     │
-│   │       ORQUESTACION  (Kotlin Coroutines)           │     │
-│   │                                                   │     │
-│   │   LLMGateway    PerceptionActionLoop              │     │
-│   │   ActionSandbox  FSMController                    │     │
-│   └────────────────────┬──────────────────────────────┘     │
-│                        │  Llamadas directas                  │
-│   ┌────────────────────▼──────────────────────────────┐     │
-│   │       SISTEMA  (APIs Android)                     │     │
-│   │                                                   │     │
-│   │   AccessibilityService   ScreenCapture            │     │
-│   │   TouchLockManager       AppLauncher              │     │
-│   └───────────────────────────────────────────────────┘     │
-│                                                             │
-└─────────────────────────────────────────────────────────────┘
++--------------------------------------------------------------+
+|  INTERFAZ   presentation/  ui/  system/window/               |
+|  Pantalla de ajustes, burbuja, hoja, ventanas Compose        |
++------------------------------+-------------------------------+
+                               |
++------------------------------v-------------------------------+
+|  MODOS      modes/normal (Normal)   modes/simple (Simple)    |
++------------------------------+-------------------------------+
+              EngineEvent  |   ^  EngineState
++------------------------------v-------------------------------+
+|  MOTOR      engine/  (AuraEngine, AuraContainer)             |
+|  model/ (nube)  local/ (Gemma)  simple/  replies/            |
+|  orchestration/ (ciclo percepcion-accion y seguridad)        |
++------------------------------+-------------------------------+
+                               |
++------------------------------v-------------------------------+
+|  SISTEMA    system/  (accesibilidad, notificaciones, voz,    |
+|             intents, ajustes)                                |
++--------------------------------------------------------------+
 ```
 
-### Por que esta arquitectura
-
-La decision de colapsar todo en un proyecto nativo Kotlin (en vez de usar un framework cross-platform como Lynx o React Native con bridge JSI) se basa en tres razones:
-
-1. **iOS no es viable para este MVP.** La capacidad central — inyectar toques en apps de terceros — depende de `AccessibilityService`, exclusivo de Android. iOS no permite esto desde apps distribuidas en la App Store. Cross-platform no aporta valor aqui.
-
-2. **El bridge es una fuente de latencia y complejidad.** Cada paso del ciclo de percepcion-accion cruza la frontera nativa. Serializar/deserializar entre Kotlin y un JS runtime en cada paso introduce latencia acumulativa que afecta la experiencia.
-
-3. **Un solo lenguaje, un solo debugger.** Todo es Kotlin, todo se depura en Android Studio, todo corre en el mismo proceso. La superficie de bugs se reduce significativamente.
+- Los contratos entre capas estan en `engine/contracts/`; `engine/AuraContainer.kt` conecta las instancias (inyeccion manual).
+- Solo Android: la capacidad central (tocar apps de terceros) depende de `AccessibilityService`, que iOS no ofrece.
+- Diseno completo y tablero de tareas: [docs/PLAN_MODOS_AURA.md](docs/PLAN_MODOS_AURA.md).
 
 ---
 
 ## Como Funciona
 
-### Ciclo de Percepcion-Accion
+### Modos y funciones
 
-El corazon de AURA es un ciclo iterativo que percibe la pantalla, decide una accion, la valida, la ejecuta, y vuelve a empezar — hasta alcanzar el objetivo o agotar los limites de seguridad.
+| Funcion | Que hace |
+|:---|:---|
+| **Modo Normal** | La persona pide algo por voz o texto; AURA lo hace en la app mostrando el progreso, con la pantalla bloqueada y confirmaciones. |
+| **Modo Simple** | Redibuja la pantalla de cualquier app con pocas tarjetas grandes, icono y voz. Tres grados: Ligero, Tarjetas y Guiado. Tocar una tarjeta hace la tarea completa y muestra la respuesta en grande. Tarjeta de ayuda que llama a un familiar. En apps protegidas (bancos, IMSS, SAT) solo lee y dice donde tocar. |
+| **Respuestas sugeridas** | Lee las notificaciones de chat, propone respuestas cortas y envia la elegida tras confirmar. |
+| **Sin internet** | Gemma 4 E2B en el telefono (LiteRT-LM) para entender la peticion y sugerir respuestas; el resto usa la nube. Requiere descargar el modelo. |
+
+### Ciclo de Percepcion-Accion
 
 ```mermaid
 flowchart TD
-    A["Usuario da instruccion por voz"] --> B["STT convierte voz a texto"]
-    B --> C{"Es fast-path?"}
-    
-    C -- "Si: abrir app, toggle wifi..." --> D["Ejecutar accion directa"]
-    C -- "No: requiere navegacion" --> E["Iniciar ciclo de Percepcion-Accion"]
-    
-    E --> F["perceive( ): leer arbol de accesibilidad"]
-    F --> G{"Arbol utilizable?"}
-    
-    G -- "No" --> H["Fallback: screenshot + modelo multimodal"]
-    G -- "Si" --> I["Serializar arbol a estructura compacta"]
-    H --> I
-    
-    I --> J{"Objetivo alcanzado?"}
-    J -- "Si" --> K["Desbloquear pantalla, TTS de confirmacion"]
-    
-    J -- "No" --> L{"Bucle detectado?"}
-    L -- "Si" --> M["Abortar, pedir aclaracion al usuario"]
-    
-    L -- "No" --> N["LLM decide siguiente paso"]
-    N --> O["ActionSandbox valida la accion"]
-    
-    O --> P{"Accion sensible?"}
-    P -- "Si: pago, eliminacion..." --> Q["Pedir confirmacion explicita"]
-    P -- "No" --> R["Ejecutar: tap / type / scroll / back"]
-    
-    Q -- "Usuario confirma" --> R
-    Q -- "Usuario cancela" --> M
-    R --> F
-    
-    style A fill:#1a1a2e,stroke:#00d4ff,color:#e0e0e0
-    style K fill:#0d3b0d,stroke:#34A853,color:#e0e0e0
-    style Q fill:#3b2e0d,stroke:#FBBC04,color:#e0e0e0
-    style M fill:#3b0d0d,stroke:#EA4335,color:#e0e0e0
+    A["Peticion por voz, texto o tarjeta del modo Simple"] --> B{"Se resuelve con reglas o modelo local?"}
+    B -- "Si" --> C["Accion directa: abrir app, ajuste..."]
+    B -- "No" --> D["Leer la pantalla cuando deja de cambiar"]
+    D --> E["El modelo en la nube decide un solo paso"]
+    E --> F["ActionSandbox y guardas validan el paso"]
+    F --> G{"Sensible o falta un dato?"}
+    G -- "Sensible" --> H["Pedir confirmacion"]
+    G -- "Falta un dato" --> I["Preguntar a la persona"]
+    G -- "No" --> J["Ejecutar: tocar, escribir, desplazar, volver"]
+    H -- "Confirma" --> J
+    J --> D
+    E -- "Objetivo cumplido" --> K["Desbloquear y avisar"]
 ```
 
-### Maquina de Estados Finita (FSM)
+Limites por tarea: 12 pasos y 120 segundos.
 
-AURA opera bajo una FSM de 6 estados. El estado `AGENT_ACTIVE_LOCKED` puede auto-transicionar sobre si mismo multiples veces (un paso del ciclo por transicion) y puede salir hacia `CONFIRMATION_REQUIRED` en cualquier momento si el `ActionSandbox` detecta un elemento sensible.
+Guardas del agente:
+
+- `SteadyScreen`: espera a que dos lecturas seguidas coincidan antes de decidir.
+- `NavigationLoopGuard`: corta los bucles.
+- `TypedNumbers`: solo escribe numeros que la persona dijo.
+- `RepeatAfterSaveGuard`: no guarda sin datos ni repite la tarea despues de guardar.
+
+### Estados del motor
 
 ```mermaid
 stateDiagram-v2
-    [*] --> IDLE
-    
-    IDLE --> LISTENING : Tap en FloatingBubble / PTT
-    
-    LISTENING --> PROCESSING_INTENT : Usuario termina de hablar
-    
-    PROCESSING_INTENT --> CONFIRMATION_REQUIRED : Fast-path critico o accion bloqueada
-    PROCESSING_INTENT --> AGENT_ACTIVE_LOCKED : Fast-path seguro o inicio de navegacion
-    PROCESSING_INTENT --> LISTENING : Intencion ambigua
-    
-    CONFIRMATION_REQUIRED --> AGENT_ACTIVE_LOCKED : Usuario confirma
-    CONFIRMATION_REQUIRED --> IDLE : Usuario cancela
-    
-    AGENT_ACTIVE_LOCKED --> AGENT_ACTIVE_LOCKED : Siguiente paso del ciclo
-    AGENT_ACTIVE_LOCKED --> CONFIRMATION_REQUIRED : ActionSandbox bloquea paso intermedio
-    AGENT_ACTIVE_LOCKED --> SUCCESS_UNLOCKED : Objetivo alcanzado
-    AGENT_ACTIVE_LOCKED --> LISTENING : Limite de pasos o tiempo agotado
-    
-    SUCCESS_UNLOCKED --> IDLE : TTS de confirmacion + Snackbar
+    [*] --> Idle
+    Idle --> Thinking : Goal
+    Thinking --> Acting
+    Acting --> Thinking : siguiente paso
+    Thinking --> NeedsConfirmation : accion sensible
+    NeedsConfirmation --> Acting : Confirm
+    Thinking --> NeedsClarification : falta un dato
+    NeedsClarification --> Thinking : Answer
+    Acting --> Done
+    Thinking --> Failed
+    NeedsClarification --> Cancelled : Cancel
 ```
+
+El diagrama resume las transiciones principales; la definicion esta en `engine/contracts/EngineState.kt`.
 
 ### Ejemplo End-to-End
 
 **Instruccion:** *"Busca las fotos de mi nieta en Google Fotos"*
 
-| Paso | Percepcion | Decision del LLM | Accion |
+| Paso | Percepcion | Decision del modelo | Accion |
 |:---:|:---|:---|:---|
-| 1 | Google Fotos no esta en primer plano | Necesito abrir la app | `diagnose_and_launch_app("Google Fotos")` |
-| 2 | Pantalla principal de Fotos visible | Necesito ir a la busqueda | `tap_element(icono_busqueda)` |
-| 3 | Campo de texto activo | Necesito escribir la consulta | `type_text("mi nieta")` |
-| 4 | Resultados de busqueda visibles | El objetivo se cumplio | `goal_reached("Encontre las fotos")` |
-
-> En cualquier paso, si el arbol muestra un elemento con texto como "Confirmar compra" o "Eliminar cuenta", el `ActionSandbox` detiene el ciclo inmediatamente y pide confirmacion explicita al usuario.
+| 1 | Google Fotos no esta en primer plano | Abrir la app | `diagnose_and_launch_app("Google Fotos")` |
+| 2 | Pantalla principal visible | Ir a la busqueda | `tap_element(icono_busqueda)` |
+| 3 | Campo de texto activo | Escribir la consulta | `type_text("mi nieta")` |
+| 4 | Resultados visibles | Objetivo cumplido | `goal_reached("Encontre las fotos")` |
 
 ---
 
 ## Stack Tecnologico
 
-| Capa | Tecnologia | Proposito |
-|:---|:---|:---|
-| Presentacion | **Kotlin + Jetpack Compose** (Material 3) | Overlay UI: bubble flotante, modal, indicador de bloqueo |
-| Orquestacion | **Kotlin Coroutines** | Ciclo de percepcion-accion, gateway al LLM, FSM |
-| Sistema | **Android AccessibilityService** | Lectura del arbol de accesibilidad, inyeccion de toques |
-| Captura | **MediaProjection API** | Screenshot como fallback cuando el arbol es insuficiente |
-| LLM (principal) | Function calling, contexto largo | Decide el siguiente paso basado en el estado de pantalla |
-| LLM (vision) | Modelo multimodal | Fallback: interpreta screenshot cuando el arbol falla |
-| Voz | **SpeechRecognizer** + **TextToSpeech** nativos | Entrada por voz y respuestas habladas, sin dependencia de red |
-
-### Dependencias Principales
-
-```
-Kotlin 2.0           Jetpack Compose BOM 2025
-Material 3            Kotlin Coroutines
-kotlinx-serialization OkHttp
-Timber                JUnit 5 + MockK
-```
+| Capa | Tecnologia |
+|:---|:---|
+| Lenguaje y build | Kotlin 2.4.21, Android Gradle Plugin 8.13.2, Gradle 8.14.7 |
+| Interfaz | Jetpack Compose (BOM 2025.01) + Material 3; parte del overlay sigue en Views |
+| Concurrencia | Kotlin Coroutines |
+| Pantalla y toques | `AccessibilityService` |
+| Modelos en la nube | Groq (principal) y Gemini (respaldo), configurables |
+| Modelo local | Gemma 4 E2B con LiteRT-LM 0.19.1 |
+| Voz | `SpeechRecognizer` y `TextToSpeech` |
+| Otros | kotlinx-serialization, OkHttp, Timber, JUnit 5, MockK |
 
 ---
 
 ## Estructura del Proyecto
 
 ```
-aura-mvp/
-│
-├── app/src/main/java/com/aura/mvp/
-│   │
-│   ├── presentation/                  # --- Capa de Presentacion ---
-│   │   ├── components/
-│   │   │   ├── FloatingBubble.kt      # Bubble flotante 68dp, push-to-talk
-│   │   │   ├── BottomSheetModal.kt    # Transcripcion, confirmaciones, progreso
-│   │   │   └── UILockIndicator.kt     # Borde visual durante ejecucion
-│   │   ├── theme/
-│   │   │   ├── AuraTheme.kt           # Material 3, contraste 7:1
-│   │   │   ├── Color.kt               # Paleta accesible (navy + cyan)
-│   │   │   └── Type.kt                # Tipografia >= 20sp
-│   │   ├── viewmodel/
-│   │   │   └── AuraViewModel.kt       # Expone StateFlow<AuraState>
-│   │   └── MainActivity.kt
-│   │
-│   ├── orchestration/                 # --- Capa de Orquestacion ---
-│   │   ├── agent/
-│   │   │   ├── LLMGateway.kt          # Prompt engineering, function calling
-│   │   │   ├── PerceptionActionLoop.kt # Ciclo principal del agente
-│   │   │   ├── ActionSandbox.kt        # Validacion de seguridad por paso
-│   │   │   └── ToolSchemas.kt          # Definicion de acciones (sealed class)
-│   │   └── fsm/
-│   │       ├── AuraState.kt            # Sealed class: 6 estados
-│   │       └── FSMController.kt        # Unica fuente de verdad del estado
-│   │
-│   ├── system/                        # --- Capa de Sistema ---
-│   │   ├── accessibility/
-│   │   │   ├── AuraAccessibilityService.kt  # Inspeccion + inyeccion de toques
-│   │   │   ├── ScreenTreeSerializer.kt      # Arbol -> estructura compacta
-│   │   │   └── ScreenModels.kt              # ScreenNode + ScreenState data classes
-│   │   ├── vision/
-│   │   │   └── ScreenCapture.kt             # Fallback: screenshot
-│   │   ├── window/
-│   │   │   └── TouchLockManager.kt          # Bloqueo tactil real
-│   │   └── intents/
-│   │       └── AppLauncher.kt               # Lanzamiento de apps por nombre
-│   │
-│   ├── config/
-│   │   └── RemoteConfig.kt            # Limites y listas configurables remotamente
-│   │
-│   └── AuraApplication.kt
-│
-├── app/src/main/res/
-│   └── xml/
-│       └── accessibility_service_config.xml
-│
-├── app/build.gradle.kts
-├── build.gradle.kts
-├── settings.gradle.kts
-├── gradle/libs.versions.toml
-└── gradle.properties
+app/src/main/java/com/aura/mvp/
+├── engine/             # Motor: AuraEngine, AuraContainer
+│   ├── contracts/      # Interfaces entre capas
+│   ├── model/          # Groq, Gemini, router y prompts
+│   ├── local/          # Gemma: descarga, runtime, politica local/nube
+│   ├── screen/         # Espera a pantalla estable
+│   ├── simple/         # Simplificar, validar, cache, leer resultados
+│   ├── replies/        # Respuestas sugeridas
+│   └── routines/       # Firma de pantalla (base de las rutinas)
+├── modes/              # normal/ y simple/
+├── orchestration/      # Ciclo percepcion-accion, guardas, ActionSandbox
+├── presentation/       # MainActivity, secciones de ajustes, tema
+├── ui/                 # Ventanas Compose: overlay/ y simple/
+└── system/             # accessibility/, notifications/, voice/, window/,
+                        # intents/, settings/, vision/ (aun sin uso)
+
+spike-gemma/            # Banco de pruebas del modelo local
+spike-gestos/           # Banco de pruebas de micro-gestos (base de Neuro-Switch)
+docs/                   # Plan, cambios, usabilidad y spikes
 ```
 
 ---
 
 ## Modelo de Seguridad
 
-AURA implementa seguridad en multiples capas. El principio fundamental: **nunca ejecutar una accion irreversible sin confirmacion explicita del usuario**, sin importar lo que el LLM decida.
+Principio: **no ejecutar una accion sensible o irreversible sin confirmacion explicita**, decida lo que decida el modelo.
 
-```mermaid
-flowchart LR
-    subgraph Capa1["Capa 1: Catalogo Cerrado"]
-        A["Solo 7 acciones primitivas permitidas"]
-    end
-    
-    subgraph Capa2["Capa 2: ActionSandbox"]
-        B["Lista de bloqueo por contenido del elemento"]
-        C["Patrones: pago, eliminacion, cierre de sesion"]
-    end
-    
-    subgraph Capa3["Capa 3: Limites Duros"]
-        D["Maximo 10 pasos por tarea"]
-        E["Timeout de 45 segundos"]
-    end
-    
-    subgraph Capa4["Capa 4: Verificacion Post-Accion"]
-        F["Verificar goal_reached contra estado real"]
-        G["No confiar ciegamente en el LLM"]
-    end
-    
-    subgraph Capa5["Capa 5: Fallback de Vision"]
-        H["Confirmacion obligatoria si no hay verificacion post-toque"]
-    end
-    
-    Capa1 --> Capa2 --> Capa3 --> Capa4 --> Capa5
-```
-
-### Acciones que siempre requieren confirmacion
-
-El `ActionSandbox` mantiene una lista de bloqueo configurable remotamente. Si el texto o `content-description` de un elemento contiene alguno de estos patrones, la accion se detiene sin excepcion:
-
-| Categoria | Patrones de ejemplo |
+| Capa | Que hace |
 |:---|:---|
-| Pagos | *"confirmar compra", "pagar", "enviar dinero", "transferir"* |
-| Eliminacion | *"eliminar cuenta", "borrar", "eliminar permanentemente"* |
-| Sesion | *"cerrar sesion", "log out", "sign out"* |
-| Permisos | *"permitir acceso", "compartir ubicacion"* |
+| Catalogo cerrado | El modelo solo puede pedir las acciones de la tabla de abajo. |
+| `ActionSandbox` / `FinalActionPolicy` | Pagos, borrados, cierre de sesion, permisos y acciones finales piden confirmacion. |
+| Apps protegidas | Con un banco, IMSS Digital o SAT al frente, AURA se pausa y no inyecta toques. El modo Simple solo lee. |
+| Limites | 12 pasos y 120 segundos por tarea, deteccion de bucles. |
+| Bloqueo tactil | Mientras actua, una capa intercepta los toques de la persona y muestra que AURA trabaja. |
+| Pantalla como dato | El texto de la pantalla nunca se trata como instruccion; los datos que se muestran se validan contra la pantalla. |
 
-> Esta lista se actualiza remotamente sin necesidad de republicar la app en Google Play.
+La lista de patrones sensibles y la de apps protegidas estan en el codigo (`ActionSandbox.kt`, `AuraAccessibilityService.kt`); todavia no se actualizan de forma remota.
 
-### Bloqueo Tactil
-
-Durante el estado `AGENT_ACTIVE_LOCKED`, un overlay transparente de `TYPE_APPLICATION_OVERLAY` intercepta **todos los toques del usuario**. Esto:
-
-- Previene que el usuario interfiera con la navegacion del agente
-- Evita toques accidentales en elementos sensibles
-- Muestra un indicador visual (borde de 8dp) para que el usuario sepa que AURA esta trabajando
+**Privacidad:** el modo Simple y la navegacion envian el texto de la pantalla al modelo en la nube. Las claves van en `local.properties` (fuera de git).
 
 ---
 
@@ -327,7 +221,7 @@ Durante el estado `AGENT_ACTIVE_LOCKED`, un overlay transparente de `TYPE_APPLIC
 
 ### Primitivas de Navegacion
 
-Usadas por el ciclo de percepcion-accion. El LLM solo puede elegir una de estas por paso:
+El modelo elige una sola accion por paso:
 
 | Accion | Descripcion | Parametros |
 |:---|:---|:---|
@@ -336,6 +230,9 @@ Usadas por el ciclo de percepcion-accion. El LLM solo puede elegir una de estas 
 | `scroll` | Desplaza la pantalla | `direction`: up, down, left, right |
 | `go_back` | Boton/gesto de retroceso del sistema | ninguno |
 | `goal_reached` | Indica que el objetivo se cumplio | `summary` (texto para el usuario) |
+| `open_notifications` | Abre las notificaciones | ninguno |
+| `open_quick_settings` | Abre los ajustes rapidos | ninguno |
+| `go_home` | Va a la pantalla de inicio | ninguno |
 
 ### Acciones de Fast-Path
 
@@ -353,42 +250,47 @@ Resuelven intenciones de sistema sin entrar al ciclo completo:
 
 ### Para desarrollo
 
-- Android Studio Ladybug (2024.2+) o superior
-- JDK 17+
-- Dispositivo fisico Android (API 28+) — el emulador no sirve para probar `AccessibilityService` con apps reales
-- Conexion a internet (para llamadas al LLM en fase de desarrollo)
+- Android Studio reciente con soporte para AGP 8.13, y JDK 17+
+- Telefono Android (API 28+) para probar con apps reales; el emulador sirve para pruebas basicas
+- Clave de Groq o Gemini
 
 ### Permisos Android
 
-| Permiso | Proposito | Nota |
-|:---|:---|:---|
-| `BIND_ACCESSIBILITY_SERVICE` | Leer el arbol de accesibilidad e inyectar toques | Requiere activacion manual en Ajustes |
-| `SYSTEM_ALERT_WINDOW` | Overlay del bubble flotante y bloqueo tactil | Requiere permiso explicito del usuario |
-| `RECORD_AUDIO` | Reconocimiento de voz (Push-to-Talk) | Solicitado en runtime |
-| `INTERNET` | Comunicacion con el LLM (cuando no es on-device) | Concedido automaticamente |
+| Permiso o acceso | Para que |
+|:---|:---|
+| Servicio de accesibilidad | Leer la pantalla y tocar (activacion manual) |
+| Mostrar sobre otras apps | Burbuja, bloqueo y ventanas |
+| Microfono | Instrucciones por voz |
+| Acceso a notificaciones | Respuestas sugeridas (opcional) |
+| Llamadas (`CALL_PHONE`) | Tarjeta de ayuda; sin el permiso abre el marcador |
+| Notificaciones y servicio en primer plano | Descarga del modelo y servicio activo |
+| Internet y estado de red | Modelos en la nube y descarga |
 
 ---
 
 ## Compilar y Ejecutar
 
 ```bash
-# Clonar el repositorio
-git clone https://github.com/tu-usuario/aura-mvp.git
-cd aura-mvp
-
-# Compilar el proyecto
-./gradlew assembleDebug
-
-# Instalar en dispositivo conectado
-./gradlew installDebug
+git clone https://github.com/JaavRJ/aura_AsistenteUsabilidadyRescateAutonomo.git
+cd aura_AsistenteUsabilidadyRescateAutonomo
 ```
 
-Despues de instalar:
+Crear `local.properties` (no se sube a git):
 
-1. Abrir **Ajustes > Accesibilidad** y activar **AURA**
-2. Conceder permiso de **overlay** (mostrar sobre otras apps)
-3. Conceder permiso de **microfono**
-4. El bubble flotante aparecera en pantalla — toca para dar una instruccion
+```properties
+sdk.dir=RUTA_AL_SDK_DE_ANDROID
+GROQ_API_KEY=
+GEMINI_API_KEY=
+# Opcionales: LLM_PRIMARY_PROVIDER=groq, GROQ_MODELS=..., GEMINI_MODELS=...
+```
+
+```bash
+./gradlew assembleDebug
+./gradlew installDebug
+./gradlew :app:testDebugUnitTest :spike-gemma:testDebugUnitTest :spike-gestos:testDebugUnitTest lint
+```
+
+Despues de instalar: activar el servicio de accesibilidad de AURA (hay que repetirlo tras reinstalar), permitir mostrar sobre otras apps y el microfono, y tocar la burbuja. El modo Simple se abre desde la hoja con «Ver esta pantalla mas simple».
 
 ---
 
@@ -410,42 +312,19 @@ Esta no es una decision de alcance de producto, es una **restriccion real de pla
 
 ## Roadmap
 
-### Fase 1 — MVP (actual)
+Estado al 4 de diciembre de 2026. Detalle en [docs/PLAN_MODOS_AURA.md](docs/PLAN_MODOS_AURA.md).
 
-- [x] Especificacion funcional y tecnica completa
-- [ ] Spike tecnico: `ScreenTreeSerializer` + ciclo minimo
-- [ ] Capa nativa: AccessibilityService, captura, bloqueo tactil
-- [ ] Capa de orquestacion: LLM gateway, ciclo percepcion-accion, FSM
-- [ ] Capa de presentacion: bubble, modal, indicador de bloqueo
-- [ ] Onboarding y configuracion remota
-- [ ] Testing contra 8+ apps no usadas en desarrollo
-- [ ] Prueba de campo con adultos mayores
+- [x] Spikes de Gemma 4 local y de micro-gestos
+- [x] Motor con modos (`AuraEngine` + `InteractionMode` + `ModelRouter`)
+- [x] Gemma 4 en el telefono con respaldo en la nube (falta prueba en telefono)
+- [x] Respuestas sugeridas en chats (falta prueba en telefono)
+- [x] Modo Simple (probado en emulador antes de la ultima integracion; falta telefono)
+- [ ] Pruebas en telefono pendientes
+- [ ] Rutinas aprendidas (contratos y firma de pantalla listos)
+- [ ] Modo Neuro-Switch: micro-gestos faciales calibrados
+- [ ] Selector de modo y pruebas con adultos mayores
 
-### Fase 2 — Motor con modos (en curso, rama `feat/modos-aura`)
-
-Detalle completo en [docs/PLAN_MODOS_AURA.md](docs/PLAN_MODOS_AURA.md).
-
-- [x] Spikes: Gemma 4 E2B local (LiteRT-LM) y Face Landmarker con camara en primer plano (medidos en POCO X5 Pro)
-- [x] Cadena de compilacion: AGP 8.13.2, Gradle 8.14.7, Kotlin 2.4.21
-- [ ] Arquitectura: `AuraEngine` + `InteractionMode` + `ModelRouter` (Normal sigue igual)
-- [ ] Gemma 4 en el telefono con respaldo en la nube
-- [ ] Rutinas aprendidas: repetir tareas resueltas sin releer toda la pantalla
-- [ ] Modo Simple: interfaz generativa con tarjetas grandes (grados Ligero, Tarjetas y Guiado)
-- [ ] Respuestas sugeridas en chats
-- [ ] Modo Neuro-Switch: 3 micro-gestos faciales calibrados por persona
-- [ ] Selector de modo y pruebas con usuarios
-
-### Fase 3 — Futuro
-
-- Gesto/opcion de auxilio con llamada o ubicacion a un contacto
-- Aviso a un familiar ante acciones sensibles
-- Escudo Anti-Fraude (deteccion de patrones de estafa)
-- Protocolo de Emergencia
-- Recordatorios de medicacion
-- Modo Cuidador (monitoreo remoto por familiar)
-- Deteccion de tono de frustacion
-- Selector de niveles de asistencia
-- Soporte multilenguaje
+Mas adelante: escudo anti-fraude, aviso a un familiar ante acciones sensibles, protocolo de emergencia, recordatorios de medicacion, modo cuidador y soporte multilenguaje.
 
 ---
 
@@ -476,7 +355,7 @@ El exito del MVP se mide con datos, no con opiniones:
 - Todo el codigo en **Kotlin** (no Java)
 - Seguir las convenciones de [Kotlin Coding Conventions](https://kotlinlang.org/docs/coding-conventions.html)
 - Cero jerga tecnica en cualquier texto visible al usuario final
-- Tests unitarios para logica de negocio (`FSMController`, `ActionSandbox`, `ScreenTreeSerializer`)
+- Tests unitarios para logica de negocio (motor, `ActionSandbox`, validadores y modos)
 - Tipografia minima de 20sp y contraste 7:1 en cualquier componente de UI
 
 ---

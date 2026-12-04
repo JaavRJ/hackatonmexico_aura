@@ -146,3 +146,13 @@ JDK de Gradle: Gradle 8.14 corre con JDK 17 a 24; el soporte de JDK 25 llega con
 - Esperas: el ejecutor espera a que la pantalla deje de cambiar (`ScreenStabilizer`) en lugar de pausas fijas de 250–800 ms.
 - La confirmación de acción sensible y el banner de resultado se dibujan con Compose (`ComposeOverlayHost`) con los mismos textos, colores y tamaños; el resto sigue en Views hasta las Fases 4 y 6.
 - Detalle y diferencias aceptadas: `docs/PLAN_MODOS_AURA.md` §12.2.1 y §12.2.2.
+
+## Integración de las dos versiones del modo Simple (4 dic 2026)
+
+`origin/main` (PR #1 a #5) y los arreglos locales de `feat/modos-aura` habían rehecho el modo Simple en paralelo. Se integraron con **main como base**.
+
+- **De main:** cada tarjeta es una tarea del motor; resultado en grande con voz; ayuda familiar; apps protegidas en solo lectura; guardas `SteadyScreen`, `TypedNumbers` y `RepeatAfterSaveGuard`.
+- **Conservado de la rama:** presupuesto único de 20 s con un reintento y motivo de fallo en el log (`SimpleScreenProducer`); se aceptan 2 opciones; limpieza de datos (etiquetas repetidas, símbolos, listas de integrantes) y de la pregunta guiada; recorte del prompt; `ScreenPackagePicker`; cerrar una aclaración pendiente la cancela; el agente no inventa el texto de un mensaje.
+- **Descartado:** toque directo con reintento y reubicación de nodos, bloqueo de la app entre pasos, ventana de accesibilidad para gestos y los ajustes de vista de `fix/simple-vista` (texto ajustado, columnas de Ligero, insets). Siguen en el historial (`98d1b06`) si se quieren recuperar.
+- **Cambios de comportamiento respecto a ambas:** una pregunta guiada inservible queda vacía y la pregunta se arma con las opciones; toda opción necesita un botón real.
+- **Verificado:** 530 pruebas de `:app`, 29 de `:spike-gemma`, 26 de `:spike-gestos` y lint sin errores. **No** se probó en emulador ni en teléfono después de integrar.
