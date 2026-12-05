@@ -1,0 +1,10 @@
+{
+  "amount": 100,
+  "apiKeyId": "example-api-key-id",
+  "concept": "Sofi Coop Escuela",
+  "datePaid": 1796428800,
+  "metadata": {"saleId": "sale_demo_1", "requester": "sofi"},
+  "numRef": "4567",
+  "transactionId": "01M3QR5E7XHXMNZDEPFH3JAWS0",
+  "type": "codi.pn.payment_received"
+}

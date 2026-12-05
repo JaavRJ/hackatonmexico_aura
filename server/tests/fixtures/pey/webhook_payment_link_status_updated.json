@@ -1,0 +1,19 @@
+{
+  "apiKeyId": "example-api-key-id",
+  "type": "payment_link.status_updated",
+  "paymentLinkId": "01HXYZ1234567890ABCDEFGH",
+  "status": "PAID",
+  "clientReferenceId": "order-12345",
+  "remainingAmount": 0,
+  "transactions": [
+    {
+      "transactionId": "01HXYZTX00000000000000000A",
+      "paymentMethod": "CARD",
+      "datePaid": 1796428800,
+      "amount": 153.5,
+      "amountBreakdown": {"base": 100.0, "tip": 50.0, "fee": 3.5},
+      "applicationFee": 11.0,
+      "metadata": {}
+    }
+  ]
+}
