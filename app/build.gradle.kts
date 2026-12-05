@@ -43,6 +43,12 @@ android {
             "GEMINI_API_KEY",
             "\"${localProperties.getProperty("GEMINI_API_KEY", "")}\""
         )
+        // Backend de pagos (server/). En local.properties: pay.baseUrl=https://...
+        buildConfigField(
+            "String",
+            "PAY_BASE_URL",
+            "\"${localProperties.getProperty("pay.baseUrl", "http://10.0.2.2:8000")}\""
+        )
         buildConfigField(
             "String",
             "GROQ_API_KEY",
@@ -99,6 +105,7 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.timber)
     implementation(libs.litertlm.android)
+    implementation(libs.play.services.code.scanner)
 
     testImplementation(libs.junit5.api)
     testRuntimeOnly(libs.junit5.engine)
