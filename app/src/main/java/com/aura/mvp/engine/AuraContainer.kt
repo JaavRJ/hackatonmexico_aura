@@ -38,6 +38,14 @@ import com.aura.mvp.system.settings.AssistantPreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import com.aura.mvp.BuildConfig
+import com.aura.mvp.payments.PaymentsModule
+import com.aura.mvp.payments.guard.HttpVerifyClient
+import com.aura.mvp.payments.guard.ProtectionGuard
+import com.aura.mvp.payments.guard.VerifyFlow
+import com.aura.mvp.system.notifications.ChatNotifications
+import com.aura.mvp.system.voice.VoiceOutputManager
 
 /**
  * Inyección manual (sin Hilt): las instancias compartidas de la app, creadas al primer uso.
@@ -126,5 +134,31 @@ object AuraContainer {
         LruSimpleScreenCache(appVersion = { pkg ->
             pm.getPackageInfo(pkg, 0).let { "${it.longVersionCode}:${it.lastUpdateTime}" }
         })
+    }
+
+    // ── Pagos (PAY-010/013) ───────────────────────────────────────────────────────────────────
+
+    /** Voz compartida de AURA para los avisos de pagos. */
+    val voiceOutput: VoiceOutputManager by lazy { VoiceOutputManager(appContext) }
+
+    private var paymentsStarted = false
+
+    /**
+     * Arranca la protección contra estafas (PAY-013) una vez, solo con backend real. Cada chat se inspecciona
+     * por separado: un fallo de red no detiene la escucha.
+     */
+    fun startPayments() {
+        if (paymentsStarted || PaymentsModule.usesFake()) return
+        paymentsStarted = true
+        val guard = ProtectionGuard(
+            source = ChatNotifications,
+            flow = VerifyFlow(HttpVerifyClient(BuildConfig.PAY_BASE_URL), voiceOutput::speak),
+            usuario = { PaymentsModule.USUARIO },
+        )
+        appScope.launch {
+            ChatNotifications.chats.collect { chat ->
+                try { guard.inspect(chat) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
+            }
+        }
     }
 }

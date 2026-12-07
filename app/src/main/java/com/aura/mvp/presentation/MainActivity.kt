@@ -40,6 +40,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        AuraContainer.startPayments()
         setContent { AuraTheme { MainScreen() } }
     }
 
@@ -56,6 +57,15 @@ fun MainScreen() {
     val context = LocalContext.current
     var section by remember { mutableStateOf("inicio") }
     BackHandler(enabled = section != "inicio") { section = "inicio" }
+    if (section == "pagar") {
+        com.aura.mvp.payments.ui.PayScreen(
+            api = com.aura.mvp.payments.PaymentsModule.api,
+            usuario = com.aura.mvp.payments.PaymentsModule.USUARIO,
+            speak = { AuraContainer.voiceOutput.speak(it) },
+            onClose = { section = "inicio" }
+        )
+        return
+    }
     if (section != "inicio") {
         AssistantOptions(help = section == "ayuda", onBack = { section = "inicio" })
         return
@@ -100,6 +110,7 @@ fun MainScreen() {
                     Text("Tu ayuda, siempre cerca", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                 }
             }
+            com.aura.mvp.payments.ui.PayButton(onClick = { section = "pagar" })
             Box(
                 modifier = Modifier.fillMaxWidth().background(
                     Brush.verticalGradient(listOf(colors.primaryContainer, colors.secondaryContainer)), RoundedCornerShape(28.dp)
