@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Caja · AURA</title>
+<style>
+:root{--bg:#FDFCF8;--ink:#111;--muted:#555;--accent:#7A1F45;--help:#9E0F24;--ok:#0B5D2A;--pressed:#FFD23F;--btn-ink:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#14161B;--ink:#EEF0F4;--muted:#A3AAB6;--accent:#E48AB2;--help:#FF9AA6;--ok:#7EE2A0;--btn-ink:#1A0D13}}
+body{margin:0;background:var(--bg);color:var(--ink);font:20px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-weight:400}
+main{max-width:640px;margin:0 auto;padding:16px;text-align:center}
+h1{font-weight:600;margin:.4em 0}.muted{color:var(--muted)}
+[hidden]{display:none!important}
+label{display:block;margin:16px 0 4px;font-weight:600;text-align:left}
+input{width:100%;box-sizing:border-box;font:inherit;padding:12px;min-height:72px;border:2px solid var(--muted);border-radius:12px;background:var(--bg);color:var(--ink)}
+button{font:inherit;font-weight:600;min-height:72px;width:100%;margin-top:20px;border:0;border-radius:12px;background:var(--accent);color:var(--btn-ink)}
+button:focus,input:focus{outline:4px solid var(--pressed);outline-offset:2px}
+.monto,.estado{font-size:48px;font-weight:600;margin:.3em 0}
+#qr{display:block;margin:16px auto;width:min(80vw,320px);height:min(80vw,320px);background:#fff;image-rendering:pixelated}
+.err{color:var(--help);font-weight:600}
+#pagado{background:var(--ok);color:#fff;border-radius:16px;padding:24px 12px;margin-top:16px}
+@media(prefers-color-scheme:dark){#pagado{color:#0A2312;background:var(--ok)}}
+#pagado .grande{font-size:96px;font-weight:600;line-height:1.1}
+#espera .estado:before{content:"\23F3  "}
+@media(prefers-reduced-motion:no-preference){#espera .estado{animation:p 1.6s ease-in-out infinite}@keyframes p{50%{opacity:.6}}}
+</style></head>
+<body><main>
+<h1>Caja</h1>
+<form id="form">
+  <label for="monto">Monto a cobrar ($)</label>
+  <input id="monto" type="number" min="0.01" step="0.01" inputmode="decimal" required>
+  <label for="concepto">Concepto (opcional)</label>
+  <input id="concepto" maxlength="40">
+  <button type="submit">Cobrar</button>
+</form>
+<p id="msg" class="err" role="status"></p>
+
+<section id="cobro" hidden>
+  <div id="cobrar">
+    <p class="monto" id="m1"></p>
+    <canvas id="qr" width="320" height="320" role="img" aria-label="Código QR para pagar con CoDi"></canvas>
+    <p class="muted">Escanea con tu app del banco o con AURA.</p>
+  </div>
+  <div id="espera" hidden role="status">
+    <p class="estado" id="esperaTxt"></p>
+    <p class="muted">No pagues con el QR: ya está en camino.</p>
+  </div>
+  <div id="pagado" hidden role="status">
+    <p class="grande">&#10003; ¡Pagado!</p>
+    <p id="m2"></p>
+  </div>
+  <div id="fallo" hidden role="status">
+    <p class="estado err" id="falloTxt"></p>
+  </div>
+  <button type="button" id="otra" hidden>Cobrar otra vez</button>
+</section>
+</main>
+<script src="qr.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const comercio = new URLSearchParams(location.search).get("comercio") || "demo";
+const money = n => "$" + Number(n).toFixed(2);
+let timer = null, saleId = null;
+
+function draw(text) {
+  const m = qrMatrix(text), n = m.length, q = 4, size = n + 2 * q, c = $("qr"), ctx = c.getContext("2d");
+  const px = Math.floor(320 / size); c.width = c.height = px * size;
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height); ctx.fillStyle = "#000";
+  for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (m[r][k]) ctx.fillRect((k + q) * px, (r + q) * px, px, px);
+}
+function show(which) {
+  for (const id of ["cobrar", "espera", "pagado", "fallo"]) $(id).hidden = id !== which;
+  $("otra").hidden = which !== "pagado" && which !== "fallo";
+}
+function stop() { if (timer) { clearInterval(timer); timer = null; } }
+async function poll() {
+  let r;
+  try { r = await fetch(`/api/caja/${encodeURIComponent(comercio)}/cobros/${encodeURIComponent(saleId)}`); } catch (e) { return; }
+  if (!r.ok) return;
+  const d = await r.json();
+  if (d.estado === "DELEGADO") { $("esperaTxt").textContent = `Esperando al respaldo de ${d.respaldo || "tu familiar"}…`; show("espera"); }
+  else if (d.estado === "PAGADO") { $("m2").textContent = money(d.monto) + (d.respaldo ? " · pagó " + d.respaldo : ""); show("pagado"); stop(); }
+  else if (d.estado === "VENCIDO") { $("falloTxt").textContent = "El cobro venció."; show("fallo"); stop(); }
+  else if (d.estado === "POR_CONCILIAR") { $("falloTxt").textContent = "Pago por revisar."; show("fallo"); stop(); }
+}
+$("form").addEventListener("submit", async e => {
+  e.preventDefault(); $("msg").textContent = ""; stop();
+  const body = {monto: Number($("monto").value), concepto: $("concepto").value.trim()};
+  let r;
+  try { r = await fetch(`/api/caja/${encodeURIComponent(comercio)}/cobros`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)}); }
+  catch (_) { $("msg").textContent = "Sin conexión."; return; }
+  if (!r.ok) { $("msg").textContent = "No pudimos crear el cobro."; return; }
+  const d = await r.json(); saleId = d.saleId;
+  $("m1").textContent = money(body.monto);
+  try { draw(d.qrString); } catch (_) { $("msg").textContent = "No se pudo dibujar el QR."; return; }
+  $("form").hidden = true; $("cobro").hidden = false; show("cobrar");
+  timer = setInterval(poll, 2000);
+});
+$("otra").addEventListener("click", () => { stop(); $("cobro").hidden = true; $("form").hidden = false; $("monto").value = ""; $("concepto").value = ""; $("monto").focus(); });
+</script></body></html>
