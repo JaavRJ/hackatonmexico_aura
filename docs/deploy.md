@@ -5,7 +5,7 @@ Esta guia la ejecuta el humano. El repo solo trae `server/Dockerfile`, `render.y
 ## Que hay que saber antes
 
 - Variables reales (`server/app/config.py`, `server/.env.example`): `PEY_API_KEY`, `PEY_WEBHOOK_SECRET`, `PEY_BASE_URL` (default `https://api.pey.mx`), `PUBLIC_BASE_URL`, `DATABASE_URL`. No existen variables `PAY_*` en el servidor; `PAY_BASE_URL` es solo del APK Android.
-- **El estado no es durable.** La base es SQLite en un archivo dentro del contenedor (`sqlite:////srv/aura.db`). En Render free el disco es efimero: cada reinicio, redeploy o suspension por inactividad (~15 min) borra cobros, pagos y el circulo. Sirve para la demo; no guardes nada que importe. Despues de dormir, el primer request tarda ~30-60 s: hagan `GET /health` antes de presentar. Para persistir hay que usar Postgres (`DATABASE_URL`) o un disco de pago; no esta hecho.
+- **El estado no es durable.** Los stores de `PagoStore`, circulo, caja y reglas viven en memoria del proceso (`server/app/payments/*`), y ademas hay un archivo SQLite dentro del contenedor (`sqlite:////srv/aura.db`). En Render free el disco es efimero: todo se pierde con cada reinicio, redeploy o suspension por inactividad (~15 min): cobros, pagos, circulo, caja y reglas. Sirve para la demo; no guardes nada que importe. Despues de dormir, el primer request tarda ~30-60 s: hagan `GET /health` antes de presentar. Para persistir hay que usar Postgres (`DATABASE_URL`) o un disco de pago; no esta hecho.
 - Las claves van solo en el panel del servicio, nunca en el repo, el chat ni el APK.
 
 ## 1. Crear el servicio en Render (cuenta del humano)

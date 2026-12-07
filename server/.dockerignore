@@ -5,5 +5,5 @@
 __pycache__/
 *.pyc
 .pytest_cache/
-aura.db
+*.db
 tests/
