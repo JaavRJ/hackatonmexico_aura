@@ -1,0 +1,21 @@
+# Blueprint de Render (plan free). Las claves NO van aqui: se ponen en el panel (sync: false).
+services:
+  - type: web
+    name: aura-backend
+    runtime: docker
+    plan: free
+    dockerfilePath: ./server/Dockerfile
+    dockerContext: ./server
+    healthCheckPath: /health
+    autoDeploy: false
+    envVars:
+      - key: PEY_API_KEY
+        sync: false
+      - key: PEY_WEBHOOK_SECRET
+        sync: false
+      - key: PEY_BASE_URL
+        value: https://api.pey.mx
+      - key: PUBLIC_BASE_URL
+        sync: false
+      - key: DATABASE_URL
+        value: sqlite:////srv/aura.db
