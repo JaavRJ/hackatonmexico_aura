@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Panel del respaldo · AURA</title>
+<style>
+:root{--bg:#FDFCF8;--ink:#111;--muted:#555;--accent:#7A1F45;--help:#9E0F24;--ok:#0B5D2A;--pressed:#FFD23F}
+@media(prefers-color-scheme:dark){:root{--bg:#14161B;--ink:#EEF0F4;--muted:#A3AAB6;--accent:#E48AB2;--help:#FF9AA6;--ok:#7EE2A0}}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:640px;margin:0 auto;padding:16px}
+section{border:2px solid var(--muted);border-radius:12px;padding:16px;margin:16px 0;min-height:72px}
+h1,h2{font-weight:600;margin:.2em 0}.muted{color:var(--muted)}.err{color:var(--help);font-weight:600}.okt{color:var(--ok);font-weight:600}
+label{display:block;margin:12px 0 4px;font-weight:600}
+input{width:100%;box-sizing:border-box;font:inherit;padding:12px;min-height:48px;border:2px solid var(--muted);border-radius:8px;background:var(--bg);color:var(--ink)}
+button{font:inherit;font-weight:600;min-height:48px;padding:0 24px;margin-top:16px;border:0;border-radius:8px;background:var(--accent);color:#fff}
+@media(prefers-color-scheme:dark){button{color:#1A0D13}}
+button:focus,input:focus{outline:4px solid var(--pressed);outline-offset:2px}
+li{margin:6px 0}
+@media(prefers-reduced-motion:no-preference){button{transition:opacity .2s}}
+</style></head>
+<body><main>
+<h1>Panel del respaldo</h1>
+<p id="estado" class="muted" role="status">Cargando…</p>
+<div id="lista"></div>
+</main>
+<script>
+const token = new URLSearchParams(location.search).get("t") || "";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const num = v => v === "" ? null : Number(v);
+async function cargar() {
+  if (!token) { $("estado").textContent = "Falta el enlace con tu clave (?t=…)."; $("estado").className = "err"; return; }
+  const r = await fetch("/api/panel?t=" + encodeURIComponent(token));
+  if (!r.ok) { $("estado").textContent = "No pudimos cargar tus datos."; $("estado").className = "err"; return; }
+  const d = await r.json();
+  $("estado").textContent = d.respaldos.length ? "" : "Todavía no respaldas a nadie.";
+  $("lista").innerHTML = d.respaldos.map(b => {
+    const g = b.regla, v = esc(b.vinculoId);
+    return `<section data-v="${v}"><h2>${esc(b.nombre)}</h2><p class="muted">Estado: ${esc(b.estado)}</p>
+<form>
+<label>Límite diario ($)<input name="limiteDiario" type="number" min="0" step="0.01" value="${g.limiteDiario ?? ""}"></label>
+<label>Máximo por pago ($)<input name="maximoPorPago" type="number" min="0" step="0.01" value="${g.maximoPorPago ?? ""}"></label>
+<label>Comercios permitidos (separados por coma; vacío = todos)<input name="comerciosPermitidos" value="${esc((g.comerciosPermitidos||[]).join(", "))}"></label>
+<label>Desde<input name="horaInicio" type="time" value="${(g.horaInicio||"").slice(0,5)}"></label>
+<label>Hasta<input name="horaFin" type="time" value="${(g.horaFin||"").slice(0,5)}"></label>
+<button type="submit">Guardar reglas</button><p class="msg" role="status"></p></form>
+<h2>Historial</h2><ul>${b.historial.length ? b.historial.map(h => `<li>$${Number(h.monto).toFixed(2)} · ${esc(h.concepto)} · ${esc(h.transactionId || "")}</li>`).join("") : "<li class='muted'>Sin pagos todavía.</li>"}</ul></section>`;
+  }).join("");
+  document.querySelectorAll("form").forEach(f => f.addEventListener("submit", guardar));
+}
+async function guardar(e) {
+  e.preventDefault();
+  const f = e.target, m = f.querySelector(".msg"), v = f.closest("section").dataset.v, x = f.elements;
+  const body = {limiteDiario: num(x.limiteDiario.value), maximoPorPago: num(x.maximoPorPago.value),
+    comerciosPermitidos: x.comerciosPermitidos.value.split(",").map(s => s.trim()).filter(Boolean),
+    horaInicio: x.horaInicio.value || null, horaFin: x.horaFin.value || null};
+  const r = await fetch("/api/rules/" + encodeURIComponent(v), {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  m.textContent = r.ok ? "Guardado" : "No se pudo guardar"; m.className = "msg " + (r.ok ? "okt" : "err");
+}
+cargar();
+</script></body></html>
