@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tiendita de Don Pepe</title>
+<style>
+:root{--bg:#FDFCF8;--ink:#111;--muted:#555;--accent:#7A1F45;--help:#9E0F24;--ok:#0B5D2A;--pressed:#FFD23F;--btn-ink:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#14161B;--ink:#EEF0F4;--muted:#A3AAB6;--accent:#E48AB2;--help:#FF9AA6;--ok:#7EE2A0;--btn-ink:#1A0D13}}
+body{margin:0;background:var(--bg);color:var(--ink);font:20px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:640px;margin:0 auto;padding:16px}
+h1,h2{font-weight:600;margin:.4em 0}.muted{color:var(--muted)}
+[hidden]{display:none!important}
+ul{list-style:none;padding:0;margin:0}
+li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--muted)}
+button{font:inherit;font-weight:600;min-height:72px;padding:0 20px;border:0;border-radius:12px;background:var(--accent);color:var(--btn-ink)}
+button.full{width:100%;margin-top:20px}
+button:focus{outline:4px solid var(--pressed);outline-offset:2px}
+.total{font-size:36px;font-weight:600;margin:.4em 0}
+#qr{display:block;margin:16px auto;width:min(80vw,320px);height:min(80vw,320px);background:#fff;image-rendering:pixelated}
+.err{color:var(--help);font-weight:600}
+#pagado{background:var(--ok);color:#fff;border-radius:16px;padding:24px 12px;text-align:center;font-size:32px;font-weight:600}
+@media(prefers-color-scheme:dark){#pagado{color:#0A2312}}
+</style></head>
+<body><main>
+<h1>Tiendita de Don Pepe</h1>
+<section id="catalogo">
+  <ul id="lista"></ul>
+  <h2>Carrito</h2>
+  <ul id="carrito" aria-live="polite"></ul>
+  <p class="total" id="total">Total: $0.00</p>
+  <button type="button" class="full" id="pagar" disabled>Pagar con CoDi</button>
+  <p id="msg" class="err" role="status"></p>
+</section>
+<section id="pago" hidden>
+  <p class="total" id="m1"></p>
+  <canvas id="qr" width="320" height="320" role="img" aria-label="Código QR para pagar con CoDi"></canvas>
+  <p class="muted" id="estado" role="status">Escanea el QR con tu app del banco o con AURA.</p>
+  <div id="pagado" hidden role="status">&#10003; ¡Pagado!</div>
+  <button type="button" class="full" id="otra" hidden>Seguir comprando</button>
+</section>
+</main>
+<script src="/static/caja/qr.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const money = n => "$" + Number(n).toFixed(2);
+let productos = [], carrito = {}, timer = null;
+
+function el(tag, text, attrs) {
+  const e = document.createElement(tag); if (text != null) e.textContent = text;
+  for (const k in (attrs || {})) e.setAttribute(k, attrs[k]); return e;
+}
+function total() { return productos.reduce((s, p) => s + p.precio * (carrito[p.id] || 0), 0); }
+function render() {
+  const c = $("carrito"); c.replaceChildren();
+  for (const p of productos) {
+    const n = carrito[p.id] || 0; if (!n) continue;
+    const li = el("li", n + " × " + p.nombre + " · " + money(p.precio * n));
+    const q = el("button", "Quitar", {type: "button", "aria-label": "Quitar " + p.nombre});
+    q.addEventListener("click", () => { carrito[p.id] = Math.max(0, n - 1); render(); });
+    li.appendChild(q); c.appendChild(li);
+  }
+  $("total").textContent = "Total: " + money(total());
+  $("pagar").disabled = total() <= 0;
+}
+function draw(text) {
+  const m = qrMatrix(text), n = m.length, q = 4, size = n + 2 * q, c = $("qr"), ctx = c.getContext("2d");
+  const px = Math.floor(320 / size); c.width = c.height = px * size;
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height); ctx.fillStyle = "#000";
+  for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (m[r][k]) ctx.fillRect((k + q) * px, (r + q) * px, px, px);
+}
+function stop() { if (timer) { clearInterval(timer); timer = null; } }
+async function init() {
+  let r;
+  try { r = await fetch("/api/tienda/productos"); } catch (_) { $("msg").textContent = "Sin conexión."; return; }
+  const d = await r.json(); productos = d.productos;
+  for (const p of productos) {
+    const li = el("li", p.nombre + " · " + money(p.precio), {"data-id": p.id});
+    const b = el("button", "Agregar", {type: "button", "aria-label": "Agregar " + p.nombre});
+    b.addEventListener("click", () => { carrito[p.id] = (carrito[p.id] || 0) + 1; render(); });
+    li.appendChild(b); $("lista").appendChild(li);
+  }
+  render();
+}
+$("pagar").addEventListener("click", async () => {
+  $("msg").textContent = "";
+  const items = Object.keys(carrito).filter(id => carrito[id] > 0).map(id => ({id, cantidad: carrito[id]}));
+  let r;
+  try { r = await fetch("/api/tienda/checkout", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({items})}); }
+  catch (_) { $("msg").textContent = "Sin conexión."; return; }
+  if (!r.ok) { $("msg").textContent = "No pudimos crear el cobro."; return; }
+  const d = await r.json();
+  try { draw(d.qrString); } catch (_) { $("msg").textContent = "No se pudo dibujar el QR."; return; }
+  $("m1").textContent = "Total: " + money(d.monto);
+  $("catalogo").hidden = true; $("pago").hidden = false; $("pagado").hidden = true; $("otra").hidden = true;
+  stop();
+  timer = setInterval(async () => {
+    let s; try { s = await fetch("/api/caja/" + encodeURIComponent(d.comercio) + "/cobros/" + encodeURIComponent(d.saleId)); } catch (_) { return; }
+    if (!s.ok) return; const e = await s.json();
+    if (e.estado === "DELEGADO") $("estado").textContent = "Esperando al respaldo de " + (e.respaldo || "tu familiar") + "…";
+    else if (e.estado === "PAGADO") { $("pagado").hidden = false; $("otra").hidden = false; $("estado").textContent = ""; stop(); }
+    else if (e.estado === "VENCIDO") { $("estado").textContent = "El cobro venció."; $("otra").hidden = false; stop(); }
+  }, 2000);
+});
+$("otra").addEventListener("click", () => { stop(); carrito = {}; render(); $("pago").hidden = true; $("catalogo").hidden = false; });
+init();
+</script></body></html>
