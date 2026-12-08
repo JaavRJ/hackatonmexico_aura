@@ -1,0 +1,17 @@
+{
+  "name": "AURA Negocio",
+  "short_name": "AURA Negocio",
+  "description": "Cobra con QR CoDi desde tu celular.",
+  "lang": "es",
+  "start_url": "/static/negocio/",
+  "scope": "/static/negocio/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FDFCF8",
+  "theme_color": "#7A1F45",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
