@@ -1,4 +1,6 @@
 """Pago delegado (PAY-008): el usuario escanea el QR de un comercio y su respaldo paga con un push CoDi."""
+import hmac
+import secrets
 import uuid
 import os
 from datetime import datetime, timedelta, timezone
@@ -71,13 +73,14 @@ def _nuevo_pago(usuario: str, resp: dict, cobro) -> Pago:
 
 def _lanzar(pago: Pago, resp: dict, cobro, usuario: str) -> None:
     """Manda el push al respaldo y registra el pago como el cobro vigente de la venta."""
+    token = secrets.token_urlsafe(24)  # secreto del respaldo para rechazar este push; jamás sale por GET
     push = circle.get_pey().create_push(PushCreateRequest(
         amount=cobro.monto, phoneNumber=resp["celular"], concept=pago.concepto, expiration=MIN_EXPIRATION,
         metadata={"saleId": cobro.sale_id, "requester": usuario}))
     pago.codi_id, pago.transaction_id = push.codiId, push.transactionId
     get_store().add(pago)
     _info[pago.id] = {"vinculo": resp["vinculo_id"], "respaldo": resp["nombre"],
-                      "comercio": cobro.comercio, "usuario": usuario}
+                      "comercio": cobro.comercio, "usuario": usuario, "token": token}
     caja.marcar_delegada(cobro.sale_id, resp["nombre"], pago.id)
 
 
@@ -117,16 +120,65 @@ def _avanzar(sale_id: str) -> Optional[Pago]:
         return vigente
 
 
-def rechazar(pago_id: str) -> Optional[dict]:
-    """El respaldo rechazó el push: se cierra (VENCIDO, motivo "rechazado") y se pasa al siguiente."""
+class RechazoNoAutorizado(Exception):
+    """El token no es el del respaldo que recibió el push."""
+
+
+class RechazoPendiente(Exception):
+    """pey no confirmó que el push vigente esté terminado: no se avanza (se espera su vencimiento natural)."""
+
+
+_VIVOS = {None, "", "PENDING", "PAID", "PROCESSING", "CREATED"}  # estados de pey en que el push sigue vivo o cobrado
+
+
+def token_rechazo(pago_id: str) -> Optional[str]:
+    """Secreto de rechazo del push, para la capa que notifica al respaldo (no viaja a pey: test_delegate fija la metadata). No es público."""
+    with _lock:
+        return _info.get(pago_id, {}).get("token")
+
+
+def _push_terminado(pago: Pago) -> bool:
+    """Con pey real: True solo si pey confirma que el push NO sigue vivo ni cobrado. Cualquier duda = False.
+    Con FakePey (simulación) no hay push real que duplicar."""
+    pey = circle.get_pey()
+    if isinstance(pey, FakePey):
+        return True
+    if not pago.transaction_id:
+        return False
+    try:
+        st = pey.get_transaction(pago.transaction_id).status
+    except Exception:
+        return False
+    return str(st or "").upper() not in _VIVOS
+
+
+def rechazar(pago_id: str, token: Optional[str] = None) -> Optional[dict]:
+    """El respaldo rechazó el push: se cierra (VENCIDO, motivo "rechazado") y se pasa al siguiente.
+    Exige el token del respaldo (secreto por push) y que pey confirme el push terminado antes de avanzar."""
     store = get_store()
     pago = store.get(pago_id)
+
+    def vigente() -> bool:
+        ch = _cadenas.get(pago.cobro) if pago else None
+        return (pago is not None and pago.id in _info and pago.estado in _ABIERTOS
+                and ch is not None and ch["pagos"][-1] == pago.id)
+
     with _lock:
-        if pago is None or pago.id not in _info or pago.estado not in _ABIERTOS:
+        if not vigente():
             return None
-        ch = _cadenas.get(pago.cobro)
-        if ch is None or ch["pagos"][-1] != pago.id:
+        esperado = _info[pago.id]["token"]
+    if token is None:
+        ok = isinstance(circle.get_pey(), FakePey)  # demo con FakePey: sin token; con pey real es obligatorio
+    else:
+        ok = hmac.compare_digest(token.encode(), esperado.encode())
+    if not ok:
+        raise RechazoNoAutorizado()
+    terminado = _push_terminado(pago)  # llamada a pey fuera del lock
+    with _lock:
+        if not vigente():  # cambió mientras se consultaba a pey
             return None
+        if not terminado:
+            raise RechazoPendiente()  # el push puede seguir vivo en pey: nunca dos vivos
         with store.lock:
             mark_vencido(pago, "rechazado")
         nuevo = _avanzar(pago.cobro)
