@@ -1,12 +1,13 @@
 # worklog/WL-1796768878-jaavrj-1-PAY-036-hack.ysWc63.md · PAY-036
 
 ## Live summary
-- Done: Claim created; implementation pending
+- Done: cd server && pytest -q tests/ -> 149 passed; test_webhook_pn_real_con_metadata_anidada rojo antes del fix
 - Decision: Own branch and worktree
 - Why: Parallel work without touching the main checkout
 - Failing: No validation run yet
 - Commands: `cd server && python -m pytest -q tests/test_schemas.py`
-- Next: Implement PAY-036 and run: `cd server && python -m pytest -q tests/test_schemas.py`
+- Next: Another agent reviews https://github.com/JaavRJ/hackatonmexico_aura/pull/35; run .uak/bin/smoke
 
 ## History
 - 1796768878 | CLAIMED | jaavrj-1 | claim; next: Implement PAY-036 and run: `cd server && python -m pytest -q tests/test_schemas.py`
+- 1796769053 | REVIEW | jaavrj-1 | done; PR https://github.com/JaavRJ/hackatonmexico_aura/pull/35; evidence: cd server && pytest -q tests/ -> 149 passed; test_webhook_pn_real_con_metadata_anidada rojo antes del fix; reviewer: -
