@@ -1,0 +1,38 @@
+from typing import Optional
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+
+from app.payments import negocios
+
+router = APIRouter(tags=["negocios"])
+
+
+class NegocioAlta(BaseModel):
+    nombre: str = Field(min_length=1, max_length=80)
+    celular: str = Field(pattern=r"^\d{10}$")
+    clabe: Optional[str] = Field(None, pattern=r"^\d{18}$")
+
+
+class NegocioOut(BaseModel):
+    id: str
+    nombre: str
+    celular: str
+    clabe: Optional[str] = None
+
+
+class NegocioAltaOut(NegocioOut):
+    token: str
+
+
+@router.post("/negocios", response_model=NegocioAltaOut)
+def alta(body: NegocioAlta) -> dict:
+    return negocios.alta(body.nombre.strip(), body.celular, body.clabe)
+
+
+@router.get("/negocios/{negocio_id}", response_model=NegocioOut)
+def get_negocio(negocio_id: str) -> dict:
+    n = negocios.get(negocio_id)
+    if n is None:
+        raise HTTPException(404, "negocio no encontrado")
+    return n
