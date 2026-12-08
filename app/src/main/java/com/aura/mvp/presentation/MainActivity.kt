@@ -57,6 +57,17 @@ fun MainScreen() {
     val context = LocalContext.current
     var section by remember { mutableStateOf("inicio") }
     BackHandler(enabled = section != "inicio") { section = "inicio" }
+    val voicePayment by AuraContainer.paymentsRequests.current.collectAsState()
+    voicePayment?.let { req ->
+        com.aura.mvp.payments.ui.PaymentsRequestHost(
+            request = req,
+            api = com.aura.mvp.payments.PaymentsModule.api,
+            usuario = com.aura.mvp.payments.PaymentsModule.USUARIO,
+            speak = { AuraContainer.voiceOutput.speak(it) },
+            onDone = { AuraContainer.paymentsRequests.clear() }
+        )
+        return
+    }
     if (section == "pagar") {
         com.aura.mvp.payments.ui.PayScreen(
             api = com.aura.mvp.payments.PaymentsModule.api,
