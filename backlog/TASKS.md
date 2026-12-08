@@ -214,3 +214,15 @@ Append-only; added to .uak/TASKS.md from main. Why: adding tasks never waits for
 - **Acceptance:**
   - Cablear AURA Pay: usuario de pagos desde RolePrefs.celular (adiós laura), RoleScreen al primer uso y desde ajustes, TutorScreen en la navegación del rol tutor
 - **Verify:** `JAVA_HOME="C:/Program Files/Java/jdk-17" ./gradlew :app:testDebugUnitTest --tests "com.aura.mvp.payments.ui.*"`
+
+## PAY-034 · Conectar rules.set_registro_lookup al registro de negocios y que la base por defecto no ensucie server/data en tests (follow-up of PAY-024)
+
+- **Type:** follow-up
+- **Priority:** P1
+- **Depends on:** PAY-024
+- **Follow-up of:** PAY-024
+- **Paths:** server/app/payments/negocios.py, server/app/payments/db.py, server/app/routers/negocios.py, server/app/payments/caja.py, server/tests/test_negocios.py
+- **Freeze-Allowed:** no
+- **Acceptance:**
+  - Conectar rules.set_registro_lookup al registro de negocios y que la base por defecto no ensucie server/data en tests
+- **Verify:** `cd server && python -m pytest -q tests/test_negocios.py tests/test_caja.py`
