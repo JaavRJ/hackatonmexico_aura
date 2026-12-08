@@ -19,3 +19,4 @@ Why: a reversible option after 15 min keeps work moving.
 - 1796767265 | PAY-033 | follow-up of PAY-021 by reviewer-1: Cablear AURA Pay: usuario de pagos desde RolePrefs.celular (adiós laura), RoleScreen al primer uso y desde ajustes, TutorScreen en la navegación del rol tutor | Why: same Paths, no scope change
 - 1796767290 | PAY-034 | follow-up of PAY-024 by reviewer-1: Conectar rules.set_registro_lookup al registro de negocios y que la base por defecto no ensucie server/data en tests | Why: same Paths, no scope change
 - 1796767308 | PAY-035 | follow-up of PAY-029 by reviewer-1: Íconos PNG (180/192/512) para iOS en la web de pagar | Why: same Paths, no scope change
+- 1796768840 | PAY-036 | follow-up of PAY-002 by jaavrj-1: Webhook real de pey: metadata trae números y objetos (422 evento desconocido) | Why: same Paths, no scope change

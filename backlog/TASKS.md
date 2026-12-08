@@ -238,3 +238,15 @@ Append-only; added to .uak/TASKS.md from main. Why: adding tasks never waits for
 - **Acceptance:**
   - Íconos PNG (180/192/512) para iOS en la web de pagar
 - **Verify:** `cd server && python -m pytest -q tests/test_pagar_web.py`
+
+## PAY-036 · Webhook real de pey: metadata trae números y objetos (422 evento desconocido) (follow-up of PAY-002)
+
+- **Type:** follow-up
+- **Priority:** P1
+- **Depends on:** PAY-002
+- **Follow-up of:** PAY-002
+- **Paths:** server/app/schemas/, server/app/pey/__init__.py, server/app/pey/fake.py, server/app/pey/base.py, server/tests/fixtures/, server/tests/test_schemas.py, docs/contract/api.md, app/src/main/java/com/aura/mvp/payments/api/, app/src/test/java/com/aura/mvp/payments/api/, web/DESIGN.md
+- **Freeze-Allowed:** no
+- **Acceptance:**
+  - Webhook real de pey: metadata trae números y objetos (422 evento desconocido)
+- **Verify:** `cd server && python -m pytest -q tests/test_schemas.py`
