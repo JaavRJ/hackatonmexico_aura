@@ -43,3 +43,15 @@ Append-only; added to .uak/TASKS.md from main. Why: adding tasks never waits for
 - **Acceptance:**
   - Parser de voz de pagos: no robar comandos normales (respaldo de fotos, pagar la luz, cobro de la luz, vender en Facebook)
 - **Verify:** `JAVA_HOME="C:/Program Files/Java/jdk-17" ./gradlew :app:testDebugUnitTest --tests "com.aura.mvp.payments.voice.*"`
+
+## PAY-023 · Decodificador QR con zxing-core (dependencia aprobada por el humano en chat) y conectar ScreenQrPayAgent en AURA (follow-up of PAY-014)
+
+- **Type:** follow-up
+- **Priority:** P1
+- **Depends on:** PAY-014
+- **Follow-up of:** PAY-014
+- **Paths:** server/app/routers/tienda.py, server/app/static/tienda/, server/tests/test_tienda.py, app/src/main/java/com/aura/mvp/payments/agent/, app/src/test/java/com/aura/mvp/payments/agent/
+- **Freeze-Allowed:** no
+- **Acceptance:**
+  - Decodificador QR con zxing-core (dependencia aprobada por el humano en chat) y conectar ScreenQrPayAgent en AURA
+- **Verify:** `cd server && python -m pytest -q tests/test_tienda.py`

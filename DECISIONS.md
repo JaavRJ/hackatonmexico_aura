@@ -8,3 +8,4 @@ Why: a reversible option after 15 min keeps work moving.
 - 1796437603 | PAY-002 | fixtures desde docs.pey.mx | Why: sin captura real hasta PAY-003
 - 1796688748 | PAY-021 | follow-up of PAY-010 by lead: Conectar en AURA la voz de pagos (PAY-011), Cobrar (PAY-012), Vender (PAY-015), QR desconocido a respaldo (PAY-016) y tienda (PAY-014) | Why: same Paths, no scope change
 - 1796689807 | PAY-022 | follow-up of PAY-011 by lead: Parser de voz de pagos: no robar comandos normales (respaldo de fotos, pagar la luz, cobro de la luz, vender en Facebook) | Why: same Paths, no scope change
+- 1796706167 | PAY-023 | follow-up of PAY-014 by lead: Decodificador QR con zxing-core (dependencia aprobada por el humano en chat) y conectar ScreenQrPayAgent en AURA | Why: same Paths, no scope change
