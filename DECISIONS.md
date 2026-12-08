@@ -15,3 +15,4 @@ Why: a reversible option after 15 min keeps work moving.
 - 1796763888 | deadline decision/PAY-029-1796762219/1796763119 | BLOCKED_OTHER_TASK | Option: agregar jsQR (Apache-2.0) en server/app/static/pagar/vendor/; Why: OK del humano en chat 2026-12-08; Safari iOS sin BarcodeDetector; no money, accounts, publishing or scope expansion.
 - 1796764327 | plan | JaavRJ/JaavRJ | tasks added: PAY-031 | Why: backlog without PR (Plan-Channel: claims)
 - 1796764453 | plan --amend | JaavRJ/JaavRJ | amended: PAY-031 | Why: scope or criteria fixed before review
+- 1796767244 | PAY-032 | follow-up of PAY-026 by reviewer-1: Rechazo seguro: POST /api/circle/pago/{id}/rechazo con auth y confirmado/cancelado en pey antes de avanzar al siguiente respaldo (nunca dos push vivos) | Why: same Paths, no scope change

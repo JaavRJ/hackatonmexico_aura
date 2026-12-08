@@ -190,3 +190,15 @@ Append-only; added to .uak/TASKS.md from main. Why: adding tasks never waits for
   - `docs/webhook-e2e.md`: los 3 pasos manuales que solo el humano puede hacer (clave y secreto en Render, URL del webhook en el portal de pey, deploy) y cómo correr el script.
 - **Verify:** `cd server && python -m pytest -q tests/test_webhook_e2e.py`
 - **Next step:** test con httpx MockTransport para health, 401 y la espera de PAGADO.
+
+## PAY-032 · Rechazo seguro: POST /api/circle/pago/{id}/rechazo con auth y confirmado/cancelado en pey antes de avanzar al siguiente respaldo (nunca dos push vivos) (follow-up of PAY-026)
+
+- **Type:** follow-up
+- **Priority:** P1
+- **Depends on:** PAY-026
+- **Follow-up of:** PAY-026
+- **Paths:** server/app/payments/circle.py, server/app/payments/delegate.py, server/app/routers/circle.py, server/tests/test_cascada.py
+- **Freeze-Allowed:** no
+- **Acceptance:**
+  - Rechazo seguro: POST /api/circle/pago/{id}/rechazo con auth y confirmado/cancelado en pey antes de avanzar al siguiente respaldo (nunca dos push vivos)
+- **Verify:** `cd server && python -m pytest -q tests/test_cascada.py tests/test_delegate.py tests/test_circle.py`
