@@ -6,3 +6,4 @@ Why: a reversible option after 15 min keeps work moving.
 - 1796430788 | PAY-001 | deps fijadas ==; static_dir inyectable | Why: drift de FastAPI; static/ pertenece a PAY-007/009
 - 1796432238 | PAY-002 | rama apilada sobre feat/pay-001; fixtures desde docs.pey.mx, no capturas | Why: PAY-002 necesita el esqueleto de server; PAY-003 captura los reales
 - 1796437603 | PAY-002 | fixtures desde docs.pey.mx | Why: sin captura real hasta PAY-003
+- 1796688748 | PAY-021 | follow-up of PAY-010 by lead: Conectar en AURA la voz de pagos (PAY-011), Cobrar (PAY-012), Vender (PAY-015), QR desconocido a respaldo (PAY-016) y tienda (PAY-014) | Why: same Paths, no scope change

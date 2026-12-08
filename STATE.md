@@ -1,7 +1,7 @@
 # STATE
 
 Phase: execution
-Updated: 1796688679
+Updated: 1796688748
 AVAILABLE: PAY-003 PAY-004 PAY-018 PAY-019 PAY-020 
 CLAIMED: -
 BLOCKED: -
@@ -17,6 +17,7 @@ Current decisions (last 5):
 - 1796430788 | PAY-001 | deps fijadas ==; static_dir inyectable | Why: drift de FastAPI; static/ pertenece a PAY-007/009
 - 1796432238 | PAY-002 | rama apilada sobre feat/pay-001; fixtures desde docs.pey.mx, no capturas | Why: PAY-002 necesita el esqueleto de server; PAY-003 captura los reales
 - 1796437603 | PAY-002 | fixtures desde docs.pey.mx | Why: sin captura real hasta PAY-003
+- 1796688748 | PAY-021 | follow-up of PAY-010 by lead: Conectar en AURA la voz de pagos (PAY-011), Cobrar (PAY-012), Vender (PAY-015), QR desconocido a respaldo (PAY-016) y tienda 
 
 Global next step: available P0; else review PRs, tests, demo, rehearsal.
 Why: bounded snapshot to resume without rereading history.

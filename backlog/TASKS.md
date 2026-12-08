@@ -19,3 +19,15 @@ Append-only; added to .uak/TASKS.md from main. Why: adding tasks never waits for
   - Mismo estilo que `web/DESIGN.md`: contraste 7:1, botones grandes, español sin jerga. Sin funciones de AURA (no opera otras apps): es el núcleo "escanea y alguien de confianza paga".
 - **Verify:** `cd server && python -m pytest -q tests/test_pagar_web.py`
 - **Next step:** página estática con el lector de QR y un test que verifique que `/static/pagar/` se sirve y llama a `/api/pay/scan`.
+
+## PAY-021 · Conectar en AURA la voz de pagos (PAY-011), Cobrar (PAY-012), Vender (PAY-015), QR desconocido a respaldo (PAY-016) y tienda (PAY-014) (follow-up of PAY-010)
+
+- **Type:** follow-up
+- **Priority:** P1
+- **Depends on:** PAY-010
+- **Follow-up of:** PAY-010
+- **Paths:** app/src/main/java/com/aura/mvp/payments/ui/, app/src/main/java/com/aura/mvp/payments/scan/, app/src/main/java/com/aura/mvp/payments/PaymentsModule.kt, app/src/main/java/com/aura/mvp/presentation/MainActivity.kt, app/src/main/java/com/aura/mvp/engine/AuraContainer.kt, app/src/test/java/com/aura/mvp/payments/ui/
+- **Freeze-Allowed:** no
+- **Acceptance:**
+  - Conectar en AURA la voz de pagos (PAY-011), Cobrar (PAY-012), Vender (PAY-015), QR desconocido a respaldo (PAY-016) y tienda (PAY-014)
+- **Verify:** `JAVA_HOME="C:/Program Files/Java/jdk-17" ./gradlew :app:testDebugUnitTest --tests "com.aura.mvp.payments.ui.*"`
