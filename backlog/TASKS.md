@@ -226,3 +226,15 @@ Append-only; added to .uak/TASKS.md from main. Why: adding tasks never waits for
 - **Acceptance:**
   - Conectar rules.set_registro_lookup al registro de negocios y que la base por defecto no ensucie server/data en tests
 - **Verify:** `cd server && python -m pytest -q tests/test_negocios.py tests/test_caja.py`
+
+## PAY-035 · Íconos PNG (180/192/512) para iOS en la web de pagar (follow-up of PAY-029)
+
+- **Type:** follow-up
+- **Priority:** P1
+- **Depends on:** PAY-029
+- **Follow-up of:** PAY-029
+- **Paths:** server/app/static/pagar/, server/tests/test_pagar_web.py
+- **Freeze-Allowed:** no
+- **Acceptance:**
+  - Íconos PNG (180/192/512) para iOS en la web de pagar
+- **Verify:** `cd server && python -m pytest -q tests/test_pagar_web.py`
