@@ -1,4 +1,6 @@
-from fastapi import APIRouter, HTTPException
+from typing import Optional
+
+from fastapi import APIRouter, Header, HTTPException
 
 from app.payments import circle, delegate
 from app.pey.base import PeyError
@@ -29,9 +31,15 @@ def ordenar(usuario: str, body: OrdenRequest) -> CircleListResponse:
 
 
 @router.post("/api/circle/pago/{pago_id}/rechazo")
-def rechazo(pago_id: str) -> dict:
-    """El respaldo rechazó el push: se pasa al siguiente respaldo en orden (si hay)."""
-    r = delegate.rechazar(pago_id)
+def rechazo(pago_id: str, x_respaldo_token: Optional[str] = Header(None)) -> dict:
+    """El respaldo rechazó el push: se pasa al siguiente respaldo en orden (si hay).
+    Header X-Respaldo-Token = vinculoId del respaldo que recibió el push."""
+    try:
+        r = delegate.rechazar(pago_id, x_respaldo_token)
+    except delegate.RechazoNoAutorizado:
+        raise HTTPException(403, "token de respaldo inválido")
+    except delegate.RechazoPendiente:
+        raise HTTPException(409, "pey no confirmó que el push haya terminado; se espera su vencimiento")
     if r is None:
         raise HTTPException(404, "pago delegado no encontrado o ya no está abierto")
     return r

@@ -1,4 +1,5 @@
 """Pago delegado (PAY-008): el usuario escanea el QR de un comercio y su respaldo paga con un push CoDi."""
+import hmac
 import uuid
 import os
 from datetime import datetime, timedelta, timezone
@@ -117,8 +118,35 @@ def _avanzar(sale_id: str) -> Optional[Pago]:
         return vigente
 
 
-def rechazar(pago_id: str) -> Optional[dict]:
-    """El respaldo rechazó el push: se cierra (VENCIDO, motivo "rechazado") y se pasa al siguiente."""
+class RechazoNoAutorizado(Exception):
+    """El token no es el del respaldo que recibió el push."""
+
+
+class RechazoPendiente(Exception):
+    """pey no confirmó que el push vigente esté terminado: no se avanza (se espera su vencimiento natural)."""
+
+
+_VIVOS = {None, "", "PENDING", "PAID", "PROCESSING", "CREATED"}  # estados de pey en que el push sigue vivo o cobrado
+
+
+def _push_terminado(pago: Pago) -> bool:
+    """Con pey real: True solo si pey confirma que el push NO sigue vivo ni cobrado. Cualquier duda = False.
+    Con FakePey (simulación) no hay push real que duplicar."""
+    pey = circle.get_pey()
+    if isinstance(pey, FakePey):
+        return True
+    if not pago.transaction_id:
+        return False
+    try:
+        st = pey.get_transaction(pago.transaction_id).status
+    except Exception:
+        return False
+    return str(st or "").upper() not in _VIVOS
+
+
+def rechazar(pago_id: str, token: Optional[str] = None) -> Optional[dict]:
+    """El respaldo rechazó el push: se cierra (VENCIDO, motivo "rechazado") y se pasa al siguiente.
+    Exige el token del respaldo (su vinculoId) y que pey confirme el push terminado antes de avanzar."""
     store = get_store()
     pago = store.get(pago_id)
     with _lock:
@@ -127,6 +155,15 @@ def rechazar(pago_id: str) -> Optional[dict]:
         ch = _cadenas.get(pago.cobro)
         if ch is None or ch["pagos"][-1] != pago.id:
             return None
+        esperado = _info[pago.id]["vinculo"]
+        if token is None:
+            ok = isinstance(circle.get_pey(), FakePey)  # demo con FakePey: sin token; con pey real es obligatorio
+        else:
+            ok = hmac.compare_digest(token.encode(), esperado.encode())
+        if not ok:
+            raise RechazoNoAutorizado()
+        if not _push_terminado(pago):
+            raise RechazoPendiente()  # el push puede seguir vivo en pey: nunca dos vivos
         with store.lock:
             mark_vencido(pago, "rechazado")
         nuevo = _avanzar(pago.cobro)
