@@ -6,7 +6,7 @@ Contrato para PAY-008:
 """
 from datetime import datetime, time
 from threading import RLock
-from typing import Optional
+from typing import Callable, Optional
 
 from app.schemas import EvaluacionRegla, Pago, Regla
 
@@ -14,6 +14,9 @@ _lock = RLock()
 _reglas: dict[str, Regla] = {}
 _pagos: dict[str, list[dict]] = {}  # vinculo -> [{pagoId, monto, comercio, concepto, transactionId, cuando}]
 _paneles: dict[str, dict[str, dict]] = {}  # token -> vinculo -> {nombre, estado}
+_bloqueados: dict[str, list[str]] = {}  # vinculo -> negocios bloqueados por el tutor (PAY-028)
+# ¿está el negocio registrado en AURA? Permisivo por defecto; PAY-024 puede inyectar el registro real.
+_registro: Callable[[str], bool] = lambda comercio: True
 
 
 def reset() -> None:
@@ -21,6 +24,40 @@ def reset() -> None:
         _reglas.clear()
         _pagos.clear()
         _paneles.clear()
+        _bloqueados.clear()
+    set_registro_lookup(None)
+
+
+def set_registro_lookup(fn: Optional[Callable[[str], bool]]) -> None:
+    global _registro
+    _registro = fn or (lambda comercio: True)
+
+
+def _norm(c: str) -> str:
+    return c.strip().casefold()
+
+
+def set_bloqueados(vinculo: str, comercios: list[str]) -> list[str]:
+    limpios: list[str] = []
+    for c in comercios:
+        if c.strip() and _norm(c) not in {_norm(x) for x in limpios}:
+            limpios.append(c.strip())
+    with _lock:
+        _bloqueados[vinculo] = limpios
+    return list(limpios)
+
+
+def get_bloqueados(vinculo: str) -> list[str]:
+    with _lock:
+        return list(_bloqueados.get(vinculo, []))
+
+
+def add_bloqueado(vinculo: str, comercio: str) -> list[str]:
+    return set_bloqueados(vinculo, get_bloqueados(vinculo) + [comercio])
+
+
+def remove_bloqueado(vinculo: str, comercio: str) -> list[str]:
+    return set_bloqueados(vinculo, [c for c in get_bloqueados(vinculo) if _norm(c) != _norm(comercio)])
 
 
 def set_regla(regla: Regla) -> Regla:
@@ -72,7 +109,12 @@ def _en_horario(ini: Optional[time], fin: Optional[time], t: time) -> bool:
     return t >= ini or t <= fin  # cruza medianoche
 
 
-def check(regla: Regla, monto: float, comercio: Optional[str], ahora: datetime, gastado: float) -> EvaluacionRegla:
+def check(regla: Regla, monto: float, comercio: Optional[str], ahora: datetime, gastado: float,
+          bloqueados: Optional[list[str]] = None) -> EvaluacionRegla:
+    if comercio and bloqueados and _norm(comercio) in {_norm(b) for b in bloqueados}:
+        return EvaluacionRegla(permitido=False, motivo="Negocio bloqueado por el tutor")
+    if comercio and not _registro(comercio):
+        return EvaluacionRegla(permitido=False, motivo="Negocio no registrado en AURA")
     if regla.maximo_por_pago is not None and monto > regla.maximo_por_pago:
         return EvaluacionRegla(permitido=False, motivo=f"Pasa del máximo por pago (${regla.maximo_por_pago:.2f})")
     if regla.limite_diario is not None and round(gastado + monto, 2) > regla.limite_diario:
@@ -87,4 +129,4 @@ def check(regla: Regla, monto: float, comercio: Optional[str], ahora: datetime, 
 def evaluate(pago: Pago, vinculo: str, comercio: Optional[str] = None, ahora: Optional[datetime] = None) -> EvaluacionRegla:
     """permitido=False significa `necesita_permiso`; `motivo` explica cuál regla se rompe."""
     ahora = ahora or datetime.now()
-    return check(get_regla(vinculo), pago.monto, comercio, ahora, gastado_hoy(vinculo, ahora))
+    return check(get_regla(vinculo), pago.monto, comercio, ahora, gastado_hoy(vinculo, ahora), get_bloqueados(vinculo))
