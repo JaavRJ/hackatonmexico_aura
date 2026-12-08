@@ -173,3 +173,20 @@ Append-only; added to .uak/TASKS.md from main. Why: adding tasks never waits for
   - Video grabado antes del 14 de diciembre (entran nuevas reglas de CoDi).
 - **Verify:** `test -s docs/entrega/descripcion.md && test -s docs/demo/guion.md`
 - **Next step:** actualizar el guion después de que PAY-003 pase.
+## PAY-031 · Webhook real en el deploy: prueba de punta a punta automatizada
+
+- **Type:** feature
+- **Priority:** P0
+- **Estimate:** 45 min
+- **Rubric / Spec:** C1 · reglas 6.2 (generar cobro CoDi y reaccionar a su resultado) y 10.1.3 (video del flujo completo)
+- **Depends on:** PAY-003
+- **Uses contract:** PAY-005
+- **Paths:** scripts/webhook_e2e.py, server/tests/test_webhook_e2e.py, docs/webhook-e2e.md
+- **Freeze-Allowed:** no
+- **Acceptance:**
+  - `scripts/webhook_e2e.py --base URL` despierta el deploy (`/health`), comprueba que el webhook tiene secreto (POST sin firma → 401) y reporta cada paso en una línea.
+  - `--celular N --live` crea un push real de $0.01 con `POST /api/charge` y consulta `GET /api/charge/{id}` hasta `PAGADO` (solo lo marca el webhook firmado) o `VENCIDO`; imprime los segundos.
+  - Sin `--live` no crea cobros; nunca imprime claves ni el celular completo.
+  - `docs/webhook-e2e.md`: los 3 pasos manuales que solo el humano puede hacer (clave y secreto en Render, URL del webhook en el portal de pey, deploy) y cómo correr el script.
+- **Verify:** `cd server && python -m pytest -q tests/test_webhook_e2e.py`
+- **Next step:** test con httpx MockTransport para health, 401 y la espera de PAGADO.
