@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.svg"><meta name="apple-mobile-web-app-title" content="Pagar"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="theme-color" content="#7A1F45">
 <title>Pagar · AURA</title>
 <style>
 :root{--bg:#FDFCF8;--ink:#111;--muted:#555;--accent:#7A1F45;--help:#9E0F24;--ok:#0B5D2A;--pressed:#FFD23F;--btn-ink:#fff}
@@ -131,28 +132,45 @@ function empezarPoll(info) {
   timer = setInterval(tick, 2000);
 }
 
+function cargarJsQR() {
+  if (window.jsQR) return Promise.resolve(window.jsQR);
+  return new Promise((ok, no) => {
+    const s = document.createElement("script");
+    s.src = "vendor/jsQR.js"; s.onload = () => window.jsQR ? ok(window.jsQR) : no(); s.onerror = no;
+    document.head.appendChild(s);
+  });
+}
 async function abrirCamara() {
   if (!usuario()) return;
-  if (!("BarcodeDetector" in window) || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    $("msg").textContent = "Este navegador no lee QR. Escribe el código de la caja.";
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    $("msg").textContent = "Este navegador no puede usar la cámara (hace falta HTTPS). Escribe el código de la caja.";
     return show("manual");
   }
-  let det;
+  let det = null, lector = null;
   try {
-    det = new BarcodeDetector({formats: ["qr_code"]});
-    stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: "environment"}, audio: false});
+    if ("BarcodeDetector" in window) det = new BarcodeDetector({formats: ["qr_code"]});
+    else lector = await cargarJsQR(); // respaldo para Safari iOS
+    stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: "environment"}}, audio: false});
   } catch (_) {
     stopCam(); $("msg").textContent = "No pudimos usar la cámara. Escribe el código de la caja.";
     return show("manual");
   }
-  const v = $("video"); v.srcObject = stream; await v.play().catch(() => {});
+  const v = $("video"); v.setAttribute("playsinline", ""); v.srcObject = stream; await v.play().catch(() => {});
   show("camara"); scanning = true;
+  const cv = document.createElement("canvas"), cx = cv.getContext("2d", {willReadFrequently: true});
+  const leer = async () => {
+    if (det) { const codes = await det.detect(v); return codes.length ? codes[0].rawValue : null; }
+    if (!v.videoWidth) return null;
+    const k = Math.min(1, 640 / v.videoWidth);
+    cv.width = Math.round(v.videoWidth * k); cv.height = Math.round(v.videoHeight * k);
+    cx.drawImage(v, 0, 0, cv.width, cv.height);
+    const im = cx.getImageData(0, 0, cv.width, cv.height);
+    const r = lector(im.data, im.width, im.height, {inversionAttempts: "dontInvert"});
+    return r ? r.data : null;
+  };
   const loop = async () => {
     if (!scanning) return;
-    try {
-      const codes = await det.detect(v);
-      if (codes.length && codes[0].rawValue) { const val = codes[0].rawValue; stopCam(); return enviar(val, false); }
-    } catch (_) {}
+    try { const val = await leer(); if (val) { stopCam(); return enviar(val, false); } } catch (_) {}
     setTimeout(loop, 250);
   };
   loop();
