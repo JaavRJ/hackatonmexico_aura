@@ -1,6 +1,7 @@
 package com.aura.mvp.payments.ui
 
 import com.aura.mvp.payments.api.EstadoPago
+import com.aura.mvp.payments.api.EstadoVinculo
 import com.aura.mvp.payments.api.PaymentsApi
 import com.aura.mvp.payments.api.ResultadoScan
 import com.aura.mvp.payments.api.ScanRequest
@@ -22,6 +23,9 @@ sealed interface PayUiState {
     data object CodigoDesconocido : PayUiState
     data class Error(val mensaje: String) : PayUiState
 }
+
+/** QR que AURA no puede pagar (PAY-016): se conserva para ofrecer reenviarlo al [respaldo] (null = "tu respaldo"). */
+data class CodigoAjeno(val qrString: String, val respaldo: String?)
 
 object PayMessages {
     fun monto(m: Double?): String? = m?.let {
@@ -52,6 +56,10 @@ class PaymentFlowViewModel(
 
     private var lastQr: String? = null
 
+    private val _codigoAjeno = MutableStateFlow<CodigoAjeno?>(null)
+    /** Presente solo mientras [state] es [PayUiState.CodigoDesconocido]. */
+    val codigoAjeno: StateFlow<CodigoAjeno?> = _codigoAjeno
+
     suspend fun onQrScanned(qr: String, conPermiso: Boolean = false) {
         lastQr = qr
         _state.value = PayUiState.Enviando
@@ -64,7 +72,10 @@ class PaymentFlowViewModel(
             return
         }
         when {
-            !r.conocido || r.resultado == ResultadoScan.DESCONOCIDO -> _state.value = PayUiState.CodigoDesconocido
+            !r.conocido || r.resultado == ResultadoScan.DESCONOCIDO -> {
+                _codigoAjeno.value = CodigoAjeno(qr, r.respaldo ?: respaldoVerificado())
+                _state.value = PayUiState.CodigoDesconocido
+            }
             r.resultado == ResultadoScan.NECESITA_PERMISO ->
                 _state.value = PayUiState.NecesitaPermiso(r.respaldo ?: "tu respaldo", r.monto, r.motivo)
             r.pagoId == null -> _state.value = PayUiState.Error(PayMessages.ERROR)
@@ -78,7 +89,15 @@ class PaymentFlowViewModel(
     /** La persona aceptó pasar el máximo por pago. */
     suspend fun confirmarPermiso() { lastQr?.let { onQrScanned(it, conPermiso = true) } }
 
-    fun reset() { _state.value = PayUiState.Inactivo; lastQr = null }
+    fun reset() { _state.value = PayUiState.Inactivo; lastQr = null; _codigoAjeno.value = null }
+
+    private suspend fun respaldoVerificado(): String? = try {
+        api.circle(usuario).respaldos.firstOrNull { it.estado == EstadoVinculo.VERIFICADO }?.nombre
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
 
     private suspend fun esperar(pagoId: String, r: ScanResponse) {
         val respaldo = r.respaldo ?: "Tu respaldo"

@@ -41,6 +41,19 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import com.aura.mvp.BuildConfig
 import com.aura.mvp.payments.PaymentsModule
+import com.aura.mvp.payments.charge.HttpChargeClient
+import com.aura.mvp.payments.sell.SellItem
+import com.aura.mvp.payments.ui.AuraPaymentsVoiceHandler
+import com.aura.mvp.payments.ui.PaymentsAwareEngine
+import com.aura.mvp.payments.ui.PaymentsRequests
+import com.aura.mvp.payments.ui.ReplySenderSellMessenger
+import com.aura.mvp.payments.ui.RequestsSellConfirmer
+import com.aura.mvp.payments.voice.PaymentsVoiceRouter
+import com.aura.mvp.presentation.MainActivity
+import com.aura.mvp.engine.contracts.EngineEvent
+import com.aura.mvp.engine.contracts.IncomingChat
+import android.content.Intent
+import android.net.Uri
 import com.aura.mvp.payments.guard.HttpVerifyClient
 import com.aura.mvp.payments.guard.ProtectionGuard
 import com.aura.mvp.payments.guard.VerifyFlow
@@ -67,7 +80,12 @@ object AuraContainer {
     private val executor by lazy { SingleStepExecutor(llmGateway, screenStabilizer, goalRoutePolicy) }
     private val goalRunner by lazy { SingleStepGoalRunner(executor) }
 
-    val engine: AuraEngine by lazy { DefaultAuraEngine(goalRunner, appScope) }
+    private val coreEngine: AuraEngine by lazy { DefaultAuraEngine(goalRunner, appScope) }
+
+    /** Los pagos por voz (PAY-011) van por delante: si la frase era de pagos no llega al motor. */
+    val engine: AuraEngine by lazy {
+        PaymentsAwareEngine(coreEngine) { text -> PaymentsVoiceRouter(paymentsVoiceHandler).route(text) }
+    }
 
     // ── Fase 2: modelo local ──────────────────────────────────────────────────────────────────
 
@@ -141,6 +159,60 @@ object AuraContainer {
     /** Voz compartida de AURA para los avisos de pagos. */
     val voiceOutput: VoiceOutputManager by lazy { VoiceOutputManager(appContext) }
 
+    /** Pantallas de pagos pedidas por voz; MainActivity las dibuja. */
+    val paymentsRequests = PaymentsRequests()
+
+    private val recentChats = java.util.concurrent.ConcurrentHashMap<String, IncomingChat>()
+
+    private val paymentsVoiceHandler: AuraPaymentsVoiceHandler by lazy {
+        val backend = !PaymentsModule.usesFake()
+        val messenger = ReplySenderSellMessenger(
+            sender = replySender,
+            findChat = { buyer -> ReplySenderSellMessenger.match(recentChats.values, buyer) },
+            fallback = { _, text -> shareText(text) },
+        )
+        val sellItem = SellItem(
+            PaymentsModule.api, HttpChargeClient(BuildConfig.PAY_BASE_URL), messenger, RequestsSellConfirmer(paymentsRequests),
+        )
+        AuraPaymentsVoiceHandler(
+            usuario = PaymentsModule.USUARIO,
+            api = PaymentsModule.api,
+            requests = paymentsRequests,
+            scope = appScope,
+            speak = voiceOutput::speak,
+            openApp = { openMainActivity() },
+            startGoal = { goal -> coreEngine.send(EngineEvent.Goal(goal)) },
+            openUrl = { url -> openUrlInBrowser(url) },
+            sellRunner = { intent -> sellItem.run(PaymentsModule.USUARIO, intent) },
+            backendAvailable = backend,
+            baseUrl = BuildConfig.PAY_BASE_URL,
+        )
+    }
+
+    private fun openMainActivity() {
+        appContext.startActivity(
+            Intent(appContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        )
+    }
+
+    private fun openUrlInBrowser(url: String) {
+        runCatching {
+            appContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+
+    /** Sin chat reciente del comprador: abre WhatsApp con el link listo; la persona elige el contacto y envía. */
+    private fun shareText(text: String): Boolean = runCatching {
+        val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }
+        val whatsApp = Intent(send).setPackage("com.whatsapp").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            appContext.startActivity(whatsApp)
+        } catch (_: Exception) {
+            appContext.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }.isSuccess
+
+    private var chatsCollected = false
     private var paymentsStarted = false
 
     /**
@@ -148,6 +220,10 @@ object AuraContainer {
      * por separado: un fallo de red no detiene la escucha.
      */
     fun startPayments() {
+        if (!chatsCollected) {
+            chatsCollected = true
+            appScope.launch { ChatNotifications.chats.collect { if (!it.isGroup) recentChats[it.key] = it } }
+        }
         if (paymentsStarted || PaymentsModule.usesFake()) return
         paymentsStarted = true
         val guard = ProtectionGuard(
