@@ -104,6 +104,7 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
     implementation(libs.timber)
+    implementation(libs.zxing.core)
     implementation(libs.litertlm.android)
     implementation(libs.play.services.code.scanner)
 
