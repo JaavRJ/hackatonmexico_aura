@@ -202,3 +202,15 @@ Append-only; added to .uak/TASKS.md from main. Why: adding tasks never waits for
 - **Acceptance:**
   - Rechazo seguro: POST /api/circle/pago/{id}/rechazo con auth y confirmado/cancelado en pey antes de avanzar al siguiente respaldo (nunca dos push vivos)
 - **Verify:** `cd server && python -m pytest -q tests/test_cascada.py tests/test_delegate.py tests/test_circle.py`
+
+## PAY-033 · Cablear AURA Pay: usuario de pagos desde RolePrefs.celular (adiós laura), RoleScreen al primer uso y desde ajustes, TutorScreen en la navegación del rol tutor (follow-up of PAY-021)
+
+- **Type:** follow-up
+- **Priority:** P1
+- **Depends on:** PAY-021
+- **Follow-up of:** PAY-021
+- **Paths:** app/src/main/java/com/aura/mvp/payments/ui/, app/src/main/java/com/aura/mvp/payments/scan/, app/src/main/java/com/aura/mvp/payments/PaymentsModule.kt, app/src/main/java/com/aura/mvp/presentation/MainActivity.kt, app/src/main/java/com/aura/mvp/engine/AuraContainer.kt, app/src/test/java/com/aura/mvp/payments/ui/
+- **Freeze-Allowed:** no
+- **Acceptance:**
+  - Cablear AURA Pay: usuario de pagos desde RolePrefs.celular (adiós laura), RoleScreen al primer uso y desde ajustes, TutorScreen en la navegación del rol tutor
+- **Verify:** `JAVA_HOME="C:/Program Files/Java/jdk-17" ./gradlew :app:testDebugUnitTest --tests "com.aura.mvp.payments.ui.*"`
