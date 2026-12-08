@@ -31,3 +31,15 @@ Append-only; added to .uak/TASKS.md from main. Why: adding tasks never waits for
 - **Acceptance:**
   - Conectar en AURA la voz de pagos (PAY-011), Cobrar (PAY-012), Vender (PAY-015), QR desconocido a respaldo (PAY-016) y tienda (PAY-014)
 - **Verify:** `JAVA_HOME="C:/Program Files/Java/jdk-17" ./gradlew :app:testDebugUnitTest --tests "com.aura.mvp.payments.ui.*"`
+
+## PAY-022 · Parser de voz de pagos: no robar comandos normales (respaldo de fotos, pagar la luz, cobro de la luz, vender en Facebook) (follow-up of PAY-011)
+
+- **Type:** follow-up
+- **Priority:** P1
+- **Depends on:** PAY-011
+- **Follow-up of:** PAY-011
+- **Paths:** app/src/main/java/com/aura/mvp/engine/local/IntentPrompt.kt, app/src/main/java/com/aura/mvp/engine/local/GemmaIntentParser.kt, app/src/main/java/com/aura/mvp/payments/voice/, app/src/test/java/com/aura/mvp/payments/voice/
+- **Freeze-Allowed:** no
+- **Acceptance:**
+  - Parser de voz de pagos: no robar comandos normales (respaldo de fotos, pagar la luz, cobro de la luz, vender en Facebook)
+- **Verify:** `JAVA_HOME="C:/Program Files/Java/jdk-17" ./gradlew :app:testDebugUnitTest --tests "com.aura.mvp.payments.voice.*"`
