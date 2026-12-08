@@ -1,7 +1,21 @@
 # Spike PAY-003 · sonda de la API real de pey
 
-**Estado: esperando que el humano corra el probe.** Nada de lo de abajo esta verificado; todo es **unverified**
-hasta pegar la salida real. No hay resultados inventados en este documento.
+**Estado: push real verificado el 2026-12-08** (corrida del humano con su clave; salida copiada de su terminal).
+QR, link de pago y webhook siguen **unverified**.
+
+## Resultados observados (2026-12-08)
+- Con la CLABE propia en estado "procesando" (registro Banxico), `POST /codi/pn` responde
+  `400 {"error": {"message": "API key does not have CoDi enabled", "type": "INVALID_STATE", "requestId": …}}`.
+  Solucion: ligar a la API key la cuenta CoDi de pruebas de pey (se activa al instante; solo $0.01).
+- `POST /codi/pn` con `amount 0.01`, `expiration 360`, `numRef "0"`, `metadata` → **200 en 1.9 s**,
+  body `{"transactionId": "<ULID>", "codiId": "<20 hex>"}`.
+- `GET /transaction/{transactionId}` funciona con el push pendiente: `status: "PENDING"` hasta pagar, luego
+  `"PAID"` con `datePaid` (epoch s). Campos: `id, status, amount, amountBreakdown.base, currency "MXN",
+  paymentMethod "CODI", payableType "API_CODI_PN", description (= concept), dateCreated, metadata`.
+- `metadata` en PENDING: `{"externalMetadata": <nuestro metadata>, "numRef": "0"}`. En PAID ademas trae datos de la
+  cuenta del pagador (`accountType`, `bankCode`, `clabe`, …): **son datos personales, no guardarlos ni loguearlos**.
+- El humano acepto el cobro en su app bancaria: **PAID a los 63 s** de crearlo.
+- `numRef "0"` y `expiration 360` aceptados. No se probo sin `numRef`.
 
 ## Que hace `scripts/pey_probe.py`
 Sonda con `httpx` que manda el flujo minimo contra `api.pey.mx` (Bearer) y registra la forma de cada
