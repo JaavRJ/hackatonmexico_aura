@@ -1,0 +1,19 @@
+{
+  "amount": 0.01,
+  "apiKeyId": "01M9BPV87MABZ63JFF5R55SEJP",
+  "bankAccountId": null,
+  "concept": "Cobro e2e",
+  "datePaid": 1796768621,
+  "numRef": "5540360",
+  "transactionId": "01M9BW1AJS4HE7H5X6055SFEXX",
+  "type": "codi.pn.payment_received",
+  "metadata": {
+    "accountType": 40,
+    "bankCode": 40012,
+    "clabe": "000000000000000000",
+    "description": "Cobro e2e",
+    "externalMetadata": {"pagoId": "ch_51ff90e18def", "tipo": "cobro"},
+    "numRef": "5540360",
+    "trackingKey": "0000000000"
+  }
+}

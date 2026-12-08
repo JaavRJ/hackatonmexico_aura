@@ -1,8 +1,8 @@
 """Formas de la API de pey (docs.pey.mx, openapi 2026-10-20). Lo marcado UNVERIFIED se confirma en PAY-003."""
 import json
-from typing import Literal, Optional, Union
+from typing import Any, Literal, Optional, Union
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
 __all__ = [
     "NUM_REF_PATTERN", "PHONE_PATTERN", "MIN_EXPIRATION",
@@ -15,7 +15,8 @@ __all__ = [
 NUM_REF_PATTERN = r"^[0-9]{1,7}$"
 PHONE_PATTERN = r"^[0-9]{10}$"
 MIN_EXPIRATION = 360
-Metadata = dict[str, str]  # pey devuelve los valores como string
+Metadata = dict[str, str]  # lo que MANDAMOS a pey
+InMetadata = dict[str, Any]  # lo que pey DEVUELVE: números y objetos anidados (externalMetadata), PAY-036
 
 
 class _Pey(BaseModel):
@@ -73,11 +74,11 @@ class PaymentLinkCreateResponse(_Pey):  # UNVERIFIED
     status: Optional[str] = None
 
 
-class TransactionResponse(_Pey):  # UNVERIFIED: GET /transaction/{id}
-    transactionId: str
+class TransactionResponse(_Pey):  # GET /transaction/{id}: verificado 2026-12-08 (PAY-003)
+    transactionId: str = Field(validation_alias=AliasChoices("transactionId", "id"))
     status: Optional[str] = None  # PENDING / PAID según otros equipos
     amount: Optional[float] = None
-    metadata: Metadata = Field(default_factory=dict)
+    metadata: InMetadata = Field(default_factory=dict)
 
 
 class PeyTransaction(_Pey):
@@ -87,7 +88,7 @@ class PeyTransaction(_Pey):
     amount: float
     amountBreakdown: Optional[dict] = None
     applicationFee: Optional[float] = None
-    metadata: Metadata = Field(default_factory=dict)
+    metadata: InMetadata = Field(default_factory=dict)
 
 
 class CodiQrPaymentReceived(_Pey):
@@ -97,7 +98,7 @@ class CodiQrPaymentReceived(_Pey):
     codiQrId: str  # = Cobro.idc
     concept: Optional[str] = None
     datePaid: int
-    metadata: Metadata = Field(default_factory=dict)
+    metadata: InMetadata = Field(default_factory=dict)
     numRef: Optional[str] = None
     transactionId: str
     bankAccountId: Optional[str] = None
@@ -109,7 +110,7 @@ class CodiPnPaymentReceived(_Pey):  # sin codiId: conciliar por transactionId
     apiKeyId: str
     concept: Optional[str] = None
     datePaid: int
-    metadata: Metadata = Field(default_factory=dict)
+    metadata: InMetadata = Field(default_factory=dict)
     numRef: Optional[str] = None
     transactionId: str
     bankAccountId: Optional[str] = None
