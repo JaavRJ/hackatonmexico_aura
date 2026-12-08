@@ -31,10 +31,12 @@ import androidx.core.content.ContextCompat
 import com.aura.mvp.BuildConfig
 import com.aura.mvp.R
 import com.aura.mvp.engine.AuraContainer
+import com.aura.mvp.payments.PaymentsModule
 import com.aura.mvp.presentation.theme.AuraTheme
 import com.aura.mvp.system.accessibility.AuraAccessibilityService
 import com.aura.mvp.system.window.ConserjeAndroidService
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -57,21 +59,33 @@ fun MainScreen() {
     val context = LocalContext.current
     var section by remember { mutableStateOf("inicio") }
     BackHandler(enabled = section != "inicio") { section = "inicio" }
+    val rolePrefs = remember { com.aura.mvp.payments.ui.RolePrefs.from(context) }
+    var rolConfigured by remember { mutableStateOf(rolePrefs.isConfigured) }
+    if (!rolConfigured || section == "rol") {
+        BackHandler(enabled = rolConfigured) { section = "inicio" }
+        com.aura.mvp.payments.ui.RoleScreen(rolePrefs, onDone = { _, _ -> rolConfigured = true; section = "inicio" })
+        return
+    }
+    val usuarioPagos = PaymentsModule.resolveUsuario(rolePrefs.celular)
     val voicePayment by AuraContainer.paymentsRequests.current.collectAsState()
     voicePayment?.let { req ->
         com.aura.mvp.payments.ui.PaymentsRequestHost(
             request = req,
             api = com.aura.mvp.payments.PaymentsModule.api,
-            usuario = com.aura.mvp.payments.PaymentsModule.USUARIO,
+            usuario = usuarioPagos,
             speak = { AuraContainer.voiceOutput.speak(it) },
             onDone = { AuraContainer.paymentsRequests.clear() }
         )
         return
     }
+    if (section == "pagar" && rolePrefs.role == com.aura.mvp.payments.ui.Role.TUTOR) {
+        TutorEntry(rolePrefs.celular.orEmpty(), onBack = { section = "inicio" })
+        return
+    }
     if (section == "pagar") {
         com.aura.mvp.payments.ui.PayScreen(
             api = com.aura.mvp.payments.PaymentsModule.api,
-            usuario = com.aura.mvp.payments.PaymentsModule.USUARIO,
+            usuario = usuarioPagos,
             speak = { AuraContainer.voiceOutput.speak(it) },
             onClose = { section = "inicio" }
         )
@@ -171,6 +185,9 @@ fun MainScreen() {
             LocalModelSection(AuraContainer.localModelManager, AuraContainer.assistantPreferences)
             ReplySuggestionsSection(AuraContainer.assistantPreferences)
             SimpleModeSection(AuraContainer.assistantPreferences)
+            OutlinedButton(onClick = { section = "rol" }, modifier = Modifier.fillMaxWidth().heightIn(min = 68.dp)) {
+                Text("Rol y celular de AURA Pay")
+            }
             OutlinedButton(onClick = { section = "configuracion" }, modifier = Modifier.fillMaxWidth().heightIn(min = 68.dp)) {
                 Text("Configurar AURA")
             }
@@ -215,5 +232,49 @@ private fun SetupCard(number: String, title: String, description: String, ready:
             if (ready) Text("Activado", color = colors.secondary, fontWeight = FontWeight.SemiBold)
             else Button(onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) { Text(action) }
         }
+    }
+}
+
+/** Tutor: pide el celular de la persona supervisada, busca su vínculo en el círculo y abre [com.aura.mvp.payments.ui.TutorScreen]. */
+@Composable
+private fun TutorEntry(tutorCelular: String, onBack: () -> Unit) {
+    BackHandler { onBack() }
+    var supervisado by remember { mutableStateOf("") }
+    var vinculo by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val client = remember { com.aura.mvp.payments.ui.HttpTutorClient(BuildConfig.PAY_BASE_URL) }
+    val v = vinculo
+    if (v != null) {
+        com.aura.mvp.payments.ui.TutorScreen(client, v, tutorCelular)
+        return
+    }
+    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("¿A quién supervisas?", style = MaterialTheme.typography.headlineSmall)
+        OutlinedTextField(
+            value = supervisado, onValueChange = { supervisado = it; error = null }, singleLine = true,
+            label = { Text("Celular de la persona (10 dígitos)") }, modifier = Modifier.fillMaxWidth(),
+        )
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        Button(
+            enabled = !loading,
+            onClick = {
+                val u = com.aura.mvp.payments.ui.RolePrefs.normalizeCelular(supervisado)
+                if (u == null) { error = "Escribe un celular de 10 dígitos."; return@Button }
+                loading = true
+                scope.launch {
+                    try {
+                        val r = PaymentsModule.api.circle(u)
+                        val id = PaymentsModule.vinculoDe(r.respaldos, tutorCelular)
+                        if (id == null) error = "Tu celular no está en el círculo de esa persona." else vinculo = id
+                    } catch (e: kotlinx.coroutines.CancellationException) { throw e
+                    } catch (_: Exception) { error = "No se pudo consultar el círculo. Intenta de nuevo." }
+                    loading = false
+                }
+            },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        ) { Text("Continuar") }
+        OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Volver") }
     }
 }

@@ -175,7 +175,7 @@ object AuraContainer {
             PaymentsModule.api, HttpChargeClient(BuildConfig.PAY_BASE_URL), messenger, RequestsSellConfirmer(paymentsRequests),
         )
         AuraPaymentsVoiceHandler(
-            usuario = PaymentsModule.USUARIO,
+            usuario = PaymentsModule.usuario(appContext),
             api = PaymentsModule.api,
             requests = paymentsRequests,
             scope = appScope,
@@ -183,7 +183,7 @@ object AuraContainer {
             openApp = { openMainActivity() },
             startGoal = { goal -> coreEngine.send(EngineEvent.Goal(goal)) },
             openUrl = { url -> openUrlInBrowser(url) },
-            sellRunner = { intent -> sellItem.run(PaymentsModule.USUARIO, intent) },
+            sellRunner = { intent -> sellItem.run(PaymentsModule.usuario(appContext), intent) },
             backendAvailable = backend,
             baseUrl = BuildConfig.PAY_BASE_URL,
         )
@@ -229,7 +229,7 @@ object AuraContainer {
         val guard = ProtectionGuard(
             source = ChatNotifications,
             flow = VerifyFlow(HttpVerifyClient(BuildConfig.PAY_BASE_URL), voiceOutput::speak),
-            usuario = { PaymentsModule.USUARIO },
+            usuario = { PaymentsModule.usuario(appContext) },
         )
         appScope.launch {
             ChatNotifications.chats.collect { chat ->
