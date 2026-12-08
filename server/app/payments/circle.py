@@ -92,13 +92,30 @@ def invitar(usuario: str, nombre: str, celular: str, expiration: int = MIN_EXPIR
             return existente, pago
         v = Vinculo(id=f"vn_{uuid.uuid4().hex[:12]}", usuario=usuario, respaldo=celular)
         _vinculos[v.id] = v
-        _info[v.id] = {"nombre": nombre, "celular": celular, "pago": pago.id}
+        _info[v.id] = {"nombre": nombre, "celular": celular, "pago": pago.id,
+                       "orden": 1 + max((_info[x.id]["orden"] for x in _vinculos.values()
+                                         if x.usuario == usuario and x.id != v.id), default=0)}
         return v, pago
 
 
 def listar(usuario: str) -> list[dict]:
+    """Respaldos del usuario en orden de prioridad (el primero cobra primero; ver `ordenar`)."""
     refrescar()
     with _lock:
+        mios = sorted((v for v in _vinculos.values() if v.usuario == usuario), key=lambda v: _info[v.id]["orden"])
         return [{"vinculo_id": v.id, "nombre": _info[v.id]["nombre"],
-                 "celular": _info[v.id]["celular"], "estado": v.estado}
-                for v in _vinculos.values() if v.usuario == usuario]
+                 "celular": _info[v.id]["celular"], "estado": v.estado} for v in mios]
+
+
+def ordenar(usuario: str, vinculo_ids: list[str]) -> bool:
+    """Fija la prioridad de los respaldos: los ids dados van primero, en ese orden; el resto conserva su lugar.
+    False si algún id no es un respaldo de `usuario`."""
+    with _lock:
+        mios = sorted((v for v in _vinculos.values() if v.usuario == usuario), key=lambda v: _info[v.id]["orden"])
+        ids = {v.id for v in mios}
+        if len(set(vinculo_ids)) != len(vinculo_ids) or not set(vinculo_ids) <= ids:
+            return False
+        resto = [v.id for v in mios if v.id not in vinculo_ids]
+        for i, vid in enumerate([*vinculo_ids, *resto], start=1):
+            _info[vid]["orden"] = i
+        return True
