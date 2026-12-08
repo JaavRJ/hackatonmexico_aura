@@ -78,13 +78,22 @@ object PaymentsVoiceParser {
         "nuera", "yerno", "amiga", "amigo", "vecina", "vecino",
     )
     private val BACKUP_NAME = listOf(
-        Regex("""respaldo\s+(?:es|sera|va a ser)\s+(.+)$""", RegexOption.IGNORE_CASE),
-        Regex("""(?:agrega|anota|pon|registra|quiero)\w*\s+(?:a\s+)?(.+?)\s+(?:como|de)\s+(?:mi\s+)?respaldo""", RegexOption.IGNORE_CASE),
-        Regex("""(?<!\p{L})que\s+(.+?)\s+(?:sea|va a ser|es)\s+mi\s+respaldo""", RegexOption.IGNORE_CASE),
-        Regex("""^(.+?)\s+(?:sea|va a ser|es)\s+mi\s+respaldo""", RegexOption.IGNORE_CASE),
+        Regex("""^(?:mi\s+)?respaldo\s+(?:es|ser[aá]|va a ser)\s+(.+)$""", RegexOption.IGNORE_CASE),
+        Regex("""^(?:quiero\s+|puedes\s+|por favor\s+)?(?:agrega|anota|pon|registra)\w*\s+(?:a\s+)?(.+?)\s+(?:como|de)\s+(?:mi\s+)?respaldo$""", RegexOption.IGNORE_CASE),
+        Regex("""^(?:quiero\s+)?que\s+(.+?)\s+(?:sea|va a ser|es)\s+mi\s+respaldo$""", RegexOption.IGNORE_CASE),
+        Regex("""^(.+?)\s+(?:sea|va a ser|es)\s+mi\s+respaldo$""", RegexOption.IGNORE_CASE),
     )
-    private val CHARGE_VERB = Regex("""\bc[oó]br(?:a|ale|ame|ar|arle|o)\b""", RegexOption.IGNORE_CASE)
-    private val PAY_VERB = Regex("""\b(?:pagar|paga|pago|pagame|pagale|quiero pagar|voy a pagar)\b""", RegexOption.IGNORE_CASE)
+    private const val LEAD = """(?:(?:por favor|quiero|quisiera|necesito|voy a|puedes|me ayudas a)\s+)*"""
+    private val CHARGE_CMD = Regex("""^${LEAD}(c[oó]br(?:ale|ame|arle|arme)|c[oó]bra|cobrar)\b(.*)$""", RegexOption.IGNORE_CASE)
+    private val SELL_CMD = Regex("""^${LEAD}(?:vende|vender|vendo)\b(.*)$""", RegexOption.IGNORE_CASE)
+    private val SELL_PLATFORM = Regex(
+        """\b(facebook|marketplace|mercado libre|mercadolibre|olx|amazon|ebay|instagram|tiktok|whatsapp|internet|linea|segunda mano)\b""",
+    )
+    private val BUY_CMD = Regex("""^${LEAD}(?:pide|pideme|compra|comprar|ordena)\b(.*)$""", RegexOption.IGNORE_CASE)
+    private val BUY_SHOP = Regex("""\b(tortillas?|don pepe)\b""")
+    private val PAY_CMD = Regex(
+        """^(?:por favor )?(?:(?:quiero|quisiera|necesito|voy a) )?(?:pagar|paga)(?: (?:con (?:qr|codigo qr|mi respaldo|el qr)|esto|aqui|ahora|ahorita))?(?: por favor)?$|^escanea(?: el)?(?: qr)? para pagar$""",
+    )
     private val CHARGE_TARGET = Regex(
         """(?:^|\s)a\s+((?![\d$])\p{L}[\p{L}\s]*?)(?=\s+[\d$]|\s+por\b|\s+de\b|\s+pesos\b|$)""", RegexOption.IGNORE_CASE,
     )
@@ -94,14 +103,25 @@ object PaymentsVoiceParser {
         val text = utterance.trim().trimEnd('.', '!', '?')
         if (text.isEmpty()) return null
         val n = norm(text)
-        if (Regex("""\bvend[eoa]r?\b""").containsMatchIn(n)) {
+        // Todo disparador va al inicio de la frase: "haz un respaldo de mis fotos" o "paga mi recibo" son del motor.
+        if (SELL_CMD.matches(n)) {
+            if (SELL_PLATFORM.containsMatchIn(n)) return null
             SellParser.parse(text)?.let { return PaymentsVoiceAction.Sell(it) }
             return PaymentsVoiceAction.NeedInfo("vender", "¿Qué vendes y en cuánto?")
         }
-        if (n.contains("respaldo")) return parseBackup(text)
-        if (CHARGE_VERB.containsMatchIn(n)) return parseCharge(text)
-        if (TiendaTask.matches(text)) return PaymentsVoiceAction.Buy(TiendaTask.goal())
-        if (PAY_VERB.containsMatchIn(n)) return PaymentsVoiceAction.OpenPay
+        if (BACKUP_NAME.any { it.containsMatchIn(n) }) return parseBackup(text)
+        CHARGE_CMD.find(n)?.let { m ->
+            // "cóbrale a Juan" pregunta el monto; "cobra la tarea" (sin cliente ni monto) no es de pagos.
+            val clitic = m.groupValues[1].let { it.endsWith("le") || it.endsWith("me") || it.endsWith("rle") || it.endsWith("rme") }
+            val rest = m.groupValues[2]
+            if (VoiceAmount.extract(text) != null || clitic || rest.isBlank() || rest.startsWith(" a ")) return parseCharge(text)
+            return null
+        }
+        BUY_CMD.find(n)?.let { m ->
+            if (BUY_SHOP.containsMatchIn(m.groupValues[1])) return PaymentsVoiceAction.Buy(TiendaTask.goal())
+            return null
+        }
+        if (PAY_CMD.matches(n)) return PaymentsVoiceAction.OpenPay
         return null
     }
 
