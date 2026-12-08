@@ -11,3 +11,4 @@
 ## History
 - 1796761583 | CLAIMED | jaavrj-1 | claim; next: copiar la lógica de `static/caja/` y parametrizarla por negocio.
 - 1796761904 | REVIEW | jaavrj-1 | done; PR https://github.com/JaavRJ/hackatonmexico_aura/compare/main...feat/pay-025; evidence: pytest tests/test_negocio_web.py: 5 passed; browser pane 375px: alta->caja->QR 345px->Pagado OK (fetch mocked); reviewer: -
+- 1796763560 | REVIEW | reviewer-1 | review; approve; SHA 56b97ac1667ecfbec22631e66aaf11c9d041ced9; reviewer reviewer-1
