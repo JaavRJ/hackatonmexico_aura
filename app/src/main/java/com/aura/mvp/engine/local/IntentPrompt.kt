@@ -19,9 +19,9 @@ object IntentPrompt {
         Eres el clasificador de intenciones de AURA, un asistente de voz para personas mayores.
         Recibes una frase y respondes SOLO con un objeto JSON, sin texto extra ni markdown:
         {"intencion":"...","app":"...","parametros":{...}}
-        "intencion": abrir_app, enviar_mensaje, buscar u otro.
+        "intencion": abrir_app, enviar_mensaje, buscar, pagar, cobrar, vender, comprar, respaldo u otro.
         "app": nombre de la app (WhatsApp, YouTube...) o null.
-        "parametros": enviar_mensaje {"contacto","mensaje"}; buscar {"consulta"}; los demas {}.
+        "parametros": enviar_mensaje {"contacto","mensaje"}; buscar {"consulta"}; cobrar {"contacto"}; vender {"producto","contacto"}; comprar {"producto"}; respaldo {"contacto"}; los demas {}. Nunca calcules montos: el monto no va en parametros.
         Ejemplos:
         "abre WhatsApp" -> {"intencion":"abrir_app","app":"WhatsApp","parametros":{}}
         "mándale a Laura que ya llegué" -> {"intencion":"enviar_mensaje","app":"WhatsApp","parametros":{"contacto":"Laura","mensaje":"ya llegué"}}
@@ -30,6 +30,11 @@ object IntentPrompt {
         "quiero ver mis fotos" -> {"intencion":"abrir_app","app":"Fotos","parametros":{}}
         "pon la cámara" -> {"intencion":"abrir_app","app":"Cámara","parametros":{}}
         "busca recetas de mole" -> {"intencion":"buscar","app":null,"parametros":{"consulta":"recetas de mole"}}
+        "cóbrale a Juan" -> {"intencion":"cobrar","app":null,"parametros":{"contacto":"Juan"}}
+        "vende la bici" -> {"intencion":"vender","app":null,"parametros":{"producto":"la bici"}}
+        "mi respaldo es mi hija Laura" -> {"intencion":"respaldo","app":null,"parametros":{"contacto":"Laura"}}
+        "pide mis tortillas" -> {"intencion":"comprar","app":null,"parametros":{"producto":"tortillas"}}
+        "quiero pagar" -> {"intencion":"pagar","app":null,"parametros":{}}
         "qué hora es" -> {"intencion":"otro","app":null,"parametros":{}}
     """.trimIndent()
 
@@ -48,17 +53,31 @@ object IntentPrompt {
     )
 
     /**
+     * Intenciones de pagos (PAY-011). [IntentKind] vive en engine/contracts y es exhaustivo en las politicas de ruta,
+     * asi que llegan como [IntentKind.OTHER] con `params["pago"]` = pagar|cobrar|vender|comprar|respaldo.
+     * El enrutado esta en `payments.voice.PaymentsVoiceRouter`; los montos se leen de la frase, no del modelo.
+     */
+    const val PAYMENT_PARAM = "pago"
+    val PAYMENT_INTENTS = setOf("pagar", "cobrar", "vender", "comprar", "respaldo")
+
+    /**
      * Lee la salida del modelo. Tolera cercas de markdown y texto alrededor.
      * Devuelve null si falta `intencion`, está fuera del catálogo, `parametros` no es objeto
      * o es `abrir_app` sin `app`.
      */
     fun parse(output: String): ParsedIntent? {
         val obj = extractObject(output) ?: return null
-        val kind = kinds[obj["intencion"].nonBlankString()?.lowercase()] ?: return null
+        val name = obj["intencion"].nonBlankString()?.lowercase()
+        val payment = name?.takeIf { it in PAYMENT_INTENTS }
+        val kind = if (payment != null) IntentKind.OTHER else kinds[name] ?: return null
         val params = obj["parametros"] as? JsonObject ?: return null
         val app = obj["app"].nonBlankString()?.takeIf { it.lowercase() !in NULL_TEXTS }
         if (kind == IntentKind.OPEN_APP && app == null) return null
-        val cleanParams = params.mapNotNull { (k, v) -> v.nonBlankString()?.let { k to it } }.toMap()
+        var cleanParams = params.mapNotNull { (k, v) -> v.nonBlankString()?.let { k to it } }.toMap()
+        if (payment != null) {
+            // el monto nunca viene del modelo
+            cleanParams = (cleanParams - "monto" - "amount") + (PAYMENT_PARAM to payment)
+        }
         return ParsedIntent(kind, app, cleanParams)
     }
 
