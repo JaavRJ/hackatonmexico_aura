@@ -4,6 +4,7 @@ Se lee la variable en cada conexión: los tests usan una base temporal y "reinic
 """
 import os
 import sqlite3
+import tempfile
 from pathlib import Path
 
 from app.config import SERVER_DIR
@@ -22,7 +23,12 @@ CREATE INDEX IF NOT EXISTS cobros_idc ON cobros(idc);
 
 
 def db_path() -> Path:
-    return Path(os.environ.get("AURA_DB_PATH") or DEFAULT_PATH)
+    env = os.environ.get("AURA_DB_PATH")
+    if env:
+        return Path(env)
+    if os.environ.get("PYTEST_CURRENT_TEST"):  # PAY-034: los tests sin AURA_DB_PATH no ensucian server/data/
+        return Path(tempfile.gettempdir()) / "aura-tests" / "aura.db"
+    return DEFAULT_PATH
 
 
 def connect() -> sqlite3.Connection:

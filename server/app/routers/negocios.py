@@ -3,9 +3,12 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from app.payments import negocios
+from app.payments import negocios, rules
 
 router = APIRouter(tags=["negocios"])
+
+# PAY-034: las reglas rechazan comercios que no estan dados de alta en AURA.
+rules.set_registro_lookup(negocios.existe)
 
 
 class NegocioAlta(BaseModel):
