@@ -55,3 +55,121 @@ Append-only; added to .uak/TASKS.md from main. Why: adding tasks never waits for
 - **Acceptance:**
   - Decodificador QR con zxing-core (dependencia aprobada por el humano en chat) y conectar ScreenQrPayAgent en AURA
 - **Verify:** `cd server && python -m pytest -q tests/test_tienda.py`
+## PAY-024 · Negocios: alta multi-negocio guardada en disco, cobros a la CLABE del equipo
+
+- **Type:** feature
+- **Priority:** P0
+- **Estimate:** 60 min
+- **Rubric / Spec:** C1, C2 · plan acordado 2026-12-08 (cada negocio se da de alta; demo: todo cobra a la cuenta CoDi de la clave del equipo)
+- **Depends on:** None
+- **Uses contract:** PAY-002
+- **Paths:** server/app/payments/negocios.py, server/app/payments/db.py, server/app/routers/negocios.py, server/app/payments/caja.py, server/app/schemas/negocios.py, server/tests/test_negocios.py
+- **Freeze-Allowed:** no
+- **Acceptance:**
+  - `POST /negocios` da de alta un negocio (nombre, celular de 10 dígitos, CLABE opcional solo guardada) y devuelve `id` (slug) y `token` de caja; `GET /negocios/{id}` lo devuelve sin el token.
+  - Negocios y cobros de caja se guardan en SQLite (`AURA_DB_PATH`, por defecto `server/data/aura.db`) y sobreviven a reiniciar la app; los tests usan una base temporal.
+  - `caja.crear_cobro(comercio, …)` rechaza comercios no registrados (404) salvo `don-pepe`, que se siembra al arrancar.
+  - Todos los QR y push salen sin `bankAccountId`: el dinero cae en la cuenta CoDi de la clave del equipo (sin cuentas concentradoras de terceros).
+- **Verify:** `cd server && python -m pytest -q tests/test_negocios.py tests/test_caja.py`
+- **Next step:** escribir `test_negocios.py` (alta, persistencia al recrear la app, comercio desconocido → 404).
+
+## PAY-025 · AURA Negocio: web instalable (PWA) para cualquier negocio
+
+- **Type:** feature
+- **Priority:** P0
+- **Estimate:** 60 min
+- **Rubric / Spec:** C1, C4 · plan acordado 2026-12-08 (Android y iPhone vía "Agregar a inicio")
+- **Depends on:** None
+- **Uses contract:** PAY-024
+- **Paths:** server/app/static/negocio/, server/tests/test_negocio_web.py
+- **Freeze-Allowed:** no
+- **Acceptance:**
+  - `/static/negocio/` tiene manifest, service worker e íconos; Chrome Android y Safari iOS la pueden instalar.
+  - Pantalla de alta (nombre, celular) que llama `POST /negocios` y guarda el token en el dispositivo.
+  - Caja: el tendero escribe el monto, sale el QR CoDi grande y el estado pasa a "Pagado" en vivo cuando llega el webhook.
+  - Probada en un navegador real (Playwright) con movimiento reducido, en viewport móvil.
+- **Verify:** `cd server && python -m pytest -q tests/test_negocio_web.py`
+- **Next step:** copiar la lógica de `static/caja/` y parametrizarla por negocio.
+
+## PAY-026 · Respaldos en orden: si el primero no paga, se cobra al siguiente
+
+- **Type:** feature
+- **Priority:** P1
+- **Estimate:** 45 min
+- **Rubric / Spec:** C2, C3 · plan acordado 2026-12-08
+- **Depends on:** None
+- **Uses contract:** PAY-002
+- **Paths:** server/app/payments/circle.py, server/app/payments/delegate.py, server/app/routers/circle.py, server/tests/test_cascada.py
+- **Freeze-Allowed:** no
+- **Acceptance:**
+  - Un usuario puede tener varios respaldos verificados con orden (`prioridad`).
+  - El escaneo cobra al primero; se pasa al siguiente SOLO cuando el push anterior vence o es rechazado (nunca dos push vivos del mismo cobro), así no pagan dos.
+  - Con el pey simulado, la cascada se puede acelerar por configuración para la demo; con pey real usa `expiration` ≥ 360 s.
+- **Verify:** `cd server && python -m pytest -q tests/test_cascada.py tests/test_delegate.py tests/test_circle.py`
+- **Next step:** test con dos respaldos: el primero vence → push al segundo; el primero paga → no hay segundo push.
+
+## PAY-027 · AURA Pay: elegir rol al abrir (Voy a pagar / Soy tutor) sin usuario fijo
+
+- **Type:** feature
+- **Priority:** P1
+- **Estimate:** 45 min
+- **Rubric / Spec:** C4 · plan acordado 2026-12-08 (sin login; se quita el usuario fijo `laura`)
+- **Depends on:** None
+- **Uses contract:** PAY-002
+- **Paths:** app/src/main/java/com/aura/mvp/payments/ui/RoleScreen.kt, app/src/main/java/com/aura/mvp/payments/ui/RolePrefs.kt, app/src/main/java/com/aura/mvp/payments/PaymentsModule.kt, app/src/test/java/com/aura/mvp/payments/ui/RolePrefsTest.kt
+- **Freeze-Allowed:** no
+- **Acceptance:**
+  - Primera vez: elegir "Voy a pagar" o "Soy tutor" y escribir el celular; se guarda y se puede cambiar en ajustes.
+  - El usuario de los pagos sale de ese celular, no de la constante `laura`.
+- **Verify:** `./gradlew :app:testDebugUnitTest --tests "com.aura.mvp.payments.ui.RolePrefsTest"`
+- **Next step:** `RolePrefs` con DataStore y su test.
+
+## PAY-028 · Modo Tutor: límites y bloqueo de negocios desde AURA Pay
+
+- **Type:** feature
+- **Priority:** P1
+- **Estimate:** 60 min
+- **Rubric / Spec:** C2, C4 · plan acordado 2026-12-08 (cualquier negocio de AURA, con límites y bloqueos)
+- **Depends on:** None
+- **Uses contract:** PAY-027
+- **Paths:** server/app/payments/rules.py, server/app/routers/rules.py, server/tests/test_rules_bloqueo.py, app/src/main/java/com/aura/mvp/payments/ui/TutorScreen.kt
+- **Freeze-Allowed:** no
+- **Acceptance:**
+  - Regla por defecto: se permite cualquier negocio registrado en AURA, con máximo por pago y por día.
+  - El tutor puede bloquear negocios concretos; un negocio bloqueado → `NECESITA_PERMISO`.
+  - En modo Tutor, AURA Pay muestra los últimos pagos y permite editar límites y bloqueos.
+- **Verify:** `cd server && python -m pytest -q tests/test_rules_bloqueo.py tests/test_rules.py`
+- **Next step:** test de bloqueo en `rules.evaluate`.
+
+## PAY-029 · Pagar desde iPhone: lector QR en la web de pagar
+
+- **Type:** feature
+- **Priority:** P1
+- **Estimate:** 30 min
+- **Rubric / Spec:** C4 · plan acordado 2026-12-08 (el jurado puede no tener Android)
+- **Depends on:** None
+- **Uses contract:** None
+- **Paths:** server/app/static/pagar/, server/tests/test_pagar_web.py
+- **Freeze-Allowed:** no
+- **Acceptance:**
+  - Si el navegador no tiene `BarcodeDetector` (Safari iOS), escanea con jsQR copiado en `static/pagar/vendor/` (dependencia nueva: requiere OK del humano antes de agregarla).
+  - La página es instalable (manifest) y funciona por HTTPS en el deploy.
+- **Verify:** `cd server && python -m pytest -q tests/test_pagar_web.py`
+- **Next step:** pedir al humano el OK de jsQR (licencia Apache-2.0).
+
+## PAY-030 · Entrega v2: video, textos y declaración con el flujo nuevo
+
+- **Type:** docs
+- **Priority:** P0
+- **Estimate:** 45 min
+- **Rubric / Spec:** reglas 10.1 (video ≤ 3 min con cobro CoDi real, demo pública, ≤ 500 y ≤ 1000 palabras, componentes previos)
+- **Depends on:** PAY-003
+- **Uses contract:** PAY-024, PAY-025
+- **Paths:** docs/entrega/, docs/demo/
+- **Freeze-Allowed:** yes
+- **Acceptance:**
+  - El guion y el video muestran: negocio crea cobro → usuario escanea → respaldo recibe CoDi real → webhook → "Pagado".
+  - Descripción e instrucciones actualizadas a multi-negocio, Modo Tutor y web iPhone; componentes previos declarados.
+  - Video grabado antes del 14 de diciembre (entran nuevas reglas de CoDi).
+- **Verify:** `test -s docs/entrega/descripcion.md && test -s docs/demo/guion.md`
+- **Next step:** actualizar el guion después de que PAY-003 pase.
