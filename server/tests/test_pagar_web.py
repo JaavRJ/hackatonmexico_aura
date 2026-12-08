@@ -66,3 +66,29 @@ def test_pagar_instalable_manifest_y_meta_apple():
         m = json.loads(r.text)
         assert m["display"] == "standalone" and m["start_url"] and m["name"]
         assert m["icons"] and c.get("/static/pagar/" + m["icons"][0]["src"]).status_code == 200
+
+
+def test_pagar_iconos_png_servidos_como_image_png():
+    import struct
+    with TestClient(create_app()) as c:
+        for nombre, lado in (("apple-touch-icon.png", 180), ("icon-192.png", 192), ("icon-512.png", 512)):
+            r = c.get("/static/pagar/" + nombre)
+            assert r.status_code == 200, nombre
+            assert r.headers["content-type"].startswith("image/png"), nombre
+            assert r.content[:8] == b"\x89PNG\r\n\x1a\n", nombre
+            w, h = struct.unpack(">II", r.content[16:24])
+            assert (w, h) == (lado, lado), nombre
+
+
+def test_pagar_manifest_lista_iconos_png_192_y_512():
+    import json
+    with TestClient(create_app()) as c:
+        m = json.loads(c.get("/static/pagar/manifest.webmanifest").text)
+    pngs = {i["src"]: i["sizes"] for i in m["icons"] if i["type"] == "image/png"}
+    assert pngs.get("icon-192.png") == "192x192"
+    assert pngs.get("icon-512.png") == "512x512"
+
+
+def test_pagar_apple_touch_icon_es_png():
+    html = page()
+    assert 'rel="apple-touch-icon" href="apple-touch-icon.png"' in html
