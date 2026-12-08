@@ -1,17 +1,16 @@
 # STATE
 
 Phase: execution
-Updated: 1796688513
+Updated: 1796688594
 AVAILABLE: PAY-003 PAY-004 PAY-018 PAY-019 PAY-020 
 CLAIMED: -
 BLOCKED: -
-REVIEW: PAY-011 PAY-016 
-INTEGRATED: PAY-001 PAY-002 PAY-005 PAY-006 PAY-007 PAY-008 PAY-009 PAY-010 PAY-012 PAY-013 PAY-014 PAY-015 PAY-017 
+REVIEW: PAY-011 
+INTEGRATED: (14; last 12) ... PAY-005 PAY-006 PAY-007 PAY-008 PAY-009 PAY-010 PAY-012 PAY-013 PAY-014 PAY-015 PAY-016 PAY-017 
 CANCELLED: -
 
 Claims (first 24; status --task ID shows detail):
 PAY-011 | REVIEW | bld-9 | until 1796626845
-PAY-016 | REVIEW | bld-5 | until 1796626748
 
 Blockers: BLOCKED tasks; use status --task ID --summary.
 Current decisions (last 5):
