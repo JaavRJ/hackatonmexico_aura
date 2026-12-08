@@ -70,3 +70,27 @@ def test_cobro_sin_bank_account_y_persiste(env):
     with TestClient(create_app()) as c2:
         assert c2.get(f"/api/caja/{nid}/cobros/{d['saleId']}").status_code == 200
         assert caja.find_by_idc(d["idc"]).sale_id == d["saleId"]
+
+
+def test_rules_rechaza_comercio_no_registrado_y_acepta_alta(monkeypatch, tmp_path):
+    monkeypatch.setenv("AURA_DB_PATH", str(tmp_path / "aura.db"))
+    from datetime import datetime
+    from app.payments import negocios, rules
+    from app.schemas import Regla
+    import app.routers.negocios  # noqa: F401  registra el lookup
+    rules.reset()
+    rules.set_registro_lookup(negocios.existe)
+    try:
+        ahora = datetime(2026, 1, 1, 12, 0)
+        assert not rules.check(Regla(vinculo="v"), 10, "fantasma", ahora, 0).permitido
+        assert rules.check(Regla(vinculo="v"), 10, "don-pepe", ahora, 0).permitido
+        n = negocios.alta("Tacos Lupe", "5512345678")
+        assert rules.check(Regla(vinculo="v"), 10, n["id"], ahora, 0).permitido
+    finally:
+        rules.reset()
+
+
+def test_db_path_en_tests_no_usa_server_data(monkeypatch):
+    monkeypatch.delenv("AURA_DB_PATH", raising=False)
+    from app.payments import db
+    assert db.db_path() != db.DEFAULT_PATH
