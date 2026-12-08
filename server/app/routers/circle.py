@@ -33,7 +33,7 @@ def ordenar(usuario: str, body: OrdenRequest) -> CircleListResponse:
 @router.post("/api/circle/pago/{pago_id}/rechazo")
 def rechazo(pago_id: str, x_respaldo_token: Optional[str] = Header(None)) -> dict:
     """El respaldo rechazó el push: se pasa al siguiente respaldo en orden (si hay).
-    Header X-Respaldo-Token = vinculoId del respaldo que recibió el push."""
+    Header X-Respaldo-Token = secreto del push entregado solo al respaldo."""
     try:
         r = delegate.rechazar(pago_id, x_respaldo_token)
     except delegate.RechazoNoAutorizado:

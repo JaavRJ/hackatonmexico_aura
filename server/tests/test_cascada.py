@@ -141,7 +141,7 @@ def test_rechazo_real_exige_token_del_respaldo(env):
     assert _rechazo(c, r["pagoId"]).status_code == 403  # sin token
     assert _rechazo(c, r["pagoId"], "otro").status_code == 403  # token ajeno
     assert len(pushes(fake)) == 1 and estado(c, r["pagoId"])["estado"] != "VENCIDO"
-    assert _rechazo(c, r["pagoId"], mama).json()["respaldo"] == "Papa"
+    assert _rechazo(c, r["pagoId"], delegate.token_rechazo(r["pagoId"])).json()["respaldo"] == "Papa"
     assert len(pushes(fake)) == 2
 
 
@@ -151,10 +151,10 @@ def test_rechazo_no_avanza_si_pey_no_confirma(env):
     r, _ = escanear(c)
     for st, falla in (("PENDING", False), ("PAID", False), (None, False), ("PENDING", True)):
         circle.set_pey(_RealPey(fake, st, falla))
-        assert _rechazo(c, r["pagoId"], mama).status_code == 409
+        assert _rechazo(c, r["pagoId"], delegate.token_rechazo(r["pagoId"])).status_code == 409
         assert len(pushes(fake)) == 1 and estado(c, r["pagoId"])["estado"] != "VENCIDO"
     circle.set_pey(_RealPey(fake, "CANCELLED"))
-    assert _rechazo(c, r["pagoId"], mama).status_code == 200
+    assert _rechazo(c, r["pagoId"], delegate.token_rechazo(r["pagoId"])).status_code == 200
     assert len(pushes(fake)) == 2
 
 
@@ -163,3 +163,15 @@ def test_rechazo_con_fakepey_conserva_demo(env):
     alta(c, fake, "Mama", MAMA), alta(c, fake, "Papa", PAPA)
     r, _ = escanear(c)
     assert _rechazo(c, r["pagoId"], "equivocado").status_code == 403  # token dado y malo: siempre 403
+
+
+def test_token_rechazo_es_secreto_y_no_es_el_vinculo(env):
+    c, store, fake = env
+    mama = alta(c, fake, "Mama", MAMA); alta(c, fake, "Papa", PAPA)
+    r, _ = escanear(c)
+    tok = delegate.token_rechazo(r["pagoId"])
+    assert tok and tok != mama and len(tok) >= 24
+    assert tok not in c.get("/api/circle/laura").text and tok not in str(estado(c, r["pagoId"]))
+    circle.set_pey(_RealPey(fake, "REJECTED"))
+    assert _rechazo(c, r["pagoId"], mama).status_code == 403  # el vinculoId público ya no sirve
+    assert _rechazo(c, r["pagoId"], tok).status_code == 200
