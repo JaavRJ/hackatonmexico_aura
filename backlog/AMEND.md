@@ -137,3 +137,22 @@ Append-only; the last section of an ID replaces its section in the backlog. Why:
   - `docs/webhook-e2e.md`: los 3 pasos manuales que solo el humano puede hacer (clave y secreto en Render, URL del webhook en el portal de pey, deploy) y cómo correr el script.
 - **Verify:** `cd server && python -m pytest -q tests/test_webhook_e2e.py`
 - **Next step:** test con httpx MockTransport para health, 401 y la espera de PAGADO.
+## PAY-030 · Entrega v2: video, textos y declaración con el flujo nuevo
+
+- **Type:** docs
+- **Priority:** P0
+- **Estimate:** 45 min
+- **Rubric / Spec:** reglas 10.1 (video ≤ 3 min con cobro CoDi real, demo pública, ≤ 500 y ≤ 1000 palabras, componentes previos)
+- **Depends on:** PAY-003
+- **Uses contract:** PAY-024, PAY-025
+- **Paths:** docs/entrega/, docs/demo/, IDEA.md
+- **Freeze-Allowed:** yes
+- **Acceptance:**
+  - El guion y el video muestran: negocio crea cobro → usuario escanea → respaldo recibe CoDi real → webhook → "Pagado".
+  - Descripción e instrucciones actualizadas a multi-negocio, Modo Tutor y web iPhone; componentes previos declarados.
+  - Video grabado antes del 14 de diciembre (entran nuevas reglas de CoDi).
+  - El guion y el video muestran el caso 1 (escaneo en caja → el respaldo paga → "Pagado") y el caso 2 (pedido por voz con el MCP → "sí" → pagado). Si PAY-043 no está en verde el 12 dic a las 14:00, el caso 2 va con MCP Inspector y capturas.
+  - Se quitan de `IDEA.md` §4 (paso 3), `docs/entrega/descripcion.md` y el guion las promesas de "QR de cualquier comercio" y "tomar el QR de la pantalla" (caso 3 descartado el 2026-12-09).
+  - Frase del pitch: "Cualquier wallet te deja pagar. AURA deja que alguien de confianza pague por ti, con sus reglas, sin que tú abras un banco."
+- **Verify:** `test -s docs/entrega/descripcion.md && test -s docs/demo/guion.md`
+- **Next step:** actualizar el guion después de que PAY-003 pase.
