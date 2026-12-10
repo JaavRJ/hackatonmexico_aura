@@ -250,3 +250,138 @@ Append-only; added to .uak/TASKS.md from main. Why: adding tasks never waits for
 - **Acceptance:**
   - Webhook real de pey: metadata trae números y objetos (422 evento desconocido)
 - **Verify:** `cd server && python -m pytest -q tests/test_schemas.py`
+## PAY-037 · Contrato: quién paga (`pagador: yo | respaldo`)
+
+- **Type:** contract
+- **Priority:** P0
+- **Estimate:** 45 min
+- **Rubric / Spec:** C2, C4 · casos 1 y 2
+- **Depends on:** None
+- **Uses contract:** PAY-002, PAY-008, PAY-028
+- **Paths:** server/app/schemas/api.py, server/app/payments/delegate.py, server/app/payments/rules.py, server/tests/test_pagador.py, app/src/main/java/com/aura/mvp/payments/api/PaymentsDtos.kt
+- **Freeze-Allowed:** no
+- **Acceptance:**
+  - `ScanRequest` acepta `pagador: "yo" | "respaldo"` (por defecto `respaldo`, así los clientes actuales no cambian).
+  - Con `yo`, el push CoDi va al celular del propio usuario. No necesita respaldo, pero sigue el mismo cobro, sin doble cobro y con el webhook.
+  - Regla del tutor `puedePagarSolo` (por defecto **false** si el usuario tiene respaldo): si es false, `yo` responde `NECESITA_PERMISO`. Así Sofi no se salta los límites de Laura.
+  - El DTO de Android tiene el campo nuevo. Se avisa con `uak msg impact:PAY-037 --kind contract` antes del push.
+- **Verify:** `cd server && python -m pytest -q tests/test_pagador.py tests/test_delegate.py tests/test_rules.py`
+- **Next step:** test: `yo` sin respaldo → push al propio celular; `yo` con `puedePagarSolo=false` → `NECESITA_PERMISO`.
+
+## PAY-038 · Quitar el caso 3: un QR desconocido invita a la tienda
+
+- **Type:** feature
+- **Priority:** P0
+- **Estimate:** 30 min
+- **Rubric / Spec:** C4 · AGENTS §1.6 (no prometer lo que no existe)
+- **Depends on:** None
+- **Uses contract:** PAY-008
+- **Paths:** app/src/main/java/com/aura/mvp/payments/ui/PayScreen.kt, app/src/main/java/com/aura/mvp/payments/external/, app/src/test/java/com/aura/mvp/payments/external/
+- **Freeze-Allowed:** no
+- **Acceptance:**
+  - Si `/api/pay/scan` responde `conocido: false`, AURA Pay muestra "Esta tienda no está en AURA" y un botón para compartir el enlace de alta de AURA Negocio (`/static/negocio/`). Ya no ofrece reenviar el QR al respaldo.
+  - `ExternalQrForwarder` deja de usarse desde la UI: se borra o se queda sin llamadas, con su test actualizado o retirado (no se editan tests para que pasen sin justificarlo en el PR).
+- **Verify:** `JAVA_HOME="C:/Program Files/Java/jdk-17" ./gradlew :app:testDebugUnitTest --tests "com.aura.mvp.payments.*"`
+- **Next step:** buscar dónde `PayScreen` llama a `ExternalQrForwarder` y cambiar esa rama.
+
+## PAY-039 · Spike: MCP montado en FastAPI y funcionando en Render
+
+- **Type:** spike
+- **Priority:** P0
+- **Estimate:** 30 min
+- **Rubric / Spec:** C3, C5 · caso 2
+- **Depends on:** None (OK del humano a `mcp`/`fastmcp` dado en chat 2026-12-09)
+- **Uses contract:** None
+- **Paths:** server/requirements.txt, server/app/main.py, server/app/mcp/__init__.py, server/tests/test_mcp_spike.py, docs/mcp.md
+- **Freeze-Allowed:** no
+- **Acceptance:**
+  - Una herramienta `ping` responde por HTTP en `/mcp` (Streamable HTTP), localmente y en el deploy de Render.
+  - Un test con el cliente MCP en memoria llama a `ping`.
+  - `docs/mcp.md` dice cómo conectarse con MCP Inspector. Si no se puede montar en Render en 30 min: **plan B** = las mismas funciones como herramientas normales del LLM, y en el pitch no se dice "MCP".
+- **Verify:** `cd server && python -m pytest -q tests/test_mcp_spike.py`
+- **Next step:** agregar la dependencia y probar `app.mount("/mcp", …)`. Las rutas se descubren solas, pero montar una app ASGI sí toca `main.py`: dejarlo dicho en el PR.
+
+## PAY-040 · Pedidos: separar el checkout de la tienda en una función por negocio
+
+- **Type:** feature
+- **Priority:** P0
+- **Estimate:** 30 min
+- **Rubric / Spec:** C1 · caso 2
+- **Depends on:** None
+- **Uses contract:** PAY-014, PAY-024
+- **Paths:** server/app/payments/pedidos.py, server/app/routers/tienda.py, server/tests/test_pedidos.py
+- **Freeze-Allowed:** no
+- **Acceptance:**
+  - `pedidos.catalogo(negocio)`, `pedidos.buscar(texto, negocio=None)` y `pedidos.crear(negocio, items)` → `{saleId, idc, qrString, total, items, expira}`. El total se calcula con el catálogo del servidor.
+  - `POST /api/tienda/checkout` sigue respondiendo igual (usa `pedidos.crear("don-pepe", …)`): `tests/test_tienda.py` pasa sin cambios.
+  - Un negocio sin catálogo o un producto desconocido → error claro (404 o 422).
+- **Verify:** `cd server && python -m pytest -q tests/test_pedidos.py tests/test_tienda.py`
+- **Next step:** mover `PRODUCTOS` y la lógica de `checkout` a `pedidos.py`.
+
+## PAY-041 · MCP de AURA Negocios: buscar y pedir, sin pagar
+
+- **Type:** feature
+- **Priority:** P0
+- **Estimate:** 45 min
+- **Rubric / Spec:** C3, C5 · caso 2
+- **Depends on:** PAY-039, PAY-040
+- **Uses contract:** PAY-040
+- **Paths:** server/app/mcp/negocios.py, server/tests/test_mcp_negocios.py, docs/mcp.md
+- **Freeze-Allowed:** no
+- **Acceptance:**
+  - Herramientas: `listar_negocios`, `buscar_productos(texto, negocio?)`, `crear_pedido(negocio, items[{id, cantidad}])` y `estado_pedido(saleId)`. Cada una tiene una descripción en español y un esquema estricto.
+  - **No hay herramienta para pagar.** `crear_pedido` no acepta precios ni montos, y su respuesta trae el `qrString` para que la app lo pague después del "sí".
+  - Un test con el cliente MCP en memoria recorre buscar → crear → estado (`ABIERTO`).
+- **Verify:** `cd server && python -m pytest -q tests/test_mcp_negocios.py`
+- **Next step:** registrar las 4 herramientas sobre `pedidos.py`.
+
+## PAY-042 · Asistente en el servidor: "pide X a Y" → pedido listo para confirmar
+
+- **Type:** feature
+- **Priority:** P1
+- **Estimate:** 60 min
+- **Rubric / Spec:** C3, C5 · caso 2
+- **Depends on:** PAY-041
+- **Uses contract:** PAY-041
+- **Paths:** server/app/asistente/, server/app/routers/asistente.py, server/tests/test_asistente.py
+- **Freeze-Allowed:** no
+- **Acceptance:**
+  - `POST /api/asistente/pedido {usuario, texto}` → `{respuesta, pedido?: {saleId, qrString, negocio, items, total}}`.
+  - **Por defecto es determinista:** reconoce "pide/compra/quiero <productos> a/en <negocio>" y llama a las herramientas del MCP con el cliente en memoria. El video no depende del LLM.
+  - Si hay clave (`GEMINI_API_KEY` o `GROQ_API_KEY` en el entorno), un LLM elige las herramientas, con máximo 4 pasos. Si falla o no hay clave, se usa el camino determinista.
+  - Nunca devuelve un pedido con un total que no venga de `pedidos.crear`.
+- **Verify:** `cd server && python -m pytest -q tests/test_asistente.py`
+- **Next step:** parser determinista y su test con "pide un kilo de tortillas a Don Pepe".
+
+## PAY-043 · AURA Pay: "pide mis tortillas" → confirmar → pagar
+
+- **Type:** feature
+- **Priority:** P0
+- **Estimate:** 60 min
+- **Rubric / Spec:** C4, C5 · caso 2
+- **Depends on:** PAY-037, PAY-042
+- **Uses contract:** PAY-037, PAY-042
+- **Paths:** app/src/main/java/com/aura/mvp/payments/order/, app/src/test/java/com/aura/mvp/payments/order/, app/src/main/java/com/aura/mvp/payments/voice/PaymentsVoice.kt, app/src/main/java/com/aura/mvp/payments/ui/PaymentsVoiceHandler.kt
+- **Freeze-Allowed:** no
+- **Acceptance:**
+  - Por voz, "pide mis tortillas a Don Pepe" llama a `/api/asistente/pedido` y muestra una tarjeta: productos, total y quién paga ("Lo paga Laura" o "Lo pagas tú").
+  - "Sí" llama a `POST /api/pay/scan` con el `qrString` y el `pagador`, y reusa las pantallas de espera y pagado de `PaymentFlow`. "No" cancela sin cobrar.
+  - Los tests con `FakePaymentsApi` cubren el sí, el no y el `NECESITA_PERMISO`.
+- **Verify:** `JAVA_HOME="C:/Program Files/Java/jdk-17" ./gradlew :app:testDebugUnitTest --tests "com.aura.mvp.payments.order.*" --tests "com.aura.mvp.payments.voice.*"`
+- **Next step:** caso de uso `OrderFlow` con fakes y su test.
+
+## PAY-044 · Demo del MCP desde un cliente externo
+
+- **Type:** demo
+- **Priority:** P2
+- **Estimate:** 20 min
+- **Rubric / Spec:** C5 · caso 2 · plan wave 4 (2026-12-09)
+- **Depends on:** PAY-041
+- **Uses contract:** PAY-041
+- **Paths:** docs/mcp.md, docs/demo/mcp/
+- **Freeze-Allowed:** yes
+- **Acceptance:**
+  - Captura o clip de MCP Inspector (o Claude Desktop) conectado a `/mcp` del deploy, buscando productos y creando un pedido.
+  - Sirve para decir "cualquier asistente puede comprar en las tiendas de AURA Negocio".
+- **Verify:** `test -s docs/mcp.md`
+- **Next step:** conectar MCP Inspector al deploy y grabar la búsqueda.

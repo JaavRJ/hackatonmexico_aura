@@ -21,3 +21,4 @@ Why: a reversible option after 15 min keeps work moving.
 - 1796767308 | PAY-035 | follow-up of PAY-029 by reviewer-1: Íconos PNG (180/192/512) para iOS en la web de pagar | Why: same Paths, no scope change
 - 1796768840 | PAY-036 | follow-up of PAY-002 by jaavrj-1: Webhook real de pey: metadata trae números y objetos (422 evento desconocido) | Why: same Paths, no scope change
 - 1796867094 | plan --amend | JaavRJ/JaavRJ | amended: PAY-030 Paths: docs/entrega/, docs/demo/ → docs/entrega/, docs/demo/, IDEA.md; | Why: scope or criteria fixed before review
+- 1796867093 | plan | JaavRJ/JaavRJ | tasks added: PAY-037 PAY-038 PAY-039 PAY-040 PAY-041 PAY-042 PAY-043 PAY-044 | Why: backlog without PR (Plan-Channel: claims)
