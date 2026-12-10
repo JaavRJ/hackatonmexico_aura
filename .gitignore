@@ -83,3 +83,6 @@ Thumbs.db
 # Misc
 *.swp
 *~
+
+# salida local de la sonda de pey
+scripts/pey_probe_out.json

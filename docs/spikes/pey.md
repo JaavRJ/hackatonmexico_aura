@@ -1,7 +1,7 @@
 # Spike PAY-003 · sonda de la API real de pey
 
 **Estado: push real verificado el 2026-12-08** (corrida del humano con su clave; salida copiada de su terminal).
-QR, link de pago y webhook siguen **unverified**.
+QR y link de pago siguen **unverified**. El webhook `codi.pn.payment_received` real se verificó el mismo día (PAY-036).
 
 ## Resultados observados (2026-12-08)
 - Con la CLABE propia en estado "procesando" (registro Banxico), `POST /codi/pn` responde

@@ -28,7 +28,8 @@ import httpx
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "scripts" / "pey_probe_out.json"
 AMOUNT = 0.01
-SENSITIVE_KEYS = {"authorization", "apikey", "api_key", "token", "secret", "phonenumber", "qrimage"}
+SENSITIVE_KEYS = {"authorization", "apikey", "api_key", "token", "secret", "phonenumber", "qrimage",
+                  "clabe", "trackingkey"}  # datos de la cuenta del pagador
 log: list[dict] = []
 
 
