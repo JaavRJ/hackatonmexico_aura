@@ -1,16 +1,15 @@
 # STATE
 
 Phase: execution
-Updated: 1796864219
+Updated: 1796864245
 AVAILABLE: PAY-004 PAY-030 
 CLAIMED: -
 BLOCKED: -
-REVIEW: PAY-003 
-INTEGRATED: (33; last 12) ... PAY-024 PAY-025 PAY-026 PAY-027 PAY-028 PAY-029 PAY-031 PAY-032 PAY-033 PAY-034 PAY-035 PAY-036 
+REVIEW: -
+INTEGRATED: (34; last 12) ... PAY-024 PAY-025 PAY-026 PAY-027 PAY-028 PAY-029 PAY-031 PAY-032 PAY-033 PAY-034 PAY-035 PAY-036 
 CANCELLED: -
 
 Claims (first 24; status --task ID shows detail):
-PAY-003 | REVIEW | jaavrj-spike | until 1796777835
 
 Blockers: BLOCKED tasks; use status --task ID --summary.
 Current decisions (last 5):
