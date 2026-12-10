@@ -1,6 +1,6 @@
 # IDEA · AURA Respaldo (nombre por fijar)
 
-> Reto: Hackatón México 2026 (tema libre con API de pey/CoDi) · Evento: 14 nov – 12 dic 2026, entrega 12 dic 23:59 (America/Mexico_City).
+> Reto: Hackatón México 2026 (tema libre con API de pey/CoDi) · Evento: 14 nov – 15 dic 2026, postulación y entrega 15 dic 23:59 (America/Mexico_City).
 > Especificación completa: [docs/concepto-respaldo.md](docs/concepto-respaldo.md). Contexto: [docs/cliente.md](docs/cliente.md), [docs/mapa-ideas.md](docs/mapa-ideas.md), [docs/viabilidad.md](docs/viabilidad.md).
 > Etiquetas: **[Decidido]** · **[Recomendado]** · **[Por validar]**.
 
@@ -74,7 +74,7 @@ Una familia (Roberto, Laura, Sofi) y la tiendita de Don Pepe, que es del propio 
 - **Fuera:** AURA operando apps bancarias (nunca); dinero de terceros concentrado en nuestra cuenta (prohibido, sección 7); recargas con tarjeta.
 - **Comercio ficticio y dinero real:** la tiendita de Don Pepe es del equipo; los cobros son reales.
 - **Idioma de la interfaz:** español de México.
-- **Ética y datos:** datos mínimos (nombre, celular, montos), nada de saldos ni de datos bancarios; consulta a legal@pey.mx antes del 10 dic (sección 7.7).
+- **Ética y datos:** datos mínimos (nombre, celular, montos), nada de saldos ni de datos bancarios; consulta a legal@pey.mx antes del 15 dic (sección 7.7).
 
 ## 10. Datos citables (verificados el 4 dic 2026)
 | Dato | Fuente |

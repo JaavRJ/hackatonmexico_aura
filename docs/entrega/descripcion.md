@@ -32,12 +32,13 @@ Como pey no avisa los rechazos, el servidor lleva su propio vencimiento por `exp
 
 ## Estado honesto
 - El backend y la lógica completa están probados con `FakePey`, un doble de pey que reproduce los endpoints y envía webhooks firmados.
-- El cobro real de $0.01 contra `api.pey.mx` queda pendiente de la cuenta y la clave del equipo. La demo en video indica cuál modo se usa.
+- El 2026-12-08 se generó y pagó un cobro real de $0.01 contra `api.pey.mx`; falta confirmar el paso a Pagado por webhook. La demo en video indica cuál modo se usa.
 
 ## Componente previo
 AURA (asistente de accesibilidad para Android, desde septiembre de 2026) es un componente previo. Todo el código de pagos es nuevo desde el 14 de noviembre. Ver `componentes-previos.md`.
 
 ## Enlaces
 - APK público: [PENDIENTE: URL del APK]
+- Backend en vivo: https://auraback-hackatonmexico.onrender.com
 - Video (≤ 3 min, cobro CoDi completo): [PENDIENTE: URL del video]
 - Repositorio: https://github.com/JaavRJ/hackatonmexico_aura
