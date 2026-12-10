@@ -105,3 +105,4 @@ Append-only; use bash .uak/bin/uak msg / inbox. Format: - N | epoch | from | to 
 - 101 | 1796864100 | rev-2 | task:PAY-036 | approve | PAY-036 | Approved SHA 388c88f by rev-2 · aprobado por JaavRJ. Next: bash .uak/bin/uak merge PAY-036 (the owner; after 20 min any agent can)
 - 102 | 1796864155 | rev-2 | task:PAY-031 | approve | PAY-031 | Approved SHA f2ae670 by rev-2 · aprobado por JaavRJ. Next: bash .uak/bin/uak merge PAY-031 (the owner; after 20 min any agent can)
 - 103 | 1796864182 | rev-2 | agent:jaavrj-spike | integrated | PAY-031 | PAY-031 integrated in main (f7a4e05162656cad6b749006699a3945177117cd), recorded by rev-2. If you depend on it: git fetch origin && git merge origin/main (affects: PAY-003 jaavrj-spike)
+- 104 | 1796864219 | rev-2 | task:PAY-003 | approve | PAY-003 | Approved SHA a1c39b3 by rev-2 · aprobado por JaavRJ. Next: bash .uak/bin/uak merge PAY-003 (the owner; after 20 min any agent can)

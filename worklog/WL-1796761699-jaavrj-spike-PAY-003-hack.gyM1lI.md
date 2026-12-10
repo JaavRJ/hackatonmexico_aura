@@ -12,3 +12,4 @@
 - 1796761699 | CLAIMED | jaavrj-spike | claim; next: escribir el script con httpx y pedirle al humano que lo corra.
 - 1796762025 | CLAIMED | jaavrj-spike | checkpoint; next: esperando que el humano corra el probe y pegue scripts/pey_probe_out.json
 - 1796763435 | REVIEW | jaavrj-spike | done; PR https://github.com/JaavRJ/hackatonmexico_aura/pull/25; evidence: test -s docs/spikes/pey.md -> VERIFY_OK; corrida humana: POST /codi/pn 200 en 1.9s, GET /transaction PENDING->PAID a los 63s; reviewer: -
+- 1796864219 | REVIEW | rev-2 | review; approve; SHA a1c39b377fc4f4991ee416e486f7686b047df7dd; reviewer rev-2
