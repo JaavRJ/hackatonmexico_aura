@@ -11,3 +11,4 @@
 ## History
 - 1796768878 | CLAIMED | jaavrj-1 | claim; next: Implement PAY-036 and run: `cd server && python -m pytest -q tests/test_schemas.py`
 - 1796769053 | REVIEW | jaavrj-1 | done; PR https://github.com/JaavRJ/hackatonmexico_aura/pull/35; evidence: cd server && pytest -q tests/ -> 149 passed; test_webhook_pn_real_con_metadata_anidada rojo antes del fix; reviewer: -
+- 1796864100 | REVIEW | rev-2 | review; approve; SHA 388c88f326bb718e9c30d349922904652cc48a73; reviewer rev-2
