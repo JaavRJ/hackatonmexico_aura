@@ -8,11 +8,11 @@
 |---|---|
 | Event / challenge | Hackatón México 2026 · tema libre con la API de pey (CoDi) · https://hackatonmexico.com · reglas: https://hackatonmexico.com/reglas |
 | Start | 2026-12-04 16:00 America/Mexico_City (inicio de este repo; el hackatón arrancó el 14 nov) |
-| Official deadline | 2026-12-12 23:59 America/Mexico_City · platforms: portal de pey (https://pey.build) · **cierre de postulación: 2026-12-10 23:59** |
-| Freeze | 2026-12-12 17:59 (`Freeze-Epoch: 1797098340`, de `uak clock`) |
-| Clean rehearsal / plan B | Video plan B v1: 2026-12-08 19:59 · ensayo limpio: 2026-12-12 21:59 |
-| Internal submission | 2026-12-12 22:59 |
-| Humans | JaavRJ: líder, producto y Android · submission owner: JaavRJ (provisional: el equipo se puede ampliar, máx. 5; la lista final debe coincidir con el portal) |
+| Official deadline | **2026-12-15 23:59** America/Mexico_City: **postulación y entrega cierran a la misma hora** (reglas §5 y §10, verificado 2026-12-09) · portal: https://pey.build |
+| Freeze | 2026-12-15 17:59 CDMX (`Freeze-Epoch: 1797379140`) |
+| Clean rehearsal / plan B | Video plan B v1: pendiente · ensayo limpio: 2026-12-15 21:59 |
+| Internal submission | 2026-12-15 22:59 |
+| Humans | JaavRJ: líder, producto y Android · submission owner: JaavRJ (provisional: el equipo se puede ampliar, máx. 10; la lista final debe coincidir con el portal) |
 | Agents | javi-1, javi-2 |
 | Machines | laptop Windows (Git Bash) + teléfono Android de pruebas · ports already taken: — |
 
@@ -30,7 +30,7 @@
 |---|---|---|
 | AI use / prior code | IA permitida sin declararla. Solo cuenta el trabajo del 14 nov al cierre; los componentes previos se declaran: **AURA (desde sep 2026) es componente previo**; todo lo de pagos es nuevo | https://hackatonmexico.com/reglas |
 | Integración obligatoria | Generar al menos un Mensaje de Cobro CoDi con el API de pey y reaccionar a su resultado (6.2). Una simulación no cuenta | https://hackatonmexico.com/reglas |
-| Giros y prácticas (sección 7) | Prohibida la concentración de pagos de terceros y cobrar a cuentas que no sean del titular de las credenciales; no engañar al pagador; no cobros masivos no solicitados; no revender el API (sí puntos de venta propios). Zonas grises → legal@pey.mx antes del 10 dic; giros sensibles se declaran al postular | https://hackatonmexico.com/reglas |
+| Giros y prácticas (sección 7) | Prohibida la concentración de pagos de terceros y cobrar a cuentas que no sean del titular de las credenciales; no engañar al pagador; no cobros masivos no solicitados; no revender el API (sí puntos de venta propios). Zonas grises → legal@pey.mx antes del 15 dic; giros sensibles se declaran al postular | https://hackatonmexico.com/reglas |
 | Format and video limits | Descripción ≤ 500 palabras; demo pública (APK con credenciales de prueba si hay login); video ≤ 3 min con un cobro CoDi completo; instrucciones de prueba ≤ 1000 palabras; declaración de componentes previos; lista de integrantes | https://hackatonmexico.com/reglas (sección 10) |
 | Data and licenses | AURA es MIT. Datos mínimos (nombre, celular, montos). Claves solo en `.env` / `local.properties`, nunca en el APK ni en el repo | — |
 
@@ -48,7 +48,7 @@ Autonomy: yes
 Auto-Merge: yes
 Review-Mode: claims
 Plan-Channel: claims
-Freeze-Epoch: 1797098340
+Freeze-Epoch: 1797379140
 Lease-Seconds: 2700
 Review-Lease-Seconds: 14400
 Events-Per-Session: 100

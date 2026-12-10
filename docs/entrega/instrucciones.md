@@ -2,11 +2,11 @@
 
 ## Qué se puede probar
 1. **Backend con FakePey (sin cuenta de pey):** reproduce el flujo completo con un doble de pey. Es lo que está verificado de punta a punta.
-2. **Backend con pey real:** requiere API key y secreto de webhook de la cuenta del equipo. El cobro real de $0.01 está pendiente de confirmarse.
+2. **Backend con pey real:** requiere API key y secreto de webhook de la cuenta del equipo. El 2026-12-08 se generó y pagó un cobro real de $0.01 desde el servidor desplegado; falta repetirlo para confirmar el paso a Pagado por webhook.
 3. **APK Android:** [PENDIENTE: URL del APK]. Apunta al backend que se indique abajo.
 
 ## Servidor de demostración
-- URL del backend desplegado: [PENDIENTE: URL del backend en Render]
+- URL del backend desplegado: https://auraback-hackatonmexico.onrender.com
 - Importante: en el plan gratuito el servidor duerme tras ~15 minutos y su estado vive en memoria (se pierde al reiniciar). Antes de probar abre `GET <host>/health`: debe responder `{"ok":true}` (puede tardar 30 a 60 segundos). Después, corre de nuevo el seed.
 
 ## Credenciales de prueba

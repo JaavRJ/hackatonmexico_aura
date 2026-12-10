@@ -182,7 +182,7 @@ Descartado: recargas o servicios que solo aceptan tarjeta, porque la compra no p
 | **Transmisión de dinero / remesas**: requiere autorización | "Alguien paga por ti" podría parecer transmisión de dinero | El respaldo le paga **al comercio**, no a la persona; AURA no recibe ni reenvía dinero |
 | **8.2**: producción requiere persona moral o física con actividad empresarial y CLABE propia | — | Revisar quién del equipo será el titular |
 
-**Acción recomendada antes del 10 dic (cierre de postulación):** escribir a **legal@pey.mx** (sección 7.7, zonas grises) describiendo el pago delegado y la caja con credenciales propias de cada comercio. Su respuesta por escrito es vinculante para el proyecto. Si responden que hace falta autorización, hay que declararlo en la postulación (sección 5.6): no declararlo es causa de descalificación.
+**Acción recomendada antes del 15 dic (cierre de postulación):** escribir a **legal@pey.mx** (sección 7.7, zonas grises) describiendo el pago delegado y la caja con credenciales propias de cada comercio. Su respuesta por escrito es vinculante para el proyecto. Si responden que hace falta autorización, hay que declararlo en la postulación (sección 5.6): no declararlo es causa de descalificación.
 
 ## 9. Demo (3 min)
 
