@@ -183,3 +183,20 @@ def test_fakepey_signature_roundtrip():
     assert Webhook(fake.webhook_secret).verify(signed.body, signed.headers)["transactionId"] == push.transactionId
     with pytest.raises(WebhookVerificationError):
         Webhook(fake.webhook_secret).verify(signed.body.replace("0.01", "9.99"), signed.headers)
+
+
+# --- PAY-036: payloads reales de pey (2026-12-08; CLABE y trackingKey anonimizados) ---
+
+def test_webhook_pn_real_con_metadata_anidada():
+    ev = parse_webhook(load("pey/webhook_codi_pn_real_2026-12-08.json"))
+    assert isinstance(ev, CodiPnPaymentReceived)
+    assert ev.transactionId == "01M9BW1AJS4HE7H5X6055SFEXX"
+    assert ev.bankAccountId is None
+    assert ev.metadata["externalMetadata"]["pagoId"] == "ch_51ff90e18def"
+
+
+def test_transaction_real_usa_id_y_metadata_anidada():
+    from app.schemas.pey import TransactionResponse
+    tx = TransactionResponse.model_validate(load("pey/transaction_paid_real_2026-12-08.json"))
+    assert tx.transactionId == "01M9BPWNYMK4JY1DET7EFQAAXC"
+    assert tx.status == "PAID"

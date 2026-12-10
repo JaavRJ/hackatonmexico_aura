@@ -1,0 +1,5 @@
+{"id": "01M9BPWNYMK4JY1DET7EFQAAXC", "status": "PAID", "amount": 0.01, "amountBreakdown": {"base": 0.01},
+ "currency": "MXN", "paymentMethod": "CODI", "payableType": "API_CODI_PN", "description": "AURA prueba",
+ "dateCreated": 1796763179, "datePaid": 1796763239,
+ "metadata": {"accountType": 40, "bankCode": 40012, "clabe": "000000000000000000", "description": "AURA prueba",
+              "externalMetadata": {"probe": "pay-003"}, "numRef": "0"}}
