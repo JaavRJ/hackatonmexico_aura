@@ -1,13 +1,14 @@
 # worklog/WL-1797038811-jaavrj-1-PAY-040-hack.QfQJaq.md · PAY-040
 
 ## Live summary
-- Done: pytest tests/test_pedidos.py tests/test_tienda.py exit 0 (12 passed); full server suite 161 passed; smoke exit 0 PRODUCT_PASS; criterios: pedidos catalogo/buscar/crear, total del servidor, tienda sin cambios, 404/422
-- Decision: Own branch and worktree
-- Why: Parallel work without touching the main checkout
-- Failing: No validation run yet
-- Commands: `cd server && python -m pytest -q tests/test_pedidos.py tests/test_tienda.py`
-- Next: Another agent reviews https://github.com/JaavRJ/hackatonmexico_aura/pull/38; run .uak/bin/smoke
+- Done: pedidos.py + tienda.py + test_pedidos.py
+- Decision: checkout reusa caja.crear_cobro; total desde catalogo del servidor
+- Why: tests de tienda sin cambios
+- Failing: none (python del sistema sin pytest: se uso server/.venv)
+- Commands: bash .uak/bin/q sh -c 'cd server && .venv/Scripts/python -m pytest -q tests/test_pedidos.py tests/test_tienda.py' exit 0; smoke exit 0
+- Next: Wait for review of SHA 1e9b6a9
 
 ## History
 - 1797038811 | CLAIMED | jaavrj-1 | claim; next: mover `PRODUCTOS` y la lógica de `checkout` a `pedidos.py`.
 - 1797039860 | REVIEW | jaavrj-1 | done; PR https://github.com/JaavRJ/hackatonmexico_aura/pull/38; evidence: pytest tests/test_pedidos.py tests/test_tienda.py exit 0 (12 passed); full server suite 161 passed; smoke exit 0 PRODUCT_PASS; criterios: pedidos catalogo/buscar/crear, total del servidor, tienda sin cambios, 404/422; reviewer: -
+- 1797039930 | REVIEW | jaavrj-1 | checkpoint; next: Wait for review of SHA 1e9b6a9
