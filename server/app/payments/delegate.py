@@ -185,7 +185,26 @@ def rechazar(pago_id: str, token: Optional[str] = None) -> Optional[dict]:
         return {"pagoId": nuevo.id, "estado": nuevo.estado.value, "respaldo": _info[nuevo.id]["respaldo"]}
 
 
-def scan(usuario: str, qr_string: str, con_permiso: bool = False) -> ScanResponse:
+def _pagar_yo(usuario: str, celular: str, resp: Optional[dict], cobro, base: dict, con_permiso: bool) -> ScanResponse:
+    """pagador=yo: el push CoDi va al celular del propio usuario. Sin cascada de respaldos: solo hay un cobro.
+    Si tiene respaldo y su `puedePagarSolo` es False, necesita permiso; si es True, pasan los límites del respaldo."""
+    if resp is not None and not con_permiso:
+        if not rules.puede_pagar_solo(resp["vinculo_id"]):
+            return ScanResponse(resultado=ResultadoScan.NECESITA_PERMISO, respaldo=resp["nombre"],
+                                motivo="Tu respaldo tiene que darte permiso para pagar solo", **base)
+    quien = {"celular": celular, "vinculo_id": resp["vinculo_id"] if resp else None, "nombre": usuario}
+    pago = _nuevo_pago(usuario, quien, cobro)
+    if resp is not None and not con_permiso:
+        ev = rules.evaluate(pago, resp["vinculo_id"], cobro.comercio)
+        if not ev.permitido:
+            return ScanResponse(resultado=ResultadoScan.NECESITA_PERMISO, respaldo=resp["nombre"],
+                                motivo=ev.motivo, **base)
+    _lanzar(pago, quien, cobro, usuario)
+    return ScanResponse(resultado=ResultadoScan.ENVIADO, pago_id=pago.id, respaldo=usuario, **base)
+
+
+def scan(usuario: str, qr_string: str, con_permiso: bool = False, pagador: str = "respaldo",
+         celular: Optional[str] = None) -> ScanResponse:
     """Lanza PeyError si pey rechaza el push."""
     idc = idc_from_qr_string(qr_string)
     cobro = caja.find_by_idc(idc) if idc else None
@@ -202,6 +221,8 @@ def scan(usuario: str, qr_string: str, con_permiso: bool = False) -> ScanRespons
         if est is None or est.estado != EstadoCobro.ABIERTO:
             return ScanResponse(resultado=ResultadoScan.NECESITA_PERMISO, motivo="Este cobro ya no está disponible", **base)
         resp = _respaldo(usuario)
+        if pagador == "yo" and celular:
+            return _pagar_yo(usuario, celular, resp, cobro, base, con_permiso)
         if resp is None:
             return ScanResponse(resultado=ResultadoScan.NECESITA_PERMISO, motivo="Sin respaldo verificado", **base)
         pago = _nuevo_pago(usuario, resp, cobro)
@@ -224,7 +245,7 @@ def estado_pago(pago_id: str) -> Optional[PagoEstadoResponse]:
         return None
     pago = (_avanzar(pedido.cobro) if pedido.id in _info and pedido.cobro else None) or pedido
     info = _info.get(pago.id)
-    if info and pago.estado == EstadoPago.PAGADO:
+    if info and info["vinculo"] and pago.estado == EstadoPago.PAGADO:  # pago propio sin respaldo: no suma a ningún límite
         with _lock:
             if pago.id not in _registrados:
                 _registrados.add(pago.id)

@@ -53,7 +53,15 @@ data class CajaCobroResponse(val saleId: String, val idc: String, val qrString: 
 data class CajaCobroEstado(val saleId: String, val estado: EstadoCobro, val monto: Double, val respaldo: String? = null)
 
 @Serializable
-data class ScanRequest(val usuario: String, val qrString: String, val conPermiso: Boolean = false)
+data class ScanRequest(
+    val usuario: String,
+    val qrString: String,
+    val conPermiso: Boolean = false,
+    /** "yo" = el push va al celular del usuario; "respaldo" (por defecto) = a su respaldo. */
+    val pagador: String = "respaldo",
+    /** Celular propio del usuario; obligatorio con pagador = "yo". */
+    val celular: String? = null,
+)
 
 @Serializable
 data class ScanResponse(
