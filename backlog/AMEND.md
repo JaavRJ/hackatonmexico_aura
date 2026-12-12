@@ -156,3 +156,21 @@ Append-only; the last section of an ID replaces its section in the backlog. Why:
   - Frase del pitch: "Cualquier wallet te deja pagar. AURA deja que alguien de confianza pague por ti, con sus reglas, sin que tú abras un banco."
 - **Verify:** `test -s docs/entrega/descripcion.md && test -s docs/demo/guion.md`
 - **Next step:** actualizar el guion después de que PAY-003 pase.
+## PAY-037 · Contrato: quién paga (`pagador: yo | respaldo`)
+
+- **Type:** contract
+- **Priority:** P0
+- **Estimate:** 45 min
+- **Rubric / Spec:** C2, C4 · casos 1 y 2
+- **Depends on:** None
+- **Uses contract:** PAY-002, PAY-008, PAY-028
+- **Paths:** server/app/schemas/api.py, server/app/payments/delegate.py, server/app/payments/rules.py, server/tests/test_pagador.py, app/src/main/java/com/aura/mvp/payments/api/PaymentsDtos.kt, server/app/routers/pay.py, server/tests/fixtures/api/scan_request.json, docs/contract/api.md
+- **Freeze-Allowed:** no
+- **Acceptance:**
+  - `ScanRequest` acepta `pagador: "yo" | "respaldo"` (por defecto `respaldo`, así los clientes actuales no cambian).
+  - Con `yo`, el push CoDi va al celular del propio usuario. No necesita respaldo, pero sigue el mismo cobro, sin doble cobro y con el webhook.
+  - Regla del tutor `puedePagarSolo` (por defecto **false** si el usuario tiene respaldo): si es false, `yo` responde `NECESITA_PERMISO`. Así Sofi no se salta los límites de Laura.
+  - El DTO de Android tiene el campo nuevo. Se avisa con `uak msg impact:PAY-037 --kind contract` antes del push.
+- **Verify:** `cd server && python -m pytest -q tests/test_pagador.py tests/test_delegate.py tests/test_rules.py`
+- **Next step:** test: `yo` sin respaldo → push al propio celular; `yo` con `puedePagarSolo=false` → `NECESITA_PERMISO`.
+
