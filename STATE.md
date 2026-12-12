@@ -1,15 +1,16 @@
 # STATE
 
 Phase: execution
-Updated: 1796867093
-AVAILABLE: PAY-004 PAY-030 
-CLAIMED: -
+Updated: 1797038811
+AVAILABLE: PAY-004 PAY-030 PAY-037 PAY-038 PAY-039 PAY-041 PAY-042 PAY-043 PAY-044 
+CLAIMED: PAY-040 
 BLOCKED: -
 REVIEW: -
 INTEGRATED: (34; last 12) ... PAY-024 PAY-025 PAY-026 PAY-027 PAY-028 PAY-029 PAY-031 PAY-032 PAY-033 PAY-034 PAY-035 PAY-036 
 CANCELLED: -
 
 Claims (first 24; status --task ID shows detail):
+PAY-040 | CLAIMED | jaavrj-1 | until 1797041511
 
 Blockers: BLOCKED tasks; use status --task ID --summary.
 Current decisions (last 5):
