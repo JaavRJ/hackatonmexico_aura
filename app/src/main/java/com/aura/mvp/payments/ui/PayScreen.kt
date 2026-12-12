@@ -34,9 +34,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aura.mvp.BuildConfig
 import com.aura.mvp.payments.api.PaymentsApi
-import com.aura.mvp.payments.external.ExternalQrForwarder
-import com.aura.mvp.payments.external.QrForwardMessages
+import com.aura.mvp.payments.external.NegocioAltaLink
 import com.aura.mvp.payments.scan.QrScanner
 import kotlinx.coroutines.launch
 
@@ -64,7 +64,6 @@ fun PayScreen(api: PaymentsApi, usuario: String, speak: (String) -> Unit, onClos
     val scope = rememberCoroutineScope()
     val vm = remember { PaymentFlowViewModel(api, usuario, speak) }
     val state by vm.state.collectAsState()
-    val ajeno by vm.codigoAjeno.collectAsState()
     fun escanear() = QrScanner.scan(context) { qr ->
         if (qr == null) onClose() else scope.launch { vm.onQrScanned(qr) }
     }
@@ -114,11 +113,10 @@ fun PayScreen(api: PaymentsApi, usuario: String, speak: (String) -> Unit, onClos
             }
             is PayUiState.Rechazado -> { big(s.mensaje); PayAction("Listo", onClose, fg, bg) }
             PayUiState.CodigoDesconocido -> {
-                big(PayMessages.DESCONOCIDO)
-                ajeno?.let { a ->
-                    small(QrForwardMessages.ofrecer(a.respaldo))
-                    PayAction("Sí, mandarlo", { speak(ExternalQrForwarder.offer(context, a.qrString, a.respaldo)) }, fg, bg)
-                }
+                big("Esta tienda no está en AURA")
+                PayAction("Compartir el enlace para dar de alta mi negocio", {
+                    context.startActivity(NegocioAltaLink.compartir(NegocioAltaLink.enlace(BuildConfig.PAY_BASE_URL)))
+                }, fg, bg)
                 PayAction("Escanear otro", { vm.reset(); escanear() }, fg, bg)
                 PayAction("Salir", onClose, fg, bg)
             }
