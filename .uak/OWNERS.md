@@ -17,8 +17,8 @@ An owner is not a prerequisite for everyone: consumers work on published contrac
 | server/app/schemas/ | PAY-037 |
 | server/app/pey/base.py | PAY-002 |
 | server/app/pey/fake.py | PAY-002 |
-| server/tests/fixtures/ | PAY-002 |
-| docs/contract/api.md | PAY-002 |
+| server/tests/fixtures/ | PAY-037 |
+| docs/contract/api.md | PAY-037 |
 | app/src/main/java/com/aura/mvp/payments/api/ | PAY-037 |
 | web/DESIGN.md | PAY-002 |
 | server/app/payments/state.py | PAY-005 |
