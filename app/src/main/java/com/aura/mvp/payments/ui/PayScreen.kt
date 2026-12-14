@@ -114,7 +114,7 @@ fun PayScreen(api: PaymentsApi, usuario: String, speak: (String) -> Unit, onClos
             is PayUiState.Rechazado -> { big(s.mensaje); PayAction("Listo", onClose, fg, bg) }
             PayUiState.CodigoDesconocido -> {
                 big("Esta tienda no está en AURA")
-                PayAction("Compartir el enlace para dar de alta mi negocio", {
+                PayAction("Invitar a esta tienda a AURA", {
                     context.startActivity(NegocioAltaLink.compartir(NegocioAltaLink.enlace(BuildConfig.PAY_BASE_URL)))
                 }, fg, bg)
                 PayAction("Escanear otro", { vm.reset(); escanear() }, fg, bg)
