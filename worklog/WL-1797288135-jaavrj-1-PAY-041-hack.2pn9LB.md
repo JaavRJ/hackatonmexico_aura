@@ -14,3 +14,4 @@
 - 1797288476 | CLAIMED | jaavrj-1 | checkpoint; next: cuando el humano corra uak plan .uak/plan-pay041-043-amend.md --amend: uak done, review, merge; luego PAY-042 | Harness: claude-code | Model: claude-sonnet-5-5
 - 1797288724 | CLAIMED | jaavrj-1 | heartbeat; lease until 1797291424 | Harness: claude-code | Model: claude-sonnet-5-5
 - 1797288951 | REVIEW | jaavrj-1 | done; PR https://github.com/JaavRJ/hackatonmexico_aura/pull/46; evidence: pytest server: 184 passed; test_mcp_negocios 9 passed en 87691c4 · red at 3663d79: E       AssertionError: assert {'buscar_prod...tar_negocios'} <= {'ping'}; reviewer: - | Harness: claude-code | Model: claude-sonnet-5-5
+- 1797289368 | REVIEW | javi-1 | review; reject; SHA 87691c4908cdbbe709f927c78fd89d6ccb7577f4; reviewer javi-1; cause security (checks green) | Harness: claude-code | Model: unknown
