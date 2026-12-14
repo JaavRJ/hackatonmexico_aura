@@ -29,3 +29,4 @@ Why: a reversible option after 15 min keeps work moving.
 - 1797092202 | deadline lease/PAY-037/1797042281 | REQUIRES_RECOVERY | Claim kept; read the summary and use release --expired --read-summary. No work is deleted.
 - 1797286050 | PAY-038 | texto: Invitar a esta tienda a AURA | Why: lo lee quien paga, no la tienda
 - 1797288476 | PAY-041 | registrar() desde app/mcp/__init__.py | Why: FastMCP se reconstruye en cada lifespan
+- 1797288608 | allow | JaavRJ | test change: PAY-038 | Why: prueba del reenviador borrado, como pide el criterio

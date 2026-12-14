@@ -1,7 +1,7 @@
 # STATE
 
 Phase: execution
-Updated: 1797288553
+Updated: 1797288608
 AVAILABLE: PAY-004 PAY-030 PAY-042 PAY-043 PAY-044 
 CLAIMED: PAY-041 
 BLOCKED: -
@@ -15,11 +15,11 @@ PAY-041 | CLAIMED | jaavrj-1 | until 1797291176
 
 Blockers: BLOCKED tasks; use status --task ID --summary.
 Current decisions (last 5):
-- 1797040495 | PAY-039 | sin DNS rebinding check; lifespan reconstruye FastMCP por arranque; mcp==1.30.0 | Why: TestClient reutiliza app; Host de Render/testserver
 - 1797091674 | plan --amend | JaavRJ/JaavRJ | amended: PAY-037 Paths: server/app/schemas/api.py, server/app/payments/delegate.py, server/app/payments/rules.py, server/tests/test_pa
 - 1797092202 | deadline lease/PAY-037/1797042281 | REQUIRES_RECOVERY | Claim kept; read the summary and use release --expired --read-summary. No work is deleted.
 - 1797286050 | PAY-038 | texto: Invitar a esta tienda a AURA | Why: lo lee quien paga, no la tienda
 - 1797288476 | PAY-041 | registrar() desde app/mcp/__init__.py | Why: FastMCP se reconstruye en cada lifespan
+- 1797288608 | allow | JaavRJ | test change: PAY-038 | Why: prueba del reenviador borrado, como pide el criterio
 
 Global next step: available P0; else review PRs, tests, demo, rehearsal.
 Why: bounded snapshot to resume without rereading history.
