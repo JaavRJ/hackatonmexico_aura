@@ -185,16 +185,17 @@ def rechazar(pago_id: str, token: Optional[str] = None) -> Optional[dict]:
         return {"pagoId": nuevo.id, "estado": nuevo.estado.value, "respaldo": _info[nuevo.id]["respaldo"]}
 
 
-def _pagar_yo(usuario: str, celular: str, resp: Optional[dict], cobro, base: dict, con_permiso: bool) -> ScanResponse:
+def _pagar_yo(usuario: str, celular: str, resp: Optional[dict], cobro, base: dict) -> ScanResponse:
     """pagador=yo: el push CoDi va al celular del propio usuario. Sin cascada de respaldos: solo hay un cobro.
-    Si tiene respaldo y su `puedePagarSolo` es False, necesita permiso; si es True, pasan los límites del respaldo."""
-    if resp is not None and not con_permiso:
+    Si tiene respaldo y su `puedePagarSolo` es False, necesita permiso; si es True, pasan los límites del respaldo.
+    `conPermiso` no aplica aquí: el respaldo no ve este push, así que no puede haberlo autorizado."""
+    if resp is not None:
         if not rules.puede_pagar_solo(resp["vinculo_id"]):
             return ScanResponse(resultado=ResultadoScan.NECESITA_PERMISO, respaldo=resp["nombre"],
                                 motivo="Tu respaldo tiene que darte permiso para pagar solo", **base)
     quien = {"celular": celular, "vinculo_id": resp["vinculo_id"] if resp else None, "nombre": usuario}
     pago = _nuevo_pago(usuario, quien, cobro)
-    if resp is not None and not con_permiso:
+    if resp is not None:
         ev = rules.evaluate(pago, resp["vinculo_id"], cobro.comercio)
         if not ev.permitido:
             return ScanResponse(resultado=ResultadoScan.NECESITA_PERMISO, respaldo=resp["nombre"],
@@ -222,7 +223,7 @@ def scan(usuario: str, qr_string: str, con_permiso: bool = False, pagador: str =
             return ScanResponse(resultado=ResultadoScan.NECESITA_PERMISO, motivo="Este cobro ya no está disponible", **base)
         resp = _respaldo(usuario)
         if pagador == "yo" and celular:
-            return _pagar_yo(usuario, celular, resp, cobro, base, con_permiso)
+            return _pagar_yo(usuario, celular, resp, cobro, base)
         if resp is None:
             return ScanResponse(resultado=ResultadoScan.NECESITA_PERMISO, motivo="Sin respaldo verificado", **base)
         pago = _nuevo_pago(usuario, resp, cobro)

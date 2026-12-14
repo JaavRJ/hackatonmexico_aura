@@ -34,7 +34,8 @@ Dinero en pesos (`float`, 2 decimales). Fechas ISO-8601 UTC. Celulares de 10 dí
 **¿Quién paga?** (`pagador`, PAY-037). Por defecto `"respaldo"`: el push sale al respaldo, como antes.
 - `pagador: "yo"` exige `celular` (celular propio del usuario, sin el `celular` del respaldo). El push va a ese
   número; no hay cascada de respaldos. Con respaldo verificado, si su `puedePagarSolo` es `false` (por defecto)
-  responde `necesita_permiso`; con `conPermiso: true` o con `puedePagarSolo: true` se envía.
+  responde `necesita_permiso`; solo con `puedePagarSolo: true` y dentro de los límites del respaldo se envía.
+  `conPermiso` se ignora con `yo` (el respaldo no ve ese push): para pedir permiso se usa `pagador: "respaldo"`.
 - Un reintento con el mismo QR no cobra dos veces: devuelve el mismo `pagoId`.
 
 El IDC se saca con `app.schemas.pey.idc_from_qr_string()`. Un `qrString` CoDi es JSON con `IDC`; cualquier otra cosa

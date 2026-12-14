@@ -6,7 +6,7 @@ from pydantic import ValidationError
 from app.main import create_app
 from app.payments import caja, circle, delegate, get_store, rules
 from app.pey import FakePey
-from app.schemas import ScanRequest
+from app.schemas import Regla, ScanRequest
 
 CEL = "5512345678"  # celular del respaldo
 MIO = "5599998888"  # celular propio del usuario
@@ -120,3 +120,25 @@ def test_yo_pagado_con_webhook(env):
     pid = scan_yo(c, d["qrString"]).json()["pagoId"]
     wh(c, fake.pay_push(store.get(pid).transaction_id))
     assert c.get(f"/api/pay/{pid}").json()["estado"] == "PAGADO"
+
+
+def test_yo_con_con_permiso_no_salta_puede_pagar_solo(env):
+    c, _, fake = env
+    verificado(c, fake)
+    d = cobro(c)
+    n = len(pushes(fake))
+    r = scan_yo(c, d["qrString"], conPermiso=True).json()
+    assert r["resultado"] == "necesita_permiso"
+    assert len(pushes(fake)) == n
+
+
+def test_yo_con_con_permiso_no_salta_los_limites(env):
+    c, _, fake = env
+    vid = verificado(c, fake)
+    rules.set_puede_pagar_solo(vid, True)
+    rules.set_regla(Regla(vinculo=vid, maximo_por_pago=10))
+    d = cobro(c)
+    n = len(pushes(fake))
+    r = scan_yo(c, d["qrString"], conPermiso=True).json()
+    assert r["resultado"] == "necesita_permiso"
+    assert len(pushes(fake)) == n
