@@ -9,6 +9,7 @@
 # ledger: epoch, command, task, exit, code, ms, agent, harness (exit - = ended in an exec; #sum rows = older lines, counted)
 # ledger: epoch, command, task, exit, code, ms, agent, harness (exit - = ended in an exec; #sum rows = older lines, counted)
 # ledger: epoch, command, task, exit, code, ms, agent, harness (exit - = ended in an exec; #sum rows = older lines, counted)
+# ledger: epoch, command, task, exit, code, ms, agent, harness (exit - = ended in an exec; #sum rows = older lines, counted)
 1797210867	doctor	-	0	-	49257	-	claude-code
 1797210890	status	-	0	-	21899	-	claude-code
 1797283594	doctor	-	0	-	38784	-	claude-code
@@ -185,3 +186,7 @@
 1797289459	status	PAY-041	0	-	26001	javi-1	claude-code
 1797289580	done	PAY-041	0	-	62827	jaavrj-1	claude-code
 1797290126	wait	PAY-041	4	-	542036	jaavrj-1	claude-code
+1797290674	wait	PAY-041	4	-	543224	jaavrj-1	claude-code
+1797291215	status	PAY-041	0	-	34156	-	claude-code
+1797291240	status	PAY-041	0	-	56727	jaavrj-1	claude-code
+1797291252	wait	PAY-041	2	no-identity	2904	-	claude-code
