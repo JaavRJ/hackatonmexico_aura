@@ -77,6 +77,6 @@ Exponer las mismas funciones como herramientas normales del LLM (sin protocolo M
 ## Notas de seguridad del spike
 
 - **Host:** solo se aceptan `localhost`, `127.0.0.1`, `testserver`, el dominio de Render (`RENDER_EXTERNAL_HOSTNAME`, lo pone Render) y los de `MCP_ALLOWED_HOSTS` (separados por coma).
-- **Token:** desde fuera de la máquina hace falta `Authorization: Bearer <MCP_TOKEN>`. Sin la variable `MCP_TOKEN`, `/mcp` responde 401 a todo lo remoto. En Render la pone el humano en *Environment*; nunca va al repo.
+- **Token:** con la variable `MCP_TOKEN` definida, todas las peticiones necesitan `Authorization: Bearer <MCP_TOKEN>`. Sin ella, `/mcp` solo abre a esta misma máquina y sin proxy (una petición con `X-Forwarded-For` o `Forwarded` recibe 401). En Render la pone el humano en *Environment*; nunca va al repo.
 - La herramienta con efecto es `crear_pedido` (crea un cobro, no paga).
 - Cada lifespan reconstruye el `FastMCP` (`AuraMCP.lifespan`): el session manager del SDK solo puede correr una vez por instancia, y los tests reutilizan la app.

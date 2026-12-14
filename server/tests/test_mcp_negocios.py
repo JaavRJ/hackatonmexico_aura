@@ -140,3 +140,15 @@ def test_http_con_token(monkeypatch):
     assert _post(**remoto) == 401
     assert _post(**remoto, Authorization="Bearer otro") == 401
     assert _post(**remoto, Authorization="Bearer token-de-prueba") == 200
+
+
+@pytest.mark.parametrize("cabecera", [{"X-Forwarded-For": "127.0.0.1"}, {"Forwarded": "for=127.0.0.1"}])
+def test_http_detras_de_proxy_no_hay_exencion_local(monkeypatch, cabecera):
+    monkeypatch.delenv("MCP_TOKEN", raising=False)
+    assert _post(**cabecera) == 401
+
+
+def test_http_con_token_definido_se_exige_tambien_en_local(monkeypatch):
+    monkeypatch.setenv("MCP_TOKEN", "token-de-prueba")
+    assert _post() == 401
+    assert _post(Authorization="Bearer token-de-prueba") == 200

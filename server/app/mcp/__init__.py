@@ -4,8 +4,8 @@ El session manager del SDK solo puede correr una vez por instancia, y el lifespa
 de FastAPI corre una vez por cada `TestClient`/arranque. Por eso cada lifespan
 reconstruye el `FastMCP` y la montura delega a la instancia actual.
 
-Seguridad (PAY-041): solo se aceptan los `Host` de `_transport_security`, y quien no llega desde esta misma
-máquina necesita `Authorization: Bearer <MCP_TOKEN>`. Sin `MCP_TOKEN`, `/mcp` queda cerrado para afuera.
+Seguridad (PAY-041): solo se aceptan los `Host` de `_transport_security`. Con `MCP_TOKEN` definido, todos
+necesitan `Authorization: Bearer <MCP_TOKEN>`. Sin él, `/mcp` solo abre a esta misma máquina, sin proxy.
 """
 
 import hmac
@@ -40,9 +40,12 @@ def _transport_security() -> TransportSecuritySettings:
 def _autorizado(scope) -> bool:
     headers = dict(scope.get("headers") or [])
     token = os.environ.get("MCP_TOKEN", "")
-    if token and hmac.compare_digest(headers.get(b"authorization", b""), f"Bearer {token}".encode()):
-        return True
-    # Sin token: solo desde esta máquina y con nombre local (un proxy local reenvía su dominio público).
+    if token:
+        return hmac.compare_digest(headers.get(b"authorization", b""), f"Bearer {token}".encode())
+    # Sin token: solo desde esta máquina, con nombre local y sin proxy de por medio. Con
+    # --forwarded-allow-ips='*' (Dockerfile) la IP del cliente sale de X-Forwarded-For, que cualquiera escribe.
+    if b"x-forwarded-for" in headers or b"forwarded" in headers:
+        return False
     cliente = (scope.get("client") or ("",))[0]
     host = headers.get(b"host", b"").decode("latin-1").split(":")[0]
     return cliente in _LOCAL_CLIENTS and host in _LOCAL_HOSTS
