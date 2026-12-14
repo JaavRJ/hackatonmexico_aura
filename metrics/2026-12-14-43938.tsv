@@ -7,6 +7,7 @@
 # ledger: epoch, command, task, exit, code, ms, agent, harness (exit - = ended in an exec; #sum rows = older lines, counted)
 # ledger: epoch, command, task, exit, code, ms, agent, harness (exit - = ended in an exec; #sum rows = older lines, counted)
 # ledger: epoch, command, task, exit, code, ms, agent, harness (exit - = ended in an exec; #sum rows = older lines, counted)
+# ledger: epoch, command, task, exit, code, ms, agent, harness (exit - = ended in an exec; #sum rows = older lines, counted)
 1797210867	doctor	-	0	-	49257	-	claude-code
 1797210890	status	-	0	-	21899	-	claude-code
 1797283594	doctor	-	0	-	38784	-	claude-code
@@ -147,3 +148,26 @@
 1797288510	checkpoint	PAY-041	0	-	34424	jaavrj-1	claude-code
 1797288546	done	PAY-038	3	tests-weakened	37012	javi-2	claude-code
 1797288576	msg	-	0	-	23328	javi-2	claude-code
+1797288634	allow	-	0	-	26083	JaavRJ	other
+1797288680	done	PAY-038	0	-	42631	javi-2	claude-code
+1797288707	review	PAY-038	0	-	23243	javi-1	claude-code
+1797288750	heartbeat	PAY-041	0	-	58624	jaavrj-1	claude-code
+1797288818	status	PAY-038	0	-	15260	javi-1	claude-code
+1797288831	plan	-	0	-	28140	JaavRJ	other
+1797288858	status	PAY-041	0	-	19790	jaavrj-1	claude-code
+1797288899	review	PAY-038	0	-	32254	javi-1	claude-code
+1797289007	done	PAY-041	0	-	56121	jaavrj-1	claude-code
+1797289032	integrate	PAY-038	0	-	54227	javi-1	claude-code
+1797289047	review	PAY-041	3	conflict	27099	reviewer-pay041	claude-code
+1797289056	status	PAY-041	0	-	22119	javi-1	claude-code
+1797289088	status	PAY-041	0	-	40138	reviewer-pay041	claude-code
+1797289090	review	PAY-041	0	-	22095	javi-1	claude-code
+1797289113	status	PAY-041	0	-	22822	reviewer-pay041	claude-code
+1797289124	status	PAY-041	0	-	22270	javi-1	claude-code
+1797289139	status	PAY-042	0	-	18778	javi-2	claude-code
+1797289145	status	PAY-041	0	-	23461	-	claude-code
+1797289146	status	PAY-041	0	-	21310	javi-1	claude-code
+1797289194	status	PAY-041	0	-	30269	-	claude-code
+1797289195	claim	PAY-042	0	-	44054	javi-2	claude-code
+1797289210	inbox	-	0	-	14012	javi-2	claude-code
+1797289237	status	PAY-042	0	-	25149	javi-2	claude-code
