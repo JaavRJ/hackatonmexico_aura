@@ -12,3 +12,4 @@
 - 1797039554 | CLAIMED | jaavrj-spike | claim; next: agregar la dependencia y probar `app.mount("/mcp", …)`. Las rutas se descubren solas, pero montar una app ASGI sí toca `main.py`: dejarlo dicho en el PR.
 - 1797040435 | REVIEW | jaavrj-spike | done; PR https://github.com/JaavRJ/hackatonmexico_aura/pull/40; evidence: cd server && pytest -q tests/test_mcp_spike.py exit 0 (3 passed); suite server/tests 159 passed; smoke exit 0 PRODUCT_PASS; criteria: ping HTTP /mcp, test cliente en memoria, docs/mcp.md; Render pendiente humano; reviewer: -
 - 1797040495 | REVIEW | jaavrj-spike | checkpoint; next: Wait for review of SHA f3d1dffe12381ca14c826a59d9e720f1a516e1b1
+- 1797285619 | REVIEW | javi-1 | review; approve; SHA f3d1dffe12381ca14c826a59d9e720f1a516e1b1; reviewer javi-1 (checks green) | Harness: claude-code | Model: unknown
