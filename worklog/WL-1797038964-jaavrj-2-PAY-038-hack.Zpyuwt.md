@@ -6,7 +6,7 @@
 - Why: -
 - Failing: teléfono no conectado: falta captura
 - Commands: ./gradlew :app:assembleDebug
-- Next: Another agent reviews https://github.com/JaavRJ/hackatonmexico_aura/pull/39; run .uak/bin/smoke
+- Next: Integrated in main: ca18d322a8fd644df8379a71d99b2a45b6609cc1 (recorded by javi-1)
 
 ## History
 - 1797038964 | CLAIMED | jaavrj-2 | claim; next: buscar dónde `PayScreen` llama a `ExternalQrForwarder` y cambiar esa rama.
@@ -18,3 +18,4 @@
 - 1797287324 | REVIEW | javi-2 | checkpoint; next: instalar APK, captura en .uak-shots/PAY-038, design-critic, uak done | Harness: unknown | Model: unknown
 - 1797288638 | REVIEW | javi-2 | done; PR https://github.com/JaavRJ/hackatonmexico_aura/pull/39; evidence: gradlew testDebugUnitTest payments.* + assembleDebug exit 0 en fac436c; captura en teléfono y design-critic SHIP en .uak-shots/PAY-038/ · existing tests changed with a human's approval (JaavRJ); reviewer: - | Harness: unknown | Model: unknown
 - 1797288867 | REVIEW | javi-1 | review; approve; SHA fac436ca916747fb200defafcd111d4270b5dce7; reviewer javi-1 (checks green) | Harness: claude-code | Model: claude-sonnet-5-5
+- 1797289011 | INTEGRATED | javi-1 | integrate; recorded by javi-1; PR https://github.com/JaavRJ/hackatonmexico_aura/pull/39; merged ca18d322a8fd644df8379a71d99b2a45b6609cc1; proof ancestry | Harness: claude-code | Model: unknown
