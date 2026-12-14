@@ -1,12 +1,12 @@
 # worklog/WL-1797038964-jaavrj-2-PAY-038-hack.Zpyuwt.md · PAY-038
 
 ## Live summary
-- Done: botón corregido, pushed 303ba50, gradle payments.* exit 0
-- Decision: texto: Invitar a esta tienda a AURA
-- Why: lo lee quien paga, no la tienda
-- Failing: sin dispositivo ni AVD: no hay captura
-- Commands: JAVA_HOME=jdk-17 ./gradlew :app:testDebugUnitTest --tests com.aura.mvp.payments.*
-- Next: captura en teléfono + design-critic, luego uak done PAY-038; el APK necesita applicationId com.aura.mvp.pay antes de instalar
+- Done: main incorporado, pushed fac436c, APK com.aura.mvp.pay compilado y pruebas payments.* exit 0
+- Decision: -
+- Why: -
+- Failing: teléfono no conectado: falta captura
+- Commands: ./gradlew :app:assembleDebug
+- Next: instalar APK, captura en .uak-shots/PAY-038, design-critic, uak done
 
 ## History
 - 1797038964 | CLAIMED | jaavrj-2 | claim; next: buscar dónde `PayScreen` llama a `ExternalQrForwarder` y cambiar esa rama.
@@ -15,3 +15,4 @@
 - 1797285062 | REVIEW | javi-1 | review; reject; SHA f6342c641d835f60bbd375bb9a9406cfe8a33cf0; reviewer javi-1; cause wording-false (checks green) | Harness: claude-code | Model: unknown
 - 1797285962 | REVIEW | javi-2 | handover; jaavrj-2 → javi-2 by javi-2 | Harness: claude-code | Model: unknown
 - 1797286050 | REVIEW | javi-2 | checkpoint; next: captura en teléfono + design-critic, luego uak done PAY-038; el APK necesita applicationId com.aura.mvp.pay antes de instalar
+- 1797287324 | REVIEW | javi-2 | checkpoint; next: instalar APK, captura en .uak-shots/PAY-038, design-critic, uak done | Harness: unknown | Model: unknown
