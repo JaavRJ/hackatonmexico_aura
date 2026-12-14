@@ -2,8 +2,10 @@ import asyncio
 import json
 
 import pytest
+from fastapi.testclient import TestClient
 from mcp.shared.memory import create_connected_server_and_client_session
 
+from app.main import create_app
 from app.mcp import AuraMCP
 from app.payments import caja, get_store
 from app.pey import FakePey
@@ -88,3 +90,53 @@ def test_estado_de_pedido_inexistente(fake):
         return await client.call_tool("estado_pedido", {"saleId": "no-existe"})
 
     assert _en_cliente(fn).isError
+
+
+@pytest.mark.parametrize("args", [
+    {"negocio": "don-pepe", "items": [{"id": "huevo", "cantidad": 21}]},
+    {"negocio": "don-pepe", "items": [{"id": "huevo", "cantidad": 1}], "total": 1},
+])
+def test_tope_de_la_tienda_y_sin_campos_extra(fake, args):
+    async def fn(client):
+        return await client.call_tool("crear_pedido", args)
+
+    assert _en_cliente(fn).isError
+    assert not caja._cobros
+
+
+def test_esquemas_estrictos():
+    async def fn(client):
+        return (await client.list_tools()).tools
+
+    for t in _en_cliente(fn):
+        if t.name in HERRAMIENTAS:
+            assert t.inputSchema["additionalProperties"] is False, t.name
+
+
+_PING = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "ping", "arguments": {}}}
+_ACCEPT = {"Accept": "application/json, text/event-stream"}
+
+
+def _post(ip="127.0.0.1", **headers):
+    with TestClient(create_app(), base_url="http://localhost", client=(ip, 5000)) as c:
+        return c.post("/mcp/", json=_PING, headers={**_ACCEPT, **headers}).status_code
+
+
+def test_http_host_no_permitido(monkeypatch):
+    monkeypatch.delenv("MCP_TOKEN", raising=False)
+    assert _post(Host="evil.example") != 200
+
+
+def test_http_remoto_sin_token_configurado_se_cierra(monkeypatch):
+    monkeypatch.delenv("MCP_TOKEN", raising=False)
+    assert _post() == 200
+    assert _post(ip="203.0.113.5") == 401
+
+
+def test_http_con_token(monkeypatch):
+    monkeypatch.setenv("MCP_TOKEN", "token-de-prueba")
+    monkeypatch.setenv("RENDER_EXTERNAL_HOSTNAME", "aura.example.com")
+    remoto = {"ip": "203.0.113.5", "Host": "aura.example.com"}
+    assert _post(**remoto) == 401
+    assert _post(**remoto, Authorization="Bearer otro") == 401
+    assert _post(**remoto, Authorization="Bearer token-de-prueba") == 200

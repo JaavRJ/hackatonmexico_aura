@@ -13,13 +13,13 @@ El servidor FastAPI expone un servidor MCP (Model Context Protocol) por **Stream
 |---|---|---|
 | `listar_negocios` | — | `{negocios: [{id, nombre}]}` |
 | `buscar_productos` | `texto`, `negocio?` | `{productos: [{id, nombre, precio, negocio}]}` |
-| `crear_pedido` | `negocio`, `items: [{id, cantidad 1–99}]` (máx. 20) | `{saleId, idc, qrString, total, items, expira}` |
+| `crear_pedido` | `negocio`, `items: [{id, cantidad 1–20}]` (máx. 20) | `{saleId, idc, qrString, total, items, expira}` |
 | `estado_pedido` | `saleId` | `{saleId, estado, monto}` |
 
 **No hay herramienta para pagar.** `crear_pedido` no acepta precios ni montos: el total sale del catálogo del
 servidor. El `qrString` lo paga la app, después del "sí" de la persona.
 
-Como `POST /api/tienda/checkout`, `crear_pedido` es público y crea un cobro CoDi real en pey (vence en 6 min);
+Como `POST /api/tienda/checkout`, `crear_pedido` es público y crea un cobro CoDi real en pey (vence en 6 min); a diferencia de él, desde fuera pide token;
 no mueve dinero mientras nadie lo pague.
 
 ## Probar en local
@@ -66,7 +66,7 @@ El agente no despliega. Para comprobar `/mcp` en Render:
 1. Hacer merge del PR de PAY-039 a `main`.
 2. En Render, redeplegar el servicio del backend (el mismo que sirve `/health`).
 3. Comprobar: `curl -s https://<servicio>.onrender.com/mcp/ -H "Accept: application/json, text/event-stream" -H "Content-Type: application/json" -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"ping","arguments":{}}}'`
-4. Conectar MCP Inspector a `https://<servicio>.onrender.com/mcp/` con Streamable HTTP.
+4. Antes, definir `MCP_TOKEN` en Render. Conectar MCP Inspector a `https://<servicio>.onrender.com/mcp/` con Streamable HTTP y el header `Authorization: Bearer <MCP_TOKEN>` (el `curl` del paso 3 lleva el mismo header).
 
 Estado: **no verificado en Render**. Lo probado es el test local con el cliente de pruebas.
 
@@ -76,6 +76,7 @@ Exponer las mismas funciones como herramientas normales del LLM (sin protocolo M
 
 ## Notas de seguridad del spike
 
-- `enable_dns_rebinding_protection=False`: el servidor acepta cualquier header `Host`. Para el spike es necesario porque Render y los clientes de prueba no usan localhost. Antes de producción hay que fijar `allowed_hosts` en `TransportSecuritySettings`.
-- `/mcp` no pide autenticación. La herramienta con efecto es `crear_pedido` (crea un cobro, no paga).
+- **Host:** solo se aceptan `localhost`, `127.0.0.1`, `testserver`, el dominio de Render (`RENDER_EXTERNAL_HOSTNAME`, lo pone Render) y los de `MCP_ALLOWED_HOSTS` (separados por coma).
+- **Token:** desde fuera de la máquina hace falta `Authorization: Bearer <MCP_TOKEN>`. Sin la variable `MCP_TOKEN`, `/mcp` responde 401 a todo lo remoto. En Render la pone el humano en *Environment*; nunca va al repo.
+- La herramienta con efecto es `crear_pedido` (crea un cobro, no paga).
 - Cada lifespan reconstruye el `FastMCP` (`AuraMCP.lifespan`): el session manager del SDK solo puede correr una vez por instancia, y los tests reutilizan la app.

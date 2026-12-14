@@ -20,7 +20,7 @@ class ItemPedido(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     id: str = Field(description="Id del producto, como lo devuelve buscar_productos")
-    cantidad: int = Field(ge=1, le=99, description="Cuántas piezas o kilos")
+    cantidad: int = Field(ge=1, le=20, description="Cuántas piezas o kilos")
 
 
 def registrar(server: FastMCP) -> None:
@@ -64,3 +64,18 @@ def registrar(server: FastMCP) -> None:
         if e is None:
             raise ToolError("no existe ese pedido")
         return {"saleId": saleId, "estado": e.estado.value, "monto": e.monto}
+
+    for nombre in ("listar_negocios", "buscar_productos", "crear_pedido", "estado_pedido"):
+        _sin_campos_extra(server, nombre)
+
+
+def _sin_campos_extra(server: FastMCP, nombre: str) -> None:
+    """FastMCP ignora en silencio los argumentos que sobran (p. ej. `total`). Aquí se rechazan.
+
+    Usa internos del SDK: `mcp` está fijado en requirements.txt y `test_esquemas_estrictos` avisa si cambian.
+    """
+    tool = server._tool_manager.get_tool(nombre)
+    modelo = tool.fn_metadata.arg_model
+    modelo.model_config["extra"] = "forbid"
+    modelo.model_rebuild(force=True)
+    tool.parameters = modelo.model_json_schema(by_alias=True)
