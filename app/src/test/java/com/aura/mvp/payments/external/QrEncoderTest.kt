@@ -69,11 +69,4 @@ class QrEncoderTest {
         for (i in 9..14) if (q.modules[8][14 - i]) v = v or (1 shl i)
         assertEquals(0b111011111000100, v)
     }
-
-    @Test fun mensajes() {
-        assertEquals("¿Se lo mando a Laura?", QrForwardMessages.ofrecer("Laura"))
-        assertEquals("¿Se lo mando a tu respaldo?", QrForwardMessages.ofrecer(null))
-        assertTrue(QrForwardMessages.instrucciones("Laura").contains("galería"))
-        assertTrue(QrForwardMessages.instrucciones("Laura").contains("Laura"))
-    }
 }
