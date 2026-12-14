@@ -3,7 +3,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 from app.schemas.models import EstadoCobro, EstadoPago, EstadoVinculo, Regla
@@ -83,6 +83,14 @@ class ScanRequest(ApiModel):
     usuario: str
     qr_string: str
     con_permiso: bool = False  # reintento tras "¿le pido permiso?"
+    pagador: Literal["yo", "respaldo"] = "respaldo"  # quién paga; por defecto el respaldo (clientes actuales)
+    celular: Optional[str] = Field(None, pattern=PHONE_PATTERN)  # celular propio del usuario; obligatorio con pagador=yo
+
+    @model_validator(mode="after")
+    def _yo_requiere_celular(self) -> "ScanRequest":
+        if self.pagador == "yo" and not self.celular:
+            raise ValueError("con pagador 'yo' hace falta el celular del usuario")
+        return self
 
 
 class ScanResponse(ApiModel):

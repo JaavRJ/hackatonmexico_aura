@@ -15,6 +15,7 @@ _reglas: dict[str, Regla] = {}
 _pagos: dict[str, list[dict]] = {}  # vinculo -> [{pagoId, monto, comercio, concepto, transactionId, cuando}]
 _paneles: dict[str, dict[str, dict]] = {}  # token -> vinculo -> {nombre, estado}
 _bloqueados: dict[str, list[str]] = {}  # vinculo -> negocios bloqueados por el tutor (PAY-028)
+_puede_solo: dict[str, bool] = {}  # vinculo -> el respaldo permite que el usuario pague solo (PAY-037). Por defecto False.
 # ¿está el negocio registrado en AURA? Permisivo por defecto; PAY-024 puede inyectar el registro real.
 _registro: Callable[[str], bool] = lambda comercio: True
 
@@ -25,7 +26,19 @@ def reset() -> None:
         _pagos.clear()
         _paneles.clear()
         _bloqueados.clear()
+        _puede_solo.clear()
     set_registro_lookup(None)
+
+
+def set_puede_pagar_solo(vinculo: str, valor: bool) -> None:
+    """`puedePagarSolo` del tutor: si es False, el usuario con respaldo no puede pagar sin permiso (PAY-037)."""
+    with _lock:
+        _puede_solo[vinculo] = bool(valor)
+
+
+def puede_pagar_solo(vinculo: str) -> bool:
+    with _lock:
+        return _puede_solo.get(vinculo, False)
 
 
 def set_registro_lookup(fn: Optional[Callable[[str], bool]]) -> None:
