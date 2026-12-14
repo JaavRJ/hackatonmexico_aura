@@ -10,6 +10,8 @@ from contextlib import asynccontextmanager
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 
+from app.mcp import negocios
+
 MCP_MOUNT_PATH = "/mcp"
 
 
@@ -21,7 +23,7 @@ class AuraMCP:
     def _build(self) -> None:
         self.server = FastMCP(
             "AURA",
-            instructions="Servidor MCP de AURA. Herramientas de prueba.",
+            instructions="AURA Negocios: busca productos y crea pedidos. No hay herramienta para pagar.",
             stateless_http=True,
             json_response=True,
             streamable_http_path="/",
@@ -38,6 +40,8 @@ class AuraMCP:
         def ping() -> str:
             """Responde 'pong'. Sirve para confirmar que el servidor MCP responde."""
             return "pong"
+
+        negocios.registrar(self.server)
 
     async def asgi(self, scope, receive, send) -> None:
         """ASGI para `app.mount(MCP_MOUNT_PATH, ...)`: delega a la app de la instancia actual."""

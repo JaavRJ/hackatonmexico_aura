@@ -7,6 +7,21 @@ El servidor FastAPI expone un servidor MCP (Model Context Protocol) por **Stream
 - Modo `stateless_http` + `json_response`: cada petición es independiente, sin sesión que mantener.
 - Herramienta de prueba: `ping` → responde `"pong"`.
 
+## Herramientas de AURA Negocios (PAY-041)
+
+| Herramienta | Argumentos | Devuelve |
+|---|---|---|
+| `listar_negocios` | — | `{negocios: [{id, nombre}]}` |
+| `buscar_productos` | `texto`, `negocio?` | `{productos: [{id, nombre, precio, negocio}]}` |
+| `crear_pedido` | `negocio`, `items: [{id, cantidad 1–99}]` (máx. 20) | `{saleId, idc, qrString, total, items, expira}` |
+| `estado_pedido` | `saleId` | `{saleId, estado, monto}` |
+
+**No hay herramienta para pagar.** `crear_pedido` no acepta precios ni montos: el total sale del catálogo del
+servidor. El `qrString` lo paga la app, después del "sí" de la persona.
+
+Como `POST /api/tienda/checkout`, `crear_pedido` es público y crea un cobro CoDi real en pey (vence en 6 min);
+no mueve dinero mientras nadie lo pague.
+
 ## Probar en local
 
 ```powershell
@@ -62,5 +77,5 @@ Exponer las mismas funciones como herramientas normales del LLM (sin protocolo M
 ## Notas de seguridad del spike
 
 - `enable_dns_rebinding_protection=False`: el servidor acepta cualquier header `Host`. Para el spike es necesario porque Render y los clientes de prueba no usan localhost. Antes de producción hay que fijar `allowed_hosts` en `TransportSecuritySettings`.
-- La única herramienta es `ping`, sin efectos. Las herramientas reales (PAY-041) necesitan revisión de seguridad antes de exponerse.
+- `/mcp` no pide autenticación. La herramienta con efecto es `crear_pedido` (crea un cobro, no paga).
 - Cada lifespan reconstruye el `FastMCP` (`AuraMCP.lifespan`): el session manager del SDK solo puede correr una vez por instancia, y los tests reutilizan la app.
