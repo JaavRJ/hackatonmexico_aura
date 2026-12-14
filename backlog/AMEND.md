@@ -174,3 +174,31 @@ Append-only; the last section of an ID replaces its section in the backlog. Why:
 - **Verify:** `cd server && python -m pytest -q tests/test_pagador.py tests/test_delegate.py tests/test_rules.py`
 - **Next step:** test: `yo` sin respaldo → push al propio celular; `yo` con `puedePagarSolo=false` → `NECESITA_PERMISO`.
 
+## PAY-041 · MCP de AURA Negocios: buscar y pedir, sin pagar
+
+- **Type:** feature
+- **Priority:** P0
+- **Estimate:** 45 min
+- **Rubric / Spec:** C3, C5 · caso 2
+- **Depends on:** PAY-039, PAY-040
+- **Uses contract:** PAY-040
+- **Paths:** server/app/mcp/negocios.py, server/tests/test_mcp_negocios.py, docs/mcp.md, server/app/mcp/__init__.py
+- **Freeze-Allowed:** no
+- **Acceptance:** Herramientas: `listar_negocios`, `buscar_productos(texto, negocio?)`, `crear_pedido(negocio, items[{id, cantidad}])` y `estado_pedido(saleId)`. Cada una tiene una descripción en español y un esquema estricto., **No hay herramienta para pagar.** `crear_pedido` no acepta precios ni montos, y su respuesta trae el `qrString` para que la app lo pague después del "sí"., Un test con el cliente MCP en memoria recorre buscar → crear → estado (`ABIERTO`).
+- **Verify:** `cd server && python -m pytest -q tests/test_mcp_negocios.py`
+- **Next step:** registrar las 4 herramientas sobre `pedidos.py`.
+
+## PAY-043 · AURA Pay: "pide mis tortillas" → confirmar → pagar
+
+- **Type:** feature
+- **Priority:** P0
+- **Estimate:** 60 min
+- **Rubric / Spec:** C4, C5 · caso 2
+- **Depends on:** PAY-037, PAY-042
+- **Uses contract:** PAY-037, PAY-042
+- **Paths:** app/src/main/java/com/aura/mvp/payments/order/, app/src/test/java/com/aura/mvp/payments/order/, app/src/main/java/com/aura/mvp/payments/voice/PaymentsVoice.kt, app/src/main/java/com/aura/mvp/payments/ui/PaymentsVoiceHandler.kt, app/src/main/java/com/aura/mvp/payments/ui/PaymentFlow.kt, app/src/main/java/com/aura/mvp/payments/ui/PaymentsRequestHost.kt
+- **Freeze-Allowed:** no
+- **Acceptance:** Por voz, "pide mis tortillas a Don Pepe" llama a `/api/asistente/pedido` y muestra una tarjeta: productos, total y quién paga ("Lo paga Laura" o "Lo pagas tú")., "Sí" llama a `POST /api/pay/scan` con el `qrString` y el `pagador`, y reusa las pantallas de espera y pagado de `PaymentFlow`. "No" cancela sin cobrar., Los tests con `FakePaymentsApi` cubren el sí, el no y el `NECESITA_PERMISO`.
+- **Verify:** `JAVA_HOME="C:/Program Files/Java/jdk-17" ./gradlew :app:testDebugUnitTest --tests "com.aura.mvp.payments.order.*" --tests "com.aura.mvp.payments.voice.*"`
+- **Next step:** caso de uso `OrderFlow` con fakes y su test.
+
