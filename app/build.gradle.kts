@@ -19,7 +19,9 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.aura.mvp"
+        // AURA Pay es una app distinta de AURA (com.aura.mvp, otro repo). Nunca compartir id:
+        // instalar este proyecto reemplazaria a la AURA original en el telefono.
+        applicationId = "com.aura.mvp.pay"
         minSdk = 28
         targetSdk = 35
         versionCode = 1
