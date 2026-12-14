@@ -16,7 +16,7 @@ Dinero en pesos (`float`, 2 decimales). Fechas ISO-8601 UTC. Celulares de 10 dí
 | `GET /api/circle/{usuario}` | — | `CircleListResponse {usuario, respaldos:[{vinculoId, nombre, celular, estado}]}` | PAY-006 |
 | `POST /api/caja/{comercio}/cobros` | `CajaCobroRequest {monto, concepto}` | `CajaCobroResponse {saleId, idc, qrString, expira}` | PAY-007 |
 | `GET /api/caja/{comercio}/cobros/{saleId}` | — | `CajaCobroEstado {saleId, estado, monto, respaldo}` (polling de la caja cada 2 s) | PAY-007 |
-| `POST /api/pay/scan` | `ScanRequest {usuario, qrString, conPermiso}` | `ScanResponse {conocido, resultado, pagoId, monto, comercio, respaldo, motivo}` | PAY-008 |
+| `POST /api/pay/scan` | `ScanRequest {usuario, qrString, conPermiso, pagador, celular}` | `ScanResponse {conocido, resultado, pagoId, monto, comercio, respaldo, motivo}` | PAY-008 |
 | `GET /api/pay/{pagoId}` | — | `PagoEstadoResponse {pagoId, estado, monto, comercio, respaldo, transactionId, actualizado}` | PAY-008 |
 | `PUT /api/rules/{vinculo}` | `ReglaRequest {limiteDiario, maximoPorPago, comerciosPermitidos, horaInicio, horaFin}` | `ReglaResponse` (= `Regla`) | PAY-009 |
 | `POST /api/charge` | `ChargeRequest {usuario, tipo: push\|qr\|link, monto, a:{nombre, celular}}` | `ChargeResponse {cobroId, tipo, estado, qrString, url, pagoId}` | PAY-012 |
@@ -30,6 +30,13 @@ Dinero en pesos (`float`, 2 decimales). Fechas ISO-8601 UTC. Celulares de 10 dí
   con `conPermiso: true`.
 - `conocido: false`, `resultado: "desconocido"`: el IDC no es de un cobro nuestro (QR de otro comercio). Android
   ofrece reenviar la imagen (PAY-016).
+
+**¿Quién paga?** (`pagador`, PAY-037). Por defecto `"respaldo"`: el push sale al respaldo, como antes.
+- `pagador: "yo"` exige `celular` (celular propio del usuario, sin el `celular` del respaldo). El push va a ese
+  número; no hay cascada de respaldos. Con respaldo verificado, si su `puedePagarSolo` es `false` (por defecto)
+  responde `necesita_permiso`; solo con `puedePagarSolo: true` y dentro de los límites del respaldo se envía.
+  `conPermiso` se ignora con `yo` (el respaldo no ve ese push): para pedir permiso se usa `pagador: "respaldo"`.
+- Un reintento con el mismo QR no cobra dos veces: devuelve el mismo `pagoId`.
 
 El IDC se saca con `app.schemas.pey.idc_from_qr_string()`. Un `qrString` CoDi es JSON con `IDC`; cualquier otra cosa
 regresa `None`.

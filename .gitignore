@@ -86,3 +86,4 @@ Thumbs.db
 
 # salida local de la sonda de pey
 scripts/pey_probe_out.json
+.uak-shots/

@@ -270,9 +270,11 @@ Resuelven intenciones de sistema sin entrar al ciclo completo:
 
 ## Compilar y Ejecutar
 
+> **AURA Pay y AURA son dos apps distintas.** Este repo instala **AURA Pay** (`com.aura.mvp.pay`, punto ambar en el icono). La AURA original (`com.aura.mvp`) vive en el repo `aura_AsistenteUsabilidadyRescateAutonomo`. Conviven en el mismo telefono: no igualar sus `applicationId`.
+
 ```bash
-git clone https://github.com/JaavRJ/aura_AsistenteUsabilidadyRescateAutonomo.git
-cd aura_AsistenteUsabilidadyRescateAutonomo
+git clone https://github.com/JaavRJ/hackatonmexico_aura.git
+cd hackatonmexico_aura
 ```
 
 Crear `local.properties` (no se sube a git):

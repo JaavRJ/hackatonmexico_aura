@@ -10,7 +10,7 @@ router = APIRouter(tags=["pay"])
 @router.post("/api/pay/scan", response_model=ScanResponse, response_model_by_alias=True)
 def scan(body: ScanRequest) -> ScanResponse:
     try:
-        return delegate.scan(body.usuario, body.qr_string, body.con_permiso)
+        return delegate.scan(body.usuario, body.qr_string, body.con_permiso, body.pagador, body.celular)
     except PeyError:
         raise HTTPException(502, "pey no pudo enviar el cobro al respaldo")
 

@@ -8,6 +8,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app import routers
 from app.db import init_db
+from app.mcp import MCP_MOUNT_PATH, AuraMCP
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -25,14 +26,18 @@ def include_routers(app: FastAPI) -> list[str]:
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI):
+async def lifespan(app: FastAPI):
     init_db()
-    yield
+    async with app.state.mcp.lifespan():
+        yield
 
 
 def create_app(static_dir: Path = STATIC_DIR) -> FastAPI:
     app = FastAPI(title="AURA Respaldo", lifespan=lifespan)
     include_routers(app)
+    mcp = AuraMCP()
+    app.state.mcp = mcp
+    app.mount(MCP_MOUNT_PATH, mcp.asgi)
     static_dir.mkdir(parents=True, exist_ok=True)
     app.mount("/static", StaticFiles(directory=static_dir, html=True), name="static")
     return app
