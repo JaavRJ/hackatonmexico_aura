@@ -1,2 +1,6 @@
 gradlew text eol=lf
 gradlew.bat text eol=crlf
+.uak/** text=auto eol=lf
+.githooks/** text=auto eol=lf
+*.sh text=auto eol=lf
+.claude/settings.json text eol=lf
