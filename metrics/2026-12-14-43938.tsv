@@ -5,6 +5,7 @@
 # ledger: epoch, command, task, exit, code, ms, agent, harness (exit - = ended in an exec; #sum rows = older lines, counted)
 # ledger: epoch, command, task, exit, code, ms, agent, harness (exit - = ended in an exec; #sum rows = older lines, counted)
 # ledger: epoch, command, task, exit, code, ms, agent, harness (exit - = ended in an exec; #sum rows = older lines, counted)
+# ledger: epoch, command, task, exit, code, ms, agent, harness (exit - = ended in an exec; #sum rows = older lines, counted)
 1797210867	doctor	-	0	-	49257	-	claude-code
 1797210890	status	-	0	-	21899	-	claude-code
 1797283594	doctor	-	0	-	38784	-	claude-code
@@ -96,3 +97,36 @@
 1797286320	integrate	PAY-039	0	-	16396	javi-1	claude-code
 1797286558	status	PAY-038	0	-	18499	-	claude-code
 1797286693	integrate	PAY-037	0	-	45369	javi-1	claude-code
+1797287351	checkpoint	PAY-038	0	-	55825	javi-2	claude-code
+1797287477	hook-digest	-	0	-	24113	-	claude-code
+1797287494	status	-	0	-	30022	-	claude-code
+1797287510	graph	-	0	-	9287	-	claude-code
+1797287534	status	PAY-038	0	-	23659	-	claude-code
+1797287564	next	-	0	-	23665	-	claude-code
+1797287594	graph	-	0	-	29251	-	claude-code
+1797287628	status	PAY-004	0	-	28913	-	claude-code
+1797287646	status	PAY-016	0	-	16747	-	claude-code
+1797287651	status	PAY-017	0	-	4878	-	claude-code
+1797287669	status	PAY-018	0	-	16951	-	claude-code
+1797287676	status	PAY-019	0	-	5454	-	claude-code
+1797287705	status	PAY-021	0	-	28621	-	claude-code
+1797287732	status	PAY-022	0	-	26038	-	claude-code
+1797287752	status	-	0	-	24633	-	claude-code
+1797287754	status	PAY-030	0	-	20576	-	claude-code
+1797287775	status	PAY-022	0	-	18319	-	claude-code
+1797287782	status	PAY-032	0	-	27939	-	claude-code
+1797287785	status	PAY-030	1	-	8661	-	claude-code
+1797287805	status	PAY-033	0	-	21607	-	claude-code
+1797287807	status	PAY-032	0	-	21090	-	claude-code
+1797287827	status	PAY-033	0	-	19248	-	claude-code
+1797287828	status	PAY-041	0	-	22042	-	claude-code
+1797287846	status	PAY-041	0	-	17621	-	claude-code
+1797287847	status	PAY-042	0	-	17317	-	claude-code
+1797287853	status	PAY-042	1	-	5952	-	claude-code
+1797287854	status	PAY-043	1	-	6002	-	claude-code
+1797287874	status	PAY-044	0	-	18834	-	claude-code
+1797287876	status	PAY-043	0	-	22376	-	claude-code
+1797287895	status	PAY-044	0	-	18095	-	claude-code
+1797287920	status	PAY-022	0	-	21402	-	claude-code
+1797287944	status	PAY-030	0	-	23657	-	claude-code
+1797287962	status	PAY-032	0	-	17255	-	claude-code
