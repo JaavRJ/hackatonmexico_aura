@@ -1,11 +1,11 @@
 # javi-2
 Agent: javi-2
 Started: 1797285962
-Events: 5
-Events-Since-Checkpoint: 2
-Checkpoints: 2
+Events: 6
+Events-Since-Checkpoint: 0
+Checkpoints: 3
 Sessions: 3
-Last-Checkpoint: 1797287324
+Last-Checkpoint: 1797289396
 Last-Session: javi-2-1797289148
-Updated: 1797289152
+Updated: 1797289396
 Human: JaavRJ
