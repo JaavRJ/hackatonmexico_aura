@@ -1,6 +1,7 @@
 # ledger: epoch, command, task, exit, code, ms, agent, harness (exit - = ended in an exec; #sum rows = older lines, counted)
 # ledger: epoch, command, task, exit, code, ms, agent, harness (exit - = ended in an exec; #sum rows = older lines, counted)
 # ledger: epoch, command, task, exit, code, ms, agent, harness (exit - = ended in an exec; #sum rows = older lines, counted)
+# ledger: epoch, command, task, exit, code, ms, agent, harness (exit - = ended in an exec; #sum rows = older lines, counted)
 1797210867	doctor	-	0	-	49257	-	claude-code
 1797210890	status	-	0	-	21899	-	claude-code
 1797283594	doctor	-	0	-	38784	-	claude-code
@@ -16,3 +17,36 @@
 1797284118	hook-digest	-	0	-	18821	-	claude-code
 1797284123	status	PAY-038	0	-	20573	-	claude-code
 1797284137	msg	-	0	-	41419	jaavrj-3	claude-code
+1797284150	bb	-	0	-	11432	jaavrj-3	claude-code
+1797284151	status	PAY-039	0	-	27023	-	claude-code
+1797284173	status	PAY-037	0	-	21841	jaavrj-3	claude-code
+1797284175	status	PAY-040	0	-	23657	-	claude-code
+1797284197	status	-	0	-	19819	-	claude-code
+1797284401	review	PAY-037	0	-	23370	javi-1	claude-code
+1797284431	review	PAY-040	0	-	24253	javi-1	claude-code
+1797284455	hook-digest	-	0	-	28442	-	claude-code
+1797284460	review	PAY-039	0	-	27791	javi-1	claude-code
+1797284492	review	PAY-038	0	-	31200	javi-1	claude-code
+1797284525	status	PAY-037	0	-	21034	javi-1	claude-code
+1797284530	status	PAY-040	0	-	24251	javi-1	claude-code
+1797284538	status	PAY-039	0	-	29144	-	claude-code
+1797284540	status	PAY-038	0	-	26360	javi-1	claude-code
+1797284541	status	PAY-001	0	-	24819	-	claude-code
+1797284552	status	PAY-040	0	-	20103	javi-1	claude-code
+1797284552	status	PAY-037	0	-	24586	javi-1	claude-code
+1797284562	status	PAY-002	0	-	20564	-	claude-code
+1797284573	status	PAY-039	0	-	31122	-	claude-code
+1797284582	status	PAY-003	0	-	17461	-	claude-code
+1797284582	status	PAY-037	0	-	18419	javi-1	claude-code
+1797284590	status	PAY-040	0	-	20191	-	claude-code
+1797284590	status	PAY-004	1	-	6948	-	claude-code
+1797284601	status	PAY-039	0	-	22178	-	claude-code
+1797284613	status	PAY-005	0	-	22312	-	claude-code
+1797284639	status	-	0	-	29381	-	claude-code
+1797284645	status	PAY-038	0	-	20493	javi-1	claude-code
+1797284647	status	PAY-041	0	-	23870	-	claude-code
+1797284648	status	PAY-006	0	-	33798	-	claude-code
+1797284680	status	PAY-007	0	-	31289	-	claude-code
+1797284708	status	PAY-008	0	-	26224	-	claude-code
+1797284745	status	PAY-009	0	-	35967	-	claude-code
+1797284777	status	PAY-010	0	-	30346	-	claude-code
