@@ -1,12 +1,12 @@
 # worklog/WL-1797038964-jaavrj-2-PAY-038-hack.Zpyuwt.md · PAY-038
 
 ## Live summary
-- Done: main incorporado, pushed fac436c, APK com.aura.mvp.pay compilado y pruebas payments.* exit 0
+- Done: gradlew testDebugUnitTest payments.* + assembleDebug exit 0 en fac436c; captura en teléfono y design-critic SHIP en .uak-shots/PAY-038/ · existing tests changed with a human's approval (JaavRJ)
 - Decision: -
 - Why: -
 - Failing: teléfono no conectado: falta captura
 - Commands: ./gradlew :app:assembleDebug
-- Next: instalar APK, captura en .uak-shots/PAY-038, design-critic, uak done
+- Next: Another agent reviews https://github.com/JaavRJ/hackatonmexico_aura/pull/39; run .uak/bin/smoke
 
 ## History
 - 1797038964 | CLAIMED | jaavrj-2 | claim; next: buscar dónde `PayScreen` llama a `ExternalQrForwarder` y cambiar esa rama.
@@ -16,3 +16,4 @@
 - 1797285962 | REVIEW | javi-2 | handover; jaavrj-2 → javi-2 by javi-2 | Harness: claude-code | Model: unknown
 - 1797286050 | REVIEW | javi-2 | checkpoint; next: captura en teléfono + design-critic, luego uak done PAY-038; el APK necesita applicationId com.aura.mvp.pay antes de instalar
 - 1797287324 | REVIEW | javi-2 | checkpoint; next: instalar APK, captura en .uak-shots/PAY-038, design-critic, uak done | Harness: unknown | Model: unknown
+- 1797288638 | REVIEW | javi-2 | done; PR https://github.com/JaavRJ/hackatonmexico_aura/pull/39; evidence: gradlew testDebugUnitTest payments.* + assembleDebug exit 0 en fac436c; captura en teléfono y design-critic SHIP en .uak-shots/PAY-038/ · existing tests changed with a human's approval (JaavRJ); reviewer: - | Harness: unknown | Model: unknown
