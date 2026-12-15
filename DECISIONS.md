@@ -42,3 +42,4 @@ Why: a reversible option after 15 min keeps work moving.
 - 1797371658 | PAY-052 | follow-up of PAY-014 by jaavrj-1: tienda: Agregar y Quitar como botones de contorno | Why: same Paths, no scope change
 - 1797371680 | PAY-053 | follow-up of PAY-009 by jaavrj-1: panel: mostrar el estado en espanol (Verificado) | Why: same Paths, no scope change
 - 1797372194 | PAY-049 | Edge/CDP sin Playwright | Why: sin dependencia nueva
+- 1797373207 | deadline decision/PAY-049-1797372123/1797373023 | REVERSIBLE_AND_LOG | Option: capturas con Edge/Chrome por CDP (websockets), sin instalar Playwright; Why: evita dependencia nueva; alternativa permitida por quien delego la tarea; Playwright puede agregarse despues; no money, accounts, publishing or scope expansion.
