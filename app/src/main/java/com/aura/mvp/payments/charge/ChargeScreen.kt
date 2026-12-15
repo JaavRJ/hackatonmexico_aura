@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -45,8 +46,9 @@ fun ChargeScreen(
         val final = ChargeFlow(api, client).run(request) { state = it }
         if (final is ChargeUiState.Pagado) speak(final.mensaje)
     }
-    val bg = if (state is ChargeUiState.Pagado) Color(0xFF1B5E20) else Color.White
-    val fg = if (state is ChargeUiState.Pagado) Color.White else Color.Black
+    val brand = com.aura.mvp.presentation.theme.AuraBrand.Negocios
+    val bg = if (state is ChargeUiState.Pagado) com.aura.mvp.presentation.theme.AuraBrand.Ok else brand.paper
+    val fg = if (state is ChargeUiState.Pagado) Color.White else brand.ink
     Column(
         Modifier.fillMaxSize().background(bg).padding(24.dp),
         verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
@@ -70,6 +72,10 @@ fun ChargeScreen(
             is ChargeUiState.Terminado -> Text(s.mensaje, color = fg, fontSize = 28.sp, textAlign = TextAlign.Center)
             is ChargeUiState.Error -> Text(s.mensaje, color = fg, fontSize = 28.sp, textAlign = TextAlign.Center)
         }
-        Button(onClick = onClose, modifier = Modifier.padding(top = 24.dp)) { Text("Cerrar") }
+        Button(
+            onClick = onClose, modifier = Modifier.padding(top = 24.dp).heightIn(min = 72.dp),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(brand.cornerDp.dp),
+            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = brand.accent, contentColor = brand.onAccent),
+        ) { Text("Cerrar", fontSize = 24.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
     }
 }

@@ -1,6 +1,6 @@
 // Service worker de AURA Negocio: guarda la cascara para abrir sin red; la API siempre va a la red.
-const CACHE = "aura-negocio-v1";
-const SHELL = ["./", "qr.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
+const CACHE = "aura-negocio-v2";
+const SHELL = ["./", "qr.js", "/static/aura/aura.css", "/static/aura/aura.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));

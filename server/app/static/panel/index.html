@@ -1,21 +1,7 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Panel del respaldo · AURA</title>
-<style>
-:root{--bg:#FDFCF8;--ink:#111;--muted:#555;--accent:#7A1F45;--help:#9E0F24;--ok:#0B5D2A;--pressed:#FFD23F}
-@media(prefers-color-scheme:dark){:root{--bg:#14161B;--ink:#EEF0F4;--muted:#A3AAB6;--accent:#E48AB2;--help:#FF9AA6;--ok:#7EE2A0}}
-body{margin:0;background:var(--bg);color:var(--ink);font:18px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-main{max-width:640px;margin:0 auto;padding:16px}
-section{border:2px solid var(--muted);border-radius:12px;padding:16px;margin:16px 0;min-height:72px}
-h1,h2{font-weight:600;margin:.2em 0}.muted{color:var(--muted)}.err{color:var(--help);font-weight:600}.okt{color:var(--ok);font-weight:600}
-label{display:block;margin:12px 0 4px;font-weight:600}
-input{width:100%;box-sizing:border-box;font:inherit;padding:12px;min-height:48px;border:2px solid var(--muted);border-radius:8px;background:var(--bg);color:var(--ink)}
-button{font:inherit;font-weight:600;min-height:48px;padding:0 24px;margin-top:16px;border:0;border-radius:8px;background:var(--accent);color:#fff}
-@media(prefers-color-scheme:dark){button{color:#1A0D13}}
-button:focus,input:focus{outline:4px solid var(--pressed);outline-offset:2px}
-li{margin:6px 0}
-@media(prefers-reduced-motion:no-preference){button{transition:opacity .2s}}
-</style></head>
+<html lang="es" data-app="pay"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Panel del respaldo · AURA Pay</title>
+<link rel="stylesheet" href="/static/aura/aura.css"><script src="/static/aura/aura.js"></script><style>main{text-align:left}section{background:var(--card);border:var(--bw) solid var(--line);padding:var(--gap);margin:var(--gap) 0;min-height:var(--btn);box-shadow:var(--shadow)}li{margin:6px 0}button{width:auto;padding:0 28px}</style></head>
 <body><main>
 <h1>Panel del respaldo</h1>
 <p id="estado" class="muted" role="status">Cargando…</p>

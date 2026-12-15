@@ -33,11 +33,11 @@ import com.aura.mvp.payments.api.PaymentsApi
 import com.aura.mvp.payments.ui.PayMessages
 import com.aura.mvp.payments.ui.PayUiState
 
-private val Ink = Color(0xFF111111)
-private val Paper = Color(0xFFFDFCF8)
-private val Accent = Color(0xFF7A1F45) // blanco encima: 10.0:1
-private val Ok = Color(0xFF0B5D2A)     // blanco encima: 8.0:1
-private val Help = Color(0xFF9E0F24)   // blanco encima: 8.0:1
+private val Ink = com.aura.mvp.presentation.theme.AuraBrand.Pay.ink
+private val Paper = com.aura.mvp.presentation.theme.AuraBrand.Pay.paper
+private val Accent = com.aura.mvp.presentation.theme.AuraBrand.Pay.accent // blanco encima: 8.4:1
+private val Ok = com.aura.mvp.presentation.theme.AuraBrand.Ok     // blanco encima: 8.0:1
+private val Help = com.aura.mvp.presentation.theme.AuraBrand.Help   // blanco encima: 8.0:1
 
 /** Pedido por voz: tarjeta → "Sí" → espera → pagado. [speak] = VoiceOutputManager::speak. */
 @Composable
@@ -124,7 +124,7 @@ private fun Principal(text: String, onClick: () -> Unit) {
     Button(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(com.aura.mvp.presentation.theme.AuraBrand.Pay.cornerDp.dp),
         colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color.White),
     ) { Text(text, fontSize = 32.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center) }
 }

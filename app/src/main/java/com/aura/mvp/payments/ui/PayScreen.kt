@@ -40,8 +40,8 @@ import com.aura.mvp.payments.external.NegocioAltaLink
 import com.aura.mvp.payments.scan.QrScanner
 import kotlinx.coroutines.launch
 
-private val Ink = Color(0xFF000000)
-private val Paper = Color(0xFFFFFFFF)
+private val Ink = com.aura.mvp.presentation.theme.AuraBrand.Pay.ink
+private val Paper = com.aura.mvp.presentation.theme.AuraBrand.Pay.paper
 private val Green = Color(0xFF1B5E20) // blanco sobre este verde: 8.0:1
 private val Red = Color(0xFF7F0000)   // blanco sobre este rojo: 11.6:1
 
