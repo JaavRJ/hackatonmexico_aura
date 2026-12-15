@@ -9,8 +9,9 @@ Tablero de exploración con las tres direcciones (Halo, Mercado, Señal): `docs/
 del tablero y las pantallas reales.
 **Halo:** serena, cálida, de confianza. El isotipo deja de ser un logo chico y cuenta el pago:
 - **Tipografía:** *Fraunces* (serif suave) en títulos, saludos y montos, con cifras tabulares; *Atkinson Hyperlegible*
-  (Braille Institute, hecha para baja visión) en todo el texto. Hoy se cargan de Google Fonts con respaldo a
-  Georgia / fuente del sistema; **pendiente: servirlas desde `static/aura/fonts/` para que funcionen sin red.**
+  (Braille Institute, hecha para baja visión) en todo el texto. Se sirven desde el propio servidor
+  (`static/aura/fonts/`, `.woff2` latino con licencia OFL, `font-display: swap`; las precarga el service worker de
+  `negocio`), con respaldo a Georgia / fuente del sistema. Sin Google Fonts: funcionan sin red.
 - **Motivo:** el halo grande, recortado a la derecha de la franja de la marca (opacidad 22–26 %). **Nunca detrás de
   texto:** medido, sobre el halo el `muted` de Pay baja a 6.5:1. Se apaga en Alto contraste y Sencilla. **Esperando:** el halo abierto gira (quieto con `prefers-reduced-motion`). **¡Pagado!:** el halo
   se cierra en un anillo completo con palomita.
@@ -115,6 +116,5 @@ Verificado el 2026-12-15, con un servidor estático local (sin el middleware de 
 - Pruebas de servidor (`test_caja`, `test_negocio_web`) **no corridas** (falta `sqlalchemy` en esta máquina); los textos
   que verifican siguen en el HTML.
 
-Falta: oscuro en todas las pantallas; `tienda`, `panel` y `negocio` con datos reales del servidor; fuentes servidas
-localmente (hoy vienen de Google Fonts por `@import`, que bloquea el primer pintado; sin red caen a Georgia/sistema);
+Falta: oscuro en todas las pantallas; `tienda`, `panel` y `negocio` con datos reales del servidor;
 Android solo cambió colores (`Brand.kt`), sin compilar ni probar en teléfono (no hay SDK aquí).
