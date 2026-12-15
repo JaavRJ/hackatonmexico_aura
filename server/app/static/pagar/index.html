@@ -13,6 +13,7 @@
 <section id="inicio">
   <label for="usuario">Tu nombre o número</label>
   <input id="usuario" autocomplete="off" maxlength="60">
+  <div class="medidor" id="medidor" hidden><div class="in"><span>Te quedan hoy</span><b id="mQuedan"></b><span id="mDe"></span></div></div>
   <p class="resp-ok" id="resp" hidden></p>
   <button type="button" id="pagar" class="grande">Pagar</button>
   <button type="button" id="manualBtn" class="sec opc">Escribir el código</button>
@@ -67,13 +68,24 @@ function show(which) {
   AuraUI.pasos($("pasos"), pasoActual);
 }
 AuraUI.pasos($("pasos"), 0);
-// Quién te respalda (dato real del círculo); si no hay o falla, no se muestra nada.
+// Quién te respalda y cuánto te queda hoy (datos reales); si no hay o falla, no se dibuja nada.
+async function cargarLimite(u) {
+  if (!u) return;
+  try {
+    const r = await fetch("/api/pay/limite/" + encodeURIComponent(u)); if (!r.ok) return;
+    const d = await r.json();
+    if (d.limiteDiario == null || d.disponible == null || !(d.limiteDiario > 0)) return;
+    $("mQuedan").textContent = money(d.disponible); $("mDe").textContent = "de " + money(d.limiteDiario);
+    $("medidor").hidden = false; AuraUI.medir($("medidor"), d.disponible / d.limiteDiario);
+    return d;
+  } catch (_) {}
+}
 async function cargarRespaldo(u) {
   if (!u) return;
   try {
     const r = await fetch("/api/circle/" + encodeURIComponent(u)); if (!r.ok) return;
     const d = await r.json(), b = (d.respaldos || []).find(x => x.estado === "VERIFICADO");
-    if (b) { $("resp").textContent = `${b.nombre} te respalda`; $("resp").hidden = false; }
+    if (b) { $("resp").textContent = `${b.nombre} te respalda`; $("resp").hidden = false; cargarLimite(u); }
   } catch (_) {}
 }
 cargarRespaldo($("usuario").value.trim());
@@ -127,6 +139,9 @@ function empezarPoll(info) {
       $("pagadoTxt").textContent = `¡${quien} ya pagó!`;
       $("pagadoMonto").textContent = money(d.monto) + (d.comercio ? " · " + d.comercio : "");
       show("pagado"); hablar(`${quien} ya pagó`);
+      cargarLimite($("usuario").value.trim()).then(l => {
+        if (l) $("pagadoMonto").textContent += ` · Te quedan ${money(l.disponible)} hoy`;
+      });
     } else if (d.estado === "VENCIDO") fallar(`${quien} no confirmó. ¿Lo intento otra vez?`);
     else if (d.estado === "RECHAZADO_POR_REGLA") fallar("Este pago no está permitido por tus reglas.");
     else if (d.estado === "POR_CONCILIAR") fallar("El pago quedó por revisar.");
