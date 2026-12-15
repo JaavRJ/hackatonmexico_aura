@@ -498,3 +498,15 @@ Append-only; added to .uak/TASKS.md from main. Why: adding tasks never waits for
 - **Acceptance:**
   - tienda: Agregar y Quitar como botones de contorno
 - **Verify:** `cd server && python -m pytest -q tests/test_tienda.py`
+
+## PAY-053 · panel: mostrar el estado en espanol (Verificado) (follow-up of PAY-009)
+
+- **Type:** follow-up
+- **Priority:** P1
+- **Depends on:** PAY-009
+- **Follow-up of:** PAY-009
+- **Paths:** server/app/routers/rules.py, server/app/payments/rules.py, server/app/static/panel/, server/tests/test_rules.py
+- **Freeze-Allowed:** no
+- **Acceptance:**
+  - panel: mostrar el estado en espanol (Verificado)
+- **Verify:** `cd server && python -m pytest -q tests/test_rules.py`

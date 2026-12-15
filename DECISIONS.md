@@ -40,3 +40,4 @@ Why: a reversible option after 15 min keeps work moving.
 - 1797371616 | PAY-050 | follow-up of PAY-048 by jaavrj-1: aura.css: etiqueta de monto sin mayusculas espaciadas, color-scheme en oscuro, QR de negocio visible a 1280x720 | Why: same Paths, no scope change
 - 1797371637 | PAY-051 | follow-up of PAY-045 by jaavrj-1: pagar: estado y cifra >= 48 px; nombre del comercio en vez de don-pepe | Why: same Paths, no scope change
 - 1797371658 | PAY-052 | follow-up of PAY-014 by jaavrj-1: tienda: Agregar y Quitar como botones de contorno | Why: same Paths, no scope change
+- 1797371680 | PAY-053 | follow-up of PAY-009 by jaavrj-1: panel: mostrar el estado en espanol (Verificado) | Why: same Paths, no scope change
