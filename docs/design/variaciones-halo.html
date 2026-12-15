@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AURA · variaciones de Halo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;1,9..144,500&display=swap" rel="stylesheet">
+<style>
+/* Tablero de variaciones sobre la dirección Halo. Exploración, no producción. Sin emojis: todo ícono es SVG. */
+*{box-sizing:border-box}
+body{margin:0;background:#E9E6DF;color:#17171B;font:16px/1.45 "Atkinson Hyperlegible",system-ui,sans-serif}
+.top{padding:28px 32px 8px;max-width:1240px;margin:0 auto}
+.top h1{font:600 34px/1.1 "Fraunces",serif;margin:0 0 8px}.top p{margin:0 0 6px;color:#45454D;max-width:78ch}
+nav.idx{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}nav.idx a{color:#17171B;background:#F7F5F0;border:1.5px solid #17171B33;border-radius:999px;padding:6px 14px;text-decoration:none;font-weight:700;font-size:14px}
+.dir{max-width:1240px;margin:28px auto;padding:28px 32px;background:#F7F5F0;border-radius:28px}
+.dir>header{display:flex;gap:24px;align-items:baseline;flex-wrap:wrap;margin-bottom:22px}
+.dir>header h2{font:600 32px/1 "Fraunces",serif;margin:0}.dir>header .tag{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#55555c;font-weight:700}
+.dir>header p{margin:0;color:#3d3d44;flex:1 1 420px}
+.dir>header ul{margin:6px 0 0;padding-left:18px;color:#3d3d44}
+.sw{display:flex;gap:6px;align-items:center}.sw i{width:26px;height:26px;border-radius:50%;border:1px solid #0002;display:block}
+.row{display:flex;gap:28px;flex-wrap:wrap;justify-content:center}
+figure{margin:0;display:flex;flex-direction:column;align-items:center;gap:10px}
+figcaption{font-size:14px;color:#45454D;font-weight:700}
+.ph{width:340px;height:720px;border-radius:46px;background:#111;padding:10px;box-shadow:0 20px 40px -18px #0006}
+.sc{width:100%;height:100%;border-radius:37px;overflow:hidden;background:var(--bg);color:var(--ink);font-family:"Atkinson Hyperlegible",system-ui,sans-serif;font-size:20px;line-height:1.35;display:flex;flex-direction:column;position:relative}
+.sb{height:34px;flex:none;display:flex;justify-content:space-between;align-items:center;padding:0 26px;font:700 13px "Atkinson Hyperlegible",system-ui,sans-serif;color:var(--ink)}
+.sb svg{width:40px;height:12px}
+.mk{display:flex;align-items:center;gap:10px;padding:6px 22px 0;position:relative;overflow:hidden}
+.mk>svg{width:44px;height:44px;flex:none}.mk span{font-size:19px}.mk b{font-weight:800;letter-spacing:.04em}
+.mk .bgh{position:absolute;right:-60px;top:-40px;width:160px;height:160px;opacity:.22}
+.bd{flex:1;display:flex;flex-direction:column;padding:14px 22px 22px;gap:14px;min-height:0}
+.sp{flex:1}
+.disp{font-family:"Fraunces",Georgia,serif;font-weight:600;letter-spacing:-.01em;font-variant-numeric:lining-nums tabular-nums}
+.hola{font-family:"Fraunces",Georgia,serif;font-weight:500;font-size:40px;line-height:1.05;margin:6px 0 0}.hola em{font-style:italic;color:var(--link)}
+.muted{color:var(--muted)}
+.btn{display:flex;align-items:center;justify-content:center;gap:12px;min-height:76px;border-radius:var(--rb);font:700 24px "Atkinson Hyperlegible",system-ui,sans-serif;background:var(--accent);color:var(--on-accent);border:0;width:100%;box-shadow:var(--lift)}
+.btn.xl{min-height:110px;font-size:32px}
+.btn.sec{background:transparent;color:var(--ink);border:2px solid var(--line);min-height:72px;font-size:20px;box-shadow:none}
+.btn svg{width:32px;height:32px;flex:none}.btn.sec svg{width:26px;height:26px}
+.ic{width:26px;height:26px;flex:none}
+.neg .btn:not(.sec){border:2.5px solid var(--line);box-shadow:5px 5px 0 var(--line)}
+.paid{background:var(--ok);color:var(--on-ok);--ink:var(--on-ok)}
+.paid .btn{background:var(--on-ok);color:var(--ok);box-shadow:none;border:0}
+.ring{display:block;margin:10px auto 0}
+.tx{display:flex;justify-content:space-between;border-radius:14px;padding:12px 14px;font-size:17px;background:#ffffff1f}
+.lbl{font-size:16px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.chip{display:inline-flex;align-items:center;gap:8px;background:var(--soft);color:var(--on-soft,var(--ink));border-radius:10px;padding:8px 12px;font-size:18px;font-weight:700}
+.chip svg{width:20px;height:20px}
+.notch{position:relative}
+.notch:before,.notch:after{content:"";position:absolute;top:-15px;width:26px;height:26px;border-radius:50%;background:var(--bg);border:2.5px solid var(--line)}
+.notch:before{left:-33px;clip-path:inset(0 0 0 50%)}.notch:after{right:-33px;clip-path:inset(0 50% 0 0)}
+
+/* ---- Tokens ---- */
+.base .pay{--bg:#F4EEE3;--card:#FFFDF8;--ink:#15171C;--muted:#44464E;--line:#44464E;--accent:#0A4752;--on-accent:#fff;--soft:#DCE8E5;--link:#0A4752;--rb:999px;--ok:#0A5527;--on-ok:#fff;--lift:inset 0 -6px 0 rgba(0,0,0,.18)}
+.base .neg{--bg:#FBF1D9;--card:#FFFDF6;--ink:#1A1509;--muted:#4A4232;--line:#1A1509;--accent:#F2AE00;--on-accent:#1A1300;--soft:#FFE7A3;--link:#7A3E00;--rb:14px;--ok:#0A5527;--on-ok:#fff}
+.noche .pay{--bg:#0C2328;--card:#12333A;--ink:#F3EEE3;--muted:#B9C6C4;--line:#B9C6C4;--accent:#8FD9D0;--on-accent:#062723;--soft:#1B4048;--link:#8FD9D0;--rb:999px;--ok:#7EE2A0;--on-ok:#06210F;--lift:inset 0 -6px 0 rgba(0,0,0,.22)}
+.noche .neg{--bg:#17130A;--card:#231C0E;--ink:#F7EFDC;--muted:#C4BAA2;--line:#F2AE00;--accent:#F2AE00;--on-accent:#1A1300;--soft:#3A2E12;--link:#FFC53D;--rb:14px;--ok:#7EE2A0;--on-ok:#06210F}
+.barro .pay{--bg:#F6EDE2;--card:#FFFCF7;--ink:#1E1612;--muted:#4D4038;--line:#4D4038;--accent:#7E3318;--on-accent:#fff;--soft:#F1D9C8;--link:#7E3318;--rb:999px;--ok:#0A5527;--on-ok:#fff;--lift:inset 0 -6px 0 rgba(0,0,0,.2)}
+.barro .neg{--bg:#FBF1D9;--card:#FFFDF6;--ink:#1A1509;--muted:#4A4232;--line:#1A1509;--accent:#F2AE00;--on-accent:#1A1300;--soft:#FFE7A3;--link:#7A3E00;--rb:14px;--ok:#0A5527;--on-ok:#fff;--alt:#7E3318}
+.medidor .pay{--bg:#F4EEE3;--card:#FFFDF8;--ink:#15171C;--muted:#44464E;--line:#44464E;--accent:#0A4752;--on-accent:#fff;--soft:#DCE8E5;--link:#0A4752;--rb:999px;--ok:#0A5527;--on-ok:#fff;--lift:inset 0 -6px 0 rgba(0,0,0,.18)}
+.medidor .neg{--bg:#FBF1D9;--card:#FFFDF6;--ink:#1A1509;--muted:#4A4232;--line:#1A1509;--accent:#F2AE00;--on-accent:#1A1300;--soft:#FFE7A3;--link:#7A3E00;--rb:14px;--ok:#0A5527;--on-ok:#fff}
+
+/* ---- Base ---- */
+.resp{display:flex;gap:14px;align-items:center;background:var(--card);border-radius:24px;padding:14px 16px;border:1.5px solid color-mix(in srgb,var(--ink) 15%,transparent)}
+.av{width:48px;height:48px;border-radius:50%;background:var(--soft);display:grid;place-items:center;font:600 20px "Fraunces",serif;color:var(--ink);flex:none;border:2px solid var(--line)}
+.resp small{display:block;font-size:16px;color:var(--muted)}.resp b{font-size:19px}
+.tk{background:var(--card);border-radius:14px;padding:16px 18px 20px;border:2.5px solid var(--line)}
+.tk .amt{font-size:70px;line-height:1;margin:6px 0 14px}
+.tk hr{border:0;border-top:3px dashed var(--line);margin:8px 0 14px}
+
+/* ---- Medidor: el halo mide lo que queda del día; acción en la zona del pulgar ---- */
+.meter{position:relative;width:220px;height:220px;margin:4px auto 0}
+.meter svg{width:100%;height:100%}
+.meter .in{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.meter .in b{font:600 46px/1 "Fraunces",serif;font-variant-numeric:tabular-nums}
+.meter .in span{font-size:17px;color:var(--muted)}
+.sheet{background:var(--card);border-radius:30px 30px 0 0;margin:0 -22px -22px;padding:20px 22px 22px;display:flex;flex-direction:column;gap:12px;box-shadow:0 -10px 30px -18px #0005}
+.grab{width:56px;height:6px;border-radius:9px;background:var(--line);opacity:.35;margin:0 auto 4px}
+.wait .meter .in b{font-size:40px}
+.steps{display:flex;gap:8px;list-style:none;margin:0;padding:0}
+.steps li{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:16px;font-weight:700;color:var(--muted);text-align:center}
+.steps li i{width:40px;height:40px;border-radius:50%;border:2.5px solid var(--line);display:grid;place-items:center}
+.steps li i svg{width:22px;height:22px}
+.steps li.on{color:var(--ink)}.steps li.on i{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.steps li.done i{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+
+/* ---- Barro: Negocios como ticket térmico con borde dentado; sello circular ---- */
+.thermal{background:var(--card);padding:18px 18px 30px;border:2.5px solid var(--line);border-bottom:0;position:relative;
+  -webkit-mask:linear-gradient(#000 0 0) top/100% calc(100% - 12px) no-repeat,conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) bottom/20px 12px repeat-x;
+          mask:linear-gradient(#000 0 0) top/100% calc(100% - 12px) no-repeat,conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) bottom/20px 12px repeat-x}
+.thermal .ln{display:flex;justify-content:space-between;font-size:18px;padding:6px 0;border-bottom:2px dotted color-mix(in srgb,var(--ink) 40%,transparent)}
+.thermal .tot{display:flex;justify-content:space-between;align-items:baseline;margin-top:10px}
+.thermal .tot b{font-size:54px;line-height:1}
+.stamp{width:250px;height:250px;margin:18px auto 0;display:block;transform:rotate(-8deg)}
+
+/* ---- Icon set ---- */
+.icons{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px}
+.icons div{background:#fff;border-radius:18px;padding:16px 10px;display:flex;flex-direction:column;align-items:center;gap:8px;font-size:15px;font-weight:700;border:1.5px solid #17171B1f}
+.icons svg{width:40px;height:40px;color:#0A4752}
+.icons small{font-weight:400;color:#55555c}
+</style></head><body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <!-- Set de íconos AURA: trazo 2.2, puntas redondas, rejilla 24. Reemplazan a todos los emojis. -->
+  <symbol id="i-qr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/><rect x="7.5" y="7.5" width="3.5" height="3.5" rx=".6" fill="currentColor" stroke="none"/><rect x="13" y="7.5" width="3.5" height="3.5" rx=".6" fill="currentColor" stroke="none"/><rect x="7.5" y="13" width="3.5" height="3.5" rx=".6" fill="currentColor" stroke="none"/><rect x="13.5" y="13.5" width="2.5" height="2.5" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-kb" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12.5" rx="2.5"/><path d="M6.5 10h1M10.5 10h1M14.5 10h1M8 14.5h8"/></symbol>
+  <symbol id="i-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.5l5 5 10-11"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.5v.01"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6"/></symbol>
+  <symbol id="i-store" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 9 5 4h14l1.5 5M3.5 9h17M3.5 9c0 1.7 1.3 3 3 3s2.8-1.3 2.8-3c0 1.7 1.2 3 2.7 3s2.7-1.3 2.7-3c0 1.7 1.3 3 2.8 3s3-1.3 3-3M5 12v8.5h14V12M10 20.5v-5h4v5"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12.5V4a1 1 0 0 1 1-1h8.5L21 11.5 12.5 20z"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/></symbol>
+  <symbol id="i-cam" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8a2 2 0 0 1 2-2h2.5L9 3.5h6L16.5 6H19a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.8"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17v.01"/></symbol>
+  <symbol id="i-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19 8 5l5 14M4.8 14h6.4M15 19l3-8 3 8M15.8 16.5h4.4"/></symbol>
+  <symbol id="i-sig" viewBox="0 0 40 12"><rect x="0" y="8" width="4" height="4" rx="1" fill="currentColor"/><rect x="6" y="5" width="4" height="7" rx="1" fill="currentColor"/><rect x="12" y="2" width="4" height="10" rx="1" fill="currentColor"/><rect x="22" y="1" width="16" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="24" y="3" width="12" height="6" rx="1" fill="currentColor"/></symbol>
+  <!-- isotipos -->
+  <symbol id="iso-pay" viewBox="0 0 56 56"><circle cx="28" cy="28" r="26" fill="var(--accent)"/><g fill="none" stroke="var(--on-accent)" stroke-width="3.4" stroke-linecap="round"><path d="M16 36a16 16 0 0 1 24-20M22 40a16 16 0 0 0 20-16"/><circle cx="28" cy="28" r="3.5"/></g></symbol>
+  <symbol id="iso-neg" viewBox="0 0 56 56"><rect x="3" y="3" width="50" height="50" rx="12" fill="var(--accent)" stroke="var(--line)" stroke-width="3"/><g fill="none" stroke="var(--on-accent)" stroke-width="3.4" stroke-linecap="round"><path d="M16 36a16 16 0 0 1 24-20M22 40a16 16 0 0 0 20-16"/><circle cx="28" cy="28" r="3.5"/></g></symbol>
+  <symbol id="halo-bg" viewBox="0 0 330 330"><g fill="none" stroke="var(--accent)" stroke-width="22" stroke-linecap="round"><path d="M60 230a130 130 0 0 1 200-160"/><path d="M110 270a130 130 0 0 0 190-90" opacity=".7"/><circle cx="165" cy="165" r="16" stroke-width="10"/></g></symbol>
+  <symbol id="ring-ok" viewBox="0 0 210 210"><circle cx="105" cy="105" r="88" fill="none" stroke="currentColor" stroke-width="16"/><path d="M68 108l25 25 48-52" fill="none" stroke="currentColor" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<div class="top">
+  <h1>Halo · variaciones</h1>
+  <p>Cuatro variaciones de la dirección que elegiste. Todas conservan Fraunces + Atkinson Hyperlegible, el halo como hilo de la historia, círculo para Pay y cuadro para Negocios, y contraste ≥ 7:1. Se pueden mezclar: por ejemplo, la paleta de una con la pantalla de inicio de otra.</p>
+  <p><b>Sin emojis:</b> todo es un set propio de íconos SVG de trazo (abajo del todo), que toma el color del texto y funciona en Alto contraste.</p>
+  <nav class="idx"><a href="#v1">1 · Base</a><a href="#v2">2 · Medidor</a><a href="#v3">3 · Noche</a><a href="#v4">4 · Barro</a><a href="#ico">Set de íconos</a></nav>
+</div>
+
+<!-- ============ 1 · BASE ============ -->
+<section class="dir base" id="v1">
+  <header><div><div class="tag">Variación 1 · lo que ya está aplicado</div><h2>Base</h2></div>
+  <p>Referencia: es lo que hoy tienen las pantallas reales. Saludo por nombre, quién te respalda junto al botón, ticket con muescas y anillo que se cierra.</p>
+  <div class="sw"><i style="background:#0A4752"></i><i style="background:#F4EEE3"></i><i style="background:#F2AE00"></i><i style="background:#0A5527"></i></div></header>
+  <div class="row">
+    <figure><div class="ph"><div class="sc pay">
+      <div class="sb"><span>9:41</span><svg><use href="#i-sig"/></svg></div>
+      <div class="mk"><svg><use href="#iso-pay"/></svg><span><b>AURA</b> Pay</span><svg class="bgh"><use href="#halo-bg"/></svg></div>
+      <div class="bd">
+        <p class="hola">Hola,<br><em>Doña Lupe</em></p>
+        <p class="muted" style="margin:0">¿Vas a pagar algo?</p>
+        <div class="sp"></div>
+        <div class="resp"><div class="av">L</div><div><small>Te respalda</small><b>Laura · te quedan $415 hoy</b></div></div>
+        <button class="btn xl"><svg><use href="#i-qr"/></svg>Pagar</button>
+        <button class="btn sec"><svg><use href="#i-kb"/></svg>Escribir el código</button>
+      </div></div></div><figcaption>Pay · inicio</figcaption></figure>
+    <figure><div class="ph"><div class="sc neg">
+      <div class="sb"><span>9:41</span><svg><use href="#i-sig"/></svg></div>
+      <div class="mk"><svg><use href="#iso-neg"/></svg><span><b>AURA</b> Negocios</span><svg class="bgh"><use href="#halo-bg"/></svg></div>
+      <div class="bd">
+        <p class="disp" style="margin:6px 0 0;font-size:32px;line-height:1.05">Tiendita de<br>Don Pepe</p>
+        <div class="tk"><div class="lbl">Monto a cobrar</div><div class="disp amt">$85.00</div>
+          <div class="notch"></div><hr><span class="chip"><svg><use href="#i-tag"/></svg>Tortillas y pan</span></div>
+        <div class="sp"></div>
+        <button class="btn xl"><svg><use href="#i-qr"/></svg>Cobrar</button>
+      </div></div></div><figcaption>Negocios · cobrar</figcaption></figure>
+    <figure><div class="ph"><div class="sc neg paid">
+      <div class="sb"><span>9:41</span><svg><use href="#i-sig"/></svg></div>
+      <div class="bd">
+        <svg class="ring" width="200" height="200"><use href="#ring-ok"/></svg>
+        <p class="disp" style="font-size:54px;text-align:center;margin:8px 0 0;line-height:1">¡Pagado!</p>
+        <p style="text-align:center;font-size:22px;margin:0">Doña Lupe te pagó <b>$85.00</b></p>
+        <div class="sp"></div>
+        <div class="tx"><span>Folio</span><b>CODI-8F2K-41</b></div>
+        <button class="btn">Cobrar otra vez</button>
+      </div></div></div><figcaption>¡Pagado!</figcaption></figure>
+  </div>
+</section>
+
+<!-- ============ 2 · MEDIDOR ============ -->
+<section class="dir medidor" id="v2">
+  <header><div><div class="tag">Variación 2 · más funcional</div><h2>Medidor</h2></div>
+  <p>El halo deja de ser decoración y <b>mide algo</b>: en Pay muestra cuánto te queda del límite del día; en la caja se llena mientras esperan al respaldo. Las acciones viven en una hoja abajo, donde llega el pulgar. Pasos con ícono (no solo color) para saber en qué vas.</p>
+  <div class="sw"><i style="background:#0A4752"></i><i style="background:#DCE8E5"></i><i style="background:#F2AE00"></i><i style="background:#FFFDF8"></i></div></header>
+  <div class="row">
+    <figure><div class="ph"><div class="sc pay">
+      <div class="sb"><span>9:41</span><svg><use href="#i-sig"/></svg></div>
+      <div class="mk"><svg><use href="#iso-pay"/></svg><span><b>AURA</b> Pay</span></div>
+      <div class="bd">
+        <p class="hola" style="font-size:34px">Hola, <em>Doña Lupe</em></p>
+        <div class="meter"><svg viewBox="0 0 220 220"><circle cx="110" cy="110" r="92" fill="none" stroke="var(--soft)" stroke-width="18"/><circle cx="110" cy="110" r="92" fill="none" stroke="var(--accent)" stroke-width="18" stroke-linecap="round" stroke-dasharray="480 578" transform="rotate(-90 110 110)"/></svg>
+          <div class="in"><span>Te quedan hoy</span><b>$415</b><span>de $500</span></div></div>
+        <div class="sp"></div>
+        <div class="sheet"><div class="grab"></div>
+          <div style="display:flex;align-items:center;gap:10px;font-size:18px"><svg class="ic" style="color:var(--accent)"><use href="#i-shield"/></svg><span>Laura te respalda</span></div>
+          <button class="btn xl"><svg><use href="#i-qr"/></svg>Pagar</button>
+          <button class="btn sec"><svg><use href="#i-kb"/></svg>Escribir el código</button>
+        </div>
+      </div></div></div><figcaption>Pay · inicio (halo = límite del día)</figcaption></figure>
+    <figure><div class="ph"><div class="sc neg wait">
+      <div class="sb"><span>9:41</span><svg><use href="#i-sig"/></svg></div>
+      <div class="mk"><svg><use href="#iso-neg"/></svg><span><b>AURA</b> Negocios</span></div>
+      <div class="bd">
+        <ol class="steps"><li class="done"><i><svg><use href="#i-ok"/></svg></i>Monto</li><li class="on"><i><svg><use href="#i-clock"/></svg></i>Esperando</li><li><i><svg><use href="#i-ok"/></svg></i>Pagado</li></ol>
+        <div class="meter" style="margin-top:14px"><svg viewBox="0 0 220 220"><rect x="18" y="18" width="184" height="184" rx="40" fill="none" stroke="var(--soft)" stroke-width="18"/><rect x="18" y="18" width="184" height="184" rx="40" fill="none" stroke="var(--line)" stroke-width="18" stroke-linecap="round" stroke-dasharray="420 700" pathLength="1000"/></svg>
+          <div class="in"><b>$85.00</b><span>Tortillas y pan</span></div></div>
+        <p class="disp" style="text-align:center;font-size:32px;margin:6px 0 0;line-height:1.1">Esperando a Laura…</p>
+        <p class="muted" style="text-align:center;margin:0;font-size:18px">No pagues con el QR: ya está en camino.</p>
+        <div class="sp"></div>
+        <button class="btn sec"><svg><use href="#i-back"/></svg>Cancelar cobro</button>
+      </div></div></div><figcaption>Negocios · esperando (el cuadro se llena)</figcaption></figure>
+    <figure><div class="ph"><div class="sc pay paid">
+      <div class="sb"><span>9:41</span><svg><use href="#i-sig"/></svg></div>
+      <div class="bd">
+        <ol class="steps" style="--muted:#E9F5EE;--line:#fff;--ink:#fff"><li class="done"><i style="background:#fff;color:#0A5527"><svg><use href="#i-ok"/></svg></i>Escanear</li><li class="done"><i style="background:#fff;color:#0A5527"><svg><use href="#i-ok"/></svg></i>Laura</li><li class="done"><i style="background:#fff;color:#0A5527"><svg><use href="#i-ok"/></svg></i>Listo</li></ol>
+        <svg class="ring" width="190" height="190"><use href="#ring-ok"/></svg>
+        <p class="disp" style="font-size:44px;text-align:center;margin:8px 0 0;line-height:1.05">¡Laura ya pagó!</p>
+        <p style="text-align:center;font-size:21px;margin:0"><b>$85.00</b> en Tiendita de Don Pepe</p>
+        <div class="sp"></div>
+        <p style="text-align:center;margin:0;font-size:18px">Te quedan <b>$330</b> hoy</p>
+        <button class="btn">Listo</button>
+      </div></div></div><figcaption>Pay · ¡pagado! (con pasos)</figcaption></figure>
+  </div>
+</section>
+
+<!-- ============ 3 · NOCHE ============ -->
+<section class="dir noche" id="v3">
+  <header><div><div class="tag">Variación 3 · más premium</div><h2>Noche</h2></div>
+  <p>Oscuro como identidad principal (no solo como modo): azul petróleo profundo con aqua para Pay; carbón con mostaza para Negocios. Se ve más “app de banco seria” y luce mucho en el escenario y en video. Cuidado: con mucho sol se lee peor que la clara; el nivel Alto contraste sigue disponible.</p>
+  <div class="sw"><i style="background:#0C2328"></i><i style="background:#8FD9D0"></i><i style="background:#17130A"></i><i style="background:#F2AE00"></i></div></header>
+  <div class="row">
+    <figure><div class="ph"><div class="sc pay">
+      <div class="sb"><span>9:41</span><svg><use href="#i-sig"/></svg></div>
+      <div class="mk"><svg><use href="#iso-pay"/></svg><span><b>AURA</b> Pay</span><svg class="bgh" style="opacity:.3"><use href="#halo-bg"/></svg></div>
+      <div class="bd">
+        <p class="hola">Hola,<br><em>Doña Lupe</em></p>
+        <p class="muted" style="margin:0">¿Vas a pagar algo?</p>
+        <div class="sp"></div>
+        <div class="resp" style="background:var(--card)"><div class="av" style="border-color:var(--accent)">L</div><div><small>Te respalda</small><b>Laura · te quedan $415 hoy</b></div></div>
+        <button class="btn xl"><svg><use href="#i-qr"/></svg>Pagar</button>
+        <button class="btn sec"><svg><use href="#i-kb"/></svg>Escribir el código</button>
+      </div></div></div><figcaption>Pay · inicio</figcaption></figure>
+    <figure><div class="ph"><div class="sc neg">
+      <div class="sb"><span>9:41</span><svg><use href="#i-sig"/></svg></div>
+      <div class="mk"><svg><use href="#iso-neg"/></svg><span><b>AURA</b> Negocios</span><svg class="bgh" style="opacity:.3"><use href="#halo-bg"/></svg></div>
+      <div class="bd">
+        <p class="disp" style="margin:6px 0 0;font-size:32px;line-height:1.05">Tiendita de<br>Don Pepe</p>
+        <div class="tk"><div class="lbl">Monto a cobrar</div><div class="disp amt" style="color:var(--link)">$85.00</div>
+          <div class="notch"></div><hr><span class="chip"><svg><use href="#i-tag"/></svg>Tortillas y pan</span></div>
+        <div class="sp"></div>
+        <button class="btn xl"><svg><use href="#i-qr"/></svg>Cobrar</button>
+      </div></div></div><figcaption>Negocios · cobrar</figcaption></figure>
+    <figure><div class="ph"><div class="sc neg paid">
+      <div class="sb"><span>9:41</span><svg><use href="#i-sig"/></svg></div>
+      <div class="bd">
+        <svg class="ring" width="200" height="200"><use href="#ring-ok"/></svg>
+        <p class="disp" style="font-size:54px;text-align:center;margin:8px 0 0;line-height:1">¡Pagado!</p>
+        <p style="text-align:center;font-size:22px;margin:0">Doña Lupe te pagó <b>$85.00</b></p>
+        <div class="sp"></div>
+        <div class="tx" style="background:#06210F1f"><span>Folio</span><b>CODI-8F2K-41</b></div>
+        <button class="btn">Cobrar otra vez</button>
+      </div></div></div><figcaption>¡Pagado! (verde claro sobre texto oscuro)</figcaption></figure>
+  </div>
+</section>
+
+<!-- ============ 4 · BARRO ============ -->
+<section class="dir barro" id="v4">
+  <header><div><div class="tag">Variación 4 · más cálida y mexicana</div><h2>Barro</h2></div>
+  <p>Pay cambia el verde azulado por <b>barro</b> (terracota oscuro): más cálido, de casa, sin caer en lo folclórico. Negocios se vuelve un <b>ticket térmico</b> de verdad, con borde dentado y renglones; el pago confirmado es un <b>sello circular</b> que usa el halo como marco.</p>
+  <div class="sw"><i style="background:#7E3318"></i><i style="background:#F6EDE2"></i><i style="background:#F2AE00"></i><i style="background:#0A5527"></i></div></header>
+  <div class="row">
+    <figure><div class="ph"><div class="sc pay">
+      <div class="sb"><span>9:41</span><svg><use href="#i-sig"/></svg></div>
+      <div class="mk"><svg><use href="#iso-pay"/></svg><span><b>AURA</b> Pay</span><svg class="bgh"><use href="#halo-bg"/></svg></div>
+      <div class="bd">
+        <p class="hola">Hola,<br><em>Doña Lupe</em></p>
+        <p class="muted" style="margin:0">¿Vas a pagar algo?</p>
+        <div class="sp"></div>
+        <div class="resp"><div class="av">L</div><div><small>Te respalda</small><b>Laura · te quedan $415 hoy</b></div></div>
+        <button class="btn xl"><svg><use href="#i-qr"/></svg>Pagar</button>
+        <button class="btn sec"><svg><use href="#i-kb"/></svg>Escribir el código</button>
+      </div></div></div><figcaption>Pay · inicio</figcaption></figure>
+    <figure><div class="ph"><div class="sc neg">
+      <div class="sb"><span>9:41</span><svg><use href="#i-sig"/></svg></div>
+      <div class="mk"><svg><use href="#iso-neg"/></svg><span><b>AURA</b> Negocios</span></div>
+      <div class="bd">
+        <div class="thermal">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><svg class="ic"><use href="#i-store"/></svg><b class="disp" style="font-size:24px">Tiendita de Don Pepe</b></div>
+          <div class="ln"><span>Tortillas 1 kg</span><b>$32.00</b></div>
+          <div class="ln"><span>Pan dulce x3</span><b>$45.00</b></div>
+          <div class="ln"><span>Leche</span><b>$8.00</b></div>
+          <div class="tot"><span class="lbl">Total</span><b class="disp">$85.00</b></div>
+        </div>
+        <div class="sp"></div>
+        <button class="btn xl"><svg><use href="#i-qr"/></svg>Cobrar</button>
+      </div></div></div><figcaption>Negocios · cobrar (ticket térmico)</figcaption></figure>
+    <figure><div class="ph"><div class="sc neg" style="--bg:#FBF1D9">
+      <div class="sb"><span>9:41</span><svg><use href="#i-sig"/></svg></div>
+      <div class="bd">
+        <svg class="stamp" viewBox="0 0 250 250" aria-label="Pagado">
+          <defs><path id="arcT" d="M45 125a80 80 0 0 1 160 0"/><path id="arcB" d="M38 125a87 87 0 0 0 174 0"/></defs>
+          <circle cx="125" cy="125" r="112" fill="none" stroke="#0A5527" stroke-width="8"/>
+          <circle cx="125" cy="125" r="62" fill="#0A5527"/>
+          <path d="M98 127l18 18 36-40" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+          <text font-family="Fraunces,serif" font-weight="600" font-size="30" fill="#0A5527" letter-spacing="6"><textPath href="#arcT" startOffset="50%" text-anchor="middle">PAGADO</textPath></text>
+          <text font-family="Atkinson Hyperlegible" font-weight="700" font-size="22" fill="#0A5527" letter-spacing="3"><textPath href="#arcB" startOffset="50%" text-anchor="middle">$85.00 · CoDi</textPath></text>
+        </svg>
+        <p style="text-align:center;font-size:22px;margin:8px 0 0">Doña Lupe ya te pagó.<br><b>Puedes entregar.</b></p>
+        <div class="sp"></div>
+        <div class="tx" style="background:#1A15090f"><span>Folio</span><b>CODI-8F2K-41</b></div>
+        <button class="btn"><svg><use href="#i-next"/></svg>Cobrar otra vez</button>
+      </div></div></div><figcaption>¡Pagado! (sello)</figcaption></figure>
+  </div>
+</section>
+
+<!-- ============ ÍCONOS ============ -->
+<section class="dir" id="ico">
+  <header><div><div class="tag">Reemplazo de emojis</div><h2>Set de íconos AURA</h2></div>
+  <p>Trazo de 2.2 en rejilla de 24, puntas redondas: el mismo trazo que los arcos del halo. Toman el color del texto (<code>currentColor</code>), así que pasan a blanco y negro en Alto contraste sin cambiar nada. Siempre van junto a una palabra; nunca solos.</p></header>
+  <div class="icons">
+    <div><svg><use href="#i-gear"/></svg>Ajustes<small>antes: engrane emoji</small></div>
+    <div><svg><use href="#i-warn"/></svg>Aviso / error<small>antes: triángulo emoji</small></div>
+    <div><svg><use href="#i-ok"/></svg>Listo<small>antes: palomita de texto</small></div>
+    <div><svg><use href="#i-clock"/></svg>Esperando<small>antes: reloj de arena</small></div>
+    <div><svg><use href="#i-qr"/></svg>Escanear QR</div>
+    <div><svg><use href="#i-kb"/></svg>Escribir código</div>
+    <div><svg><use href="#i-shield"/></svg>Respaldo</div>
+    <div><svg><use href="#i-user"/></svg>Persona</div>
+    <div><svg><use href="#i-store"/></svg>Negocio</div>
+    <div><svg><use href="#i-tag"/></svg>Concepto</div>
+    <div><svg><use href="#i-back"/></svg>Volver</div>
+    <div><svg><use href="#i-next"/></svg>Siguiente</div>
+    <div><svg><use href="#i-cam"/></svg>Cámara</div>
+    <div><svg><use href="#i-mic"/></svg>Hablar</div>
+    <div><svg><use href="#i-bell"/></svg>Avisos</div>
+    <div><svg><use href="#i-help"/></svg>Ayuda</div>
+    <div><svg><use href="#i-text"/></svg>Tamaño de letra</div>
+  </div>
+</section>
+<p style="text-align:center;color:#45454D;padding:0 0 40px">Datos de ejemplo (Doña Lupe, Laura, montos, folio): no son pagos reales.</p>
+</body></html>

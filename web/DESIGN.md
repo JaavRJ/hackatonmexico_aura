@@ -1,44 +1,120 @@
-# DESIGN (provisional, PAY-002): caja del comercio y panel del respaldo
+# DESIGN · AURA Pay y AURA Negocios
 
-Hereda la paleta del modo Simple de AURA (`app/.../ui/simple/SimpleComponents.kt`). Provisional: se congela con
-`/uak-design-lock` antes de construir las pantallas (PAY-007, PAY-009).
+Sustituye al DESIGN provisional (PAY-002). Fuente: `server/app/static/aura/aura.css` (web) y
+`app/.../presentation/theme/Brand.kt` (Android, espejo; si cambias uno, cambia el otro).
 
-## Reglas
-- Texto normal ≥ 20 px (Android ≥ 20 sp); cifras y estados ≥ 48 px. Botones y tarjetas ≥ 72 px de alto.
-- **Contraste ≥ 7:1 (WCAG AAA)** en todo texto. Las proporciones de abajo están medidas con la fórmula WCAG 2.x.
-- El estado nunca depende solo del color: siempre hay texto y un ícono.
-- Español claro y sin jerga ("Esperando a Laura…", no "Pending").
-- Tipografía del sistema (`system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`), peso 600 para estados.
-- Con `prefers-reduced-motion`, nada se anima (solo cambia el texto).
+## Dirección: Halo (elegida el 2026-12-15)
+Tablero de exploración con las tres direcciones (Halo, Mercado, Señal): `docs/design/direcciones.html`.
+`docs/design/mockup-aura.html` quedó **reemplazado**: muestra la identidad anterior; la referencia visual es la columna A
+del tablero y las pantallas reales.
+**Halo:** serena, cálida, de confianza. El isotipo deja de ser un logo chico y cuenta el pago:
+- **Tipografía:** *Fraunces* (serif suave) en títulos, saludos y montos, con cifras tabulares; *Atkinson Hyperlegible*
+  (Braille Institute, hecha para baja visión) en todo el texto. Hoy se cargan de Google Fonts con respaldo a
+  Georgia / fuente del sistema; **pendiente: servirlas desde `static/aura/fonts/` para que funcionen sin red.**
+- **Motivo:** el halo grande, recortado a la derecha de la franja de la marca (opacidad 22–26 %). **Nunca detrás de
+  texto:** medido, sobre el halo el `muted` de Pay baja a 6.5:1. Se apaga en Alto contraste y Sencilla. **Esperando:** el halo abierto gira (quieto con `prefers-reduced-motion`). **¡Pagado!:** el halo
+  se cierra en un anillo completo con palomita.
+- **Pay:** saluda por nombre ("Hola, *Doña Lupe*") cuando ya lo conoce; botón Pagar con ícono de QR y canto inferior.
+- **Negocios:** el cobro es un **ticket de mostrador**: tarjeta con borde de 3 px, muescas laterales y perforado punteado
+  entre monto y concepto; monto en serif grande. Botones con sombra dura que "se hunden" al tocarlos.
+- **Panel:** cada respaldo se encabeza con su inicial en un círculo (eco del isotipo).
 
-## Paleta clara (por defecto)
-| Token | Color | Uso | Contraste |
-|---|---|---|---|
-| `bg` | `#FDFCF8` | fondo | — |
-| `ink` | `#111111` | texto | 18.4:1 sobre `bg` |
-| `muted` | `#555555` | texto secundario | 7.3:1 sobre `bg` |
-| `accent` | `#7A1F45` | botón principal (texto blanco) | 9.7:1 sobre `bg`; blanco 10.0:1 |
-| `help` | `#9E0F24` | error / vencido | 8.0:1 (el `#C4152F` de AURA da 5.9:1: **no usar para texto**) |
-| `ok` | `#0B5D2A` | "¡Pagado!" (texto o fondo con texto blanco) | 7.8:1 sobre `bg`; blanco 8.0:1 |
-| `pressed` | `#FFD23F` | foco / presionado (texto `ink`) | 13.1:1 |
+### Variación elegida: Medidor (2026-12-15)
+Tablero de variaciones: `docs/design/variaciones-halo.html` (Base, **Medidor**, Noche, Barro + set de íconos).
+- **Pasos con ícono** (`ol.pasos`, `AuraUI.pasos`): palomita = hecho, reloj = ahora, número = falta; texto ≥ 20 px y
+  `aria-current="step"`. Pay: Escanear · Respaldo · Listo. Caja/Negocio: Monto · Cobro · Pagado. Se ocultan en Sencilla.
+- **El halo mide un dato real** (`.medidor`, `AuraUI.medir`): en la caja, el cuadro se vacía con el tiempo que le queda
+  al cobro (`expira` del servidor) y dice "Vence en m:ss". Nunca se dibuja un número que el servidor no dio.
+- **Hoja de acciones en Pay:** el bloque de inicio sube desde abajo (zona del pulgar) con "<Nombre> te respalda"
+  (ícono de escudo), leído de `/api/circle/{usuario}`; si no hay respaldo verificado, no se muestra.
+- **Pendiente:** el medidor de "te quedan $X hoy" en Pay necesita un endpoint que dé `limiteDiario` y `gastado_hoy`
+  al pagador; hoy no existe, así que no se muestra.
 
-## Paleta oscura
-| Token | Color | Contraste sobre `#14161B` |
+## Idea
+Una raíz común y dos caras. **Raíz AURA:** fondo cálido, tinta casi negra, un halo de dos arcos con un punto (el
+isotipo), texto grande, botones enormes y español claro. **Cara por app:** acento y forma propios, para distinguirlas
+de un vistazo (también con daltonismo: la forma cambia, no solo el color).
+
+| | **AURA Pay** (quien paga) | **AURA Negocios** (quien cobra) |
 |---|---|---|
-| `bg` | `#14161B` | — |
-| `ink` | `#EEF0F4` | 15.9:1 |
-| `muted` | `#A3AAB6` | 7.7:1 |
-| `accent` | `#E48AB2` (texto `#1A0D13`, 7.7:1) | 7.4:1 |
-| `help` | `#FF9AA6` (el `#FF6B7D` de AURA da 6.6:1) | 9.0:1 |
-| `ok` | `#7EE2A0` | 11.4:1 |
+| Quién | Adulto mayor y su respaldo familiar | Dueño de tienda, caja |
+| Tono | Cálido, tranquilo, de confianza | Directo, rápido, de mostrador |
+| Acento | Verde azulado profundo `#0A4752` (texto blanco 10.3:1) | Mostaza `#F2AE00` (texto `#1A1300` 9.5:1) |
+| Forma | Botones tipo pastilla, tarjetas de 28 px | Esquinas de 14 px, borde de 3 px y sombra dura de 5 px (ticket) |
+| Isotipo | Halo en **círculo** | Halo en **cuadro** redondeado |
+| Pantallas | `pagar`, `tienda`, `panel` (+ Android: pagar, pedir) | `caja`, `negocio` (+ Android: cobrar) |
 
-## Estados de la caja (PAY-007)
-1. **Cobro:** monto grande y QR al centro (mínimo 280 × 280 px, margen blanco de 4 módulos).
-2. **"Esperando al respaldo de <nombre>…"**: el QR **se oculta** (evita el doble pago), con texto `ink` ≥ 48 px y un
-   indicador sin animación con reduced motion.
-3. **"¡Pagado!"**: fondo `ok`, texto blanco ≥ 96 px, monto y `transactionId` abajo en 20 px.
-4. **Vencido / por conciliar:** texto `help`, con la acción "Cobrar otra vez".
+Nombres: **AURA Pay** y **AURA Negocios** (decisión del equipo; el nombre del producto madre sigue en IDEA.md).
+El isotipo es provisional (SVG en `aura.js`); si llega un logo definitivo, solo cambia esa constante y los íconos PWA.
 
-## Panel del respaldo (PAY-009)
+## Niveles de visualización (`html[data-nivel]`)
+Botón "Ajustes de pantalla" al pie de cada pantalla, con vista previa (`Normal · Letra grande · Alto contraste · Pantalla sencilla`), recordado en `localStorage`
+(`aura.nivel`), forzable con `?nivel=grande`. Con `prefers-contrast: more` arranca en Alto contraste.
+
+| Nivel | Para quién | Cambia |
+|---|---|---|
+| `estandar` | Usuario cómodo con el celular | Texto 20 px, botones 72 px |
+| `grande` | Baja visión, temblor, poca práctica | Texto 26 px, botones 96 px, más aire; cifras y estados escalan con el texto |
+| `contraste` | Cataratas, mucha luz, baja visión severa | Blanco/negro puros (o negro/blanco en oscuro), bordes de 3 px, sin tintes ni halo de fondo |
+| `simple` | Poca práctica, se abruma con opciones | Texto 28 px, botones 104 px; oculta lo marcado `.opc` y el halo de fondo |
+
+En Android el equivalente es el tamaño de letra y el contraste del sistema (las pantallas ya escalan con `sp`).
+
+## Reglas (se conservan)
+- Texto normal ≥ 20 px; cifras y estados ≥ 48 px. Botones, campos y tarjetas ≥ 72 px de alto.
+- **Contraste ≥ 7:1 (WCAG AAA)** en todo texto, en los tres niveles y en claro/oscuro (medido con la fórmula WCAG 2.x).
+- El estado nunca depende solo del color: texto + ícono (ícono SVG de triángulo en error, palomita en bien, halo abierto en espera, anillo cerrado en pagado).
+  **Sin emojis:** todo ícono es SVG de trazo (`currentColor`); set de referencia en `docs/design/variaciones-halo.html`.
+- Foco visible: anillo de 4 px de tinta + halo amarillo de 8 px.
+- `prefers-reduced-motion`: sin animación; solo cambia el texto.
+- Español claro y sin jerga ("Esperando a Laura…").
+
+## Heurísticas de Nielsen, cómo se cumplen
+1. **Visibilidad del estado:** cada fase de la caja y del pago tiene texto grande + ícono (esperando, pagado, vencido).
+2. **Lenguaje del usuario:** "Cobrar", "Pagar", "Escribir el código"; nada de "Pending".
+3. **Control y libertad:** cada pantalla tiene salida ("Cancelar", "Volver", "Cobrar otra vez"); el nivel se cambia sin perder datos.
+4. **Consistencia:** una sola hoja de estilos para web y la misma marca en Android; mismo botón principal siempre abajo.
+5. **Prevención de errores:** el QR se oculta mientras espera al respaldo (evita doble pago); botón deshabilitado con borde punteado + texto.
+6. **Reconocer antes que recordar:** montos y nombres a la vista; sin menús escondidos.
+7. **Flexibilidad:** tres niveles de visualización; voz en Android.
+8. **Minimalismo:** una acción principal por pantalla.
+9. **Recuperación de errores:** mensajes que dicen qué pasó y qué hacer ("Sin conexión.", "El cobro venció.").
+10. **Ayuda:** texto de apoyo bajo cada acción; tutorial en Android.
+
+## Paleta (tokens `--*`)
+| Token | Pay claro | Pay oscuro | Negocios claro | Negocios oscuro |
+|---|---|---|---|---|
+| `bg` | `#F4EEE3` | `#0F1B1E` | `#FBF1D9` | `#1A1408` |
+| `card` | `#FFFDF8` | `#16282C` | `#FFFDF6` | `#251D0E` |
+| `ink` | `#15171C` 15.5:1 | `#F2F0EA` | `#1A1509` 16.2:1 | `#F6F0E2` |
+| `muted` | `#44464E` 8.2:1 | `#B5BDBF` 9.2:1 | `#4A4232` 8.8:1 | `#BDB6A6` 9.1:1 |
+| `accent` / `on-accent` | `#0A4752` / `#FFF` 10.3:1 | `#7FD6E3` / `#06262B` 9.6:1 | `#F2AE00` / `#1A1300` 9.5:1 | `#FFC53D` / `#1A1100` 11.8:1 |
+| `link` | `#0A4752` 8.9:1 | `#7FD6E3` | `#7A3E00` 7.4:1 | `#FFC53D` |
+| `help` | `#9E0F24` 7.1:1 | `#FF9AA6` 7.6:1 | `#9E0F24` 7.3:1 | `#FF9AA6` 8.3:1 |
+| `ok` / `on-ok` | `#0A5527` / `#FFF` 9.0:1 (sobre `bg` 7.8:1) | `#7EE2A0` / `#06210F` 10.8:1 | igual que Pay claro | igual que Pay oscuro |
+| `pressed` (halo de foco) | `#FFD23F` | `#FFD23F` | `#FFD23F` | `#FFD23F` |
+
+`soft` (`#DCE8E5`/`#FFE7A3`) es superficie con `ink` (≥ 14:1); Pay `accent` sobre `soft` da 8.2:1.
+
+## Estados de la caja (Negocios)
+1. **Cobro:** monto grande y QR al centro (≥ 280 × 280 px, margen blanco de 4 módulos).
+2. **"Esperando al respaldo de <nombre>…"**: el QR **se oculta**; texto ≥ 48 px con el halo abierto girando.
+3. **"¡Pagado!"**: fondo `ok`, texto ≥ 96 px (estándar), monto y `transactionId` abajo.
+4. **Vencido / por conciliar:** texto `help` con ícono de aviso (SVG) y la acción "Cobrar otra vez".
+
+## Panel del respaldo (Pay)
 Una columna (≤ 640 px), tarjetas ≥ 72 px: respaldos y su estado, reglas (límite diario, máximo por pago, comercios,
-horario) y el historial con `transactionId`.
+horario) e historial con `transactionId`.
+
+## Sin verificar
+Verificado el 2026-12-15, con un servidor estático local (sin el middleware de FastAPI), a 375 px:
+- Contraste de cada par nuevo con la fórmula WCAG 2.x, también mezclado con el halo.
+- Capturas: `pagar` inicio y pagado (claro; inicio también oscuro); `caja` cobrar, esperando y pagado (claro), cobrar en
+  Letra grande y Alto contraste, pagado en Sencilla; `panel` con datos de ejemplo inyectados; `tienda` sin catálogo.
+- QR del cobro medido en `caja` y `negocio` en Normal, Letra grande y Sencilla: 300–343 px, sin desbordar.
+- Pruebas de servidor (`test_caja`, `test_negocio_web`) **no corridas** (falta `sqlalchemy` en esta máquina); los textos
+  que verifican siguen en el HTML.
+
+Falta: oscuro en todas las pantallas; `tienda`, `panel` y `negocio` con datos reales del servidor; fuentes servidas
+localmente (hoy vienen de Google Fonts por `@import`, que bloquea el primer pintado; sin red caen a Georgia/sistema);
+Android solo cambió colores (`Brand.kt`), sin compilar ni probar en teléfono (no hay SDK aquí).

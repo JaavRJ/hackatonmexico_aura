@@ -1,37 +1,21 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="es" data-app="pay"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
-<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="Pagar"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="theme-color" content="#7A1F45">
-<title>Pagar · AURA</title>
-<style>
-:root{--bg:#FDFCF8;--ink:#111;--muted:#555;--accent:#7A1F45;--help:#9E0F24;--ok:#0B5D2A;--pressed:#FFD23F;--btn-ink:#fff}
-@media(prefers-color-scheme:dark){:root{--bg:#14161B;--ink:#EEF0F4;--muted:#A3AAB6;--accent:#E48AB2;--help:#FF9AA6;--ok:#7EE2A0;--btn-ink:#1A0D13}}
-body{margin:0;background:var(--bg);color:var(--ink);font:20px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-main{max-width:640px;margin:0 auto;padding:16px;text-align:center}
-h1{font-weight:600;margin:.4em 0}.muted{color:var(--muted)}
-[hidden]{display:none!important}
-label{display:block;margin:16px 0 4px;font-weight:600;text-align:left}
-input{width:100%;box-sizing:border-box;font:inherit;padding:12px;min-height:72px;border:2px solid var(--muted);border-radius:12px;background:var(--bg);color:var(--ink)}
-button{font:inherit;font-weight:600;min-height:72px;width:100%;margin-top:20px;border:0;border-radius:12px;background:var(--accent);color:var(--btn-ink)}
-button.sec{background:transparent;color:var(--ink);border:2px solid var(--muted)}
-button:focus,input:focus{outline:4px solid var(--pressed);outline-offset:2px}
-button.grande{min-height:120px;font-size:36px}
-video{width:100%;max-height:60vh;border-radius:12px;background:#000;margin-top:16px}
-.estado{font-size:36px;font-weight:600;margin:.3em 0}.err{color:var(--help);font-weight:600}
-#pagado{background:var(--ok);color:#fff;border-radius:16px;padding:24px 12px;margin-top:16px}
-@media(prefers-color-scheme:dark){#pagado{color:#0A2312}}
-#pagado .grande{font-size:56px;font-weight:600;line-height:1.1;margin:0}
-@media(prefers-reduced-motion:no-preference){#espera .estado{animation:p 1.6s ease-in-out infinite}@keyframes p{50%{opacity:.6}}}
-</style></head>
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="Pagar"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="theme-color" content="#0A4752">
+<title>Pagar · AURA Pay</title>
+<link rel="stylesheet" href="/static/aura/aura.css"><script src="/static/aura/aura.js"></script><style>video{width:100%;max-height:60vh;border-radius:var(--r);background:#000;margin-top:var(--gap)}button.grande{min-height:calc(var(--btn)*1.7);font-size:calc(var(--fs)*1.8)}.estado{font-size:calc(var(--fs)*1.8)}#pagado .grande{font-size:calc(var(--fs)*2.8);margin:0}</style></head>
 <body><main>
+<p class="hola" id="hola" hidden></p>
 <h1>Pagar</h1>
+<ol class="pasos" id="pasos" data-pasos="Escanear|Respaldo|Listo" aria-label="Pasos del pago"></ol>
 <p id="msg" class="err" role="status"></p>
 
 <section id="inicio">
   <label for="usuario">Tu nombre o número</label>
   <input id="usuario" autocomplete="off" maxlength="60">
+  <p class="resp-ok" id="resp" hidden></p>
   <button type="button" id="pagar" class="grande">Pagar</button>
-  <button type="button" id="manualBtn" class="sec">Escribir el código</button>
+  <button type="button" id="manualBtn" class="sec opc">Escribir el código</button>
 </section>
 
 <section id="camara" hidden>
@@ -73,8 +57,26 @@ let timer = null, stream = null, scanning = false, ultimoQr = null;
 
 const q = new URLSearchParams(location.search).get("usuario");
 $("usuario").value = q || localStorage.getItem("aura_usuario") || "";
+if ($("usuario").value) { const h = $("hola"), em = document.createElement("em"); em.textContent = $("usuario").value; h.append("Hola, ", document.createElement("br"), em); h.hidden = false; }
 
-function show(which) { for (const id of SECCIONES) $(id).hidden = id !== which; }
+const PASO = {inicio: 0, camara: 0, manual: 0, espera: 1, permiso: 1, pagado: 3};
+let pasoActual = 0;
+function show(which) {
+  for (const id of SECCIONES) $(id).hidden = id !== which;
+  if (which in PASO) pasoActual = PASO[which];
+  AuraUI.pasos($("pasos"), pasoActual);
+}
+AuraUI.pasos($("pasos"), 0);
+// Quién te respalda (dato real del círculo); si no hay o falla, no se muestra nada.
+async function cargarRespaldo(u) {
+  if (!u) return;
+  try {
+    const r = await fetch("/api/circle/" + encodeURIComponent(u)); if (!r.ok) return;
+    const d = await r.json(), b = (d.respaldos || []).find(x => x.estado === "VERIFICADO");
+    if (b) { $("resp").textContent = `${b.nombre} te respalda`; $("resp").hidden = false; }
+  } catch (_) {}
+}
+cargarRespaldo($("usuario").value.trim());
 function stopPoll() { if (timer) { clearInterval(timer); timer = null; } }
 function stopCam() {
   scanning = false;

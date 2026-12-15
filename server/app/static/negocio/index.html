@@ -1,42 +1,20 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8">
+<html lang="es" data-app="negocios"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>AURA Negocio</title>
+<title>AURA Negocios</title>
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#7A1F45">
+<meta name="theme-color" content="#F2AE00">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="AURA Negocio">
+<meta name="apple-mobile-web-app-title" content="AURA Negocios">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
-<style>
-:root{--bg:#FDFCF8;--ink:#111;--muted:#555;--accent:#7A1F45;--help:#9E0F24;--ok:#0B5D2A;--pressed:#FFD23F;--btn-ink:#fff}
-@media(prefers-color-scheme:dark){:root{--bg:#14161B;--ink:#EEF0F4;--muted:#A3AAB6;--accent:#E48AB2;--help:#FF9AA6;--ok:#7EE2A0;--btn-ink:#1A0D13}}
-body{margin:0;background:var(--bg);color:var(--ink);font:20px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-weight:400}
-main{max-width:640px;margin:0 auto;padding:16px;text-align:center}
-h1{font-weight:600;margin:.4em 0}.muted{color:var(--muted)}
-[hidden]{display:none!important}
-label{display:block;margin:16px 0 4px;font-weight:600;text-align:left}
-input{width:100%;box-sizing:border-box;font:inherit;padding:12px;min-height:72px;border:2px solid var(--muted);border-radius:12px;background:var(--bg);color:var(--ink)}
-button{font:inherit;font-weight:600;min-height:72px;width:100%;margin-top:20px;border:0;border-radius:12px;background:var(--accent);color:var(--btn-ink)}
-button:focus,input:focus{outline:4px solid var(--pressed);outline-offset:2px}
-.monto,.estado{font-size:48px;font-weight:600;margin:.3em 0}
-#qr{display:block;margin:16px auto;width:min(80vw,320px);height:min(80vw,320px);background:#fff;image-rendering:pixelated}
-.err{color:var(--help);font-weight:600}
-#pagado{background:var(--ok);color:#fff;border-radius:16px;padding:24px 12px;margin-top:16px}
-@media(prefers-color-scheme:dark){#pagado{color:#0A2312;background:var(--ok)}}
-#pagado .grande{font-size:96px;font-weight:600;line-height:1.1}
-#espera .estado:before{content:"\23F3  "}
-@media(prefers-reduced-motion:no-preference){#espera .estado{animation:p 1.6s ease-in-out infinite}@keyframes p{50%{opacity:.6}}}
-
-.hdr{display:flex;justify-content:space-between;align-items:center;gap:8px}.link{background:none;color:var(--accent);min-height:48px;width:auto;margin:0;padding:0 8px;text-decoration:underline}
-#qr{width:min(92vw,420px);height:min(92vw,420px)}
-</style></head>
+<link rel="stylesheet" href="/static/aura/aura.css"><script src="/static/aura/aura.js"></script><style>.hdr{display:flex;justify-content:space-between;align-items:center;gap:8px}#qr{width:min(92vw,420px);height:min(92vw,420px)}</style></head>
 <body><main>
 <section id="alta" hidden>
-  <h1>AURA Negocio</h1>
-  <p class="muted">Registra tu negocio para cobrar con QR CoDi.</p>
+  <h1>Registra tu negocio</h1>
+  <p class="muted">Para cobrar con QR CoDi.</p>
   <form id="formAlta">
     <label for="nombre">Nombre del negocio</label>
     <input id="nombre" maxlength="60" autocomplete="organization" required>
@@ -49,11 +27,12 @@ button:focus,input:focus{outline:4px solid var(--pressed);outline-offset:2px}
 
 <section id="caja" hidden>
   <div class="hdr"><h1 id="titulo">Caja</h1><button type="button" id="salir" class="link">Salir</button></div>
+<ol class="pasos" id="pasos" data-pasos="Monto|Cobro|Pagado" aria-label="Pasos del cobro"></ol>
   <form id="form">
     <label for="monto">Monto a cobrar ($)</label>
     <input id="monto" type="number" min="0.01" step="0.01" inputmode="decimal" required>
-    <label for="concepto">Concepto (opcional)</label>
-    <input id="concepto" maxlength="40">
+    <label for="concepto" class="opc">Concepto (opcional)</label>
+    <input id="concepto" class="opc" maxlength="40">
     <button type="submit">Cobrar</button>
   </form>
   <p id="msg" class="err" role="status"></p>
@@ -61,14 +40,16 @@ button:focus,input:focus{outline:4px solid var(--pressed);outline-offset:2px}
     <div id="cobrar">
       <p class="monto" id="m1"></p>
       <canvas id="qr" width="420" height="420" role="img" aria-label="Código QR para pagar con CoDi"></canvas>
-      <p class="muted">Escanea con tu app del banco o con AURA.</p>
+      <p class="muted opc">Escanea con tu app del banco o con AURA.</p>
+      <p class="vence" id="vence1"></p>
     </div>
     <div id="espera" hidden role="status">
+      <div class="medidor" id="medidor"><div class="in"><b id="m3"></b><span id="vence2"></span></div></div>
       <p class="estado" id="esperaTxt"></p>
       <p class="muted">No pagues con el QR: ya está en camino.</p>
     </div>
     <div id="pagado" hidden role="status">
-      <p class="grande">&#10003; ¡Pagado!</p>
+      <p class="grande">¡Pagado!</p>
       <p id="m2"></p>
     </div>
     <div id="fallo" hidden role="status">
@@ -115,8 +96,17 @@ function draw(text) {
 function show(which) {
   for (const id of ["cobrar", "espera", "pagado", "fallo"]) $(id).hidden = id !== which;
   $("otra").hidden = which !== "pagado" && which !== "fallo";
+  AuraUI.pasos($("pasos"), which === "pagado" ? 3 : 1);
 }
-function stop() { if (timer) { clearInterval(timer); timer = null; } }
+let reloj = null, vence = 0, total = 0;
+function stop() { if (timer) { clearInterval(timer); timer = null; } if (reloj) { clearInterval(reloj); reloj = null; } }
+// Medidor: el cuadro se vacía conforme se acaba el tiempo del cobro (dato real: "expira" del servidor).
+function contar() {
+  const rest = vence - Date.now(), t = rest > 0 && rest <= 3600e3 ? `Vence en ${Math.floor(rest / 60000)}:${String(Math.floor(rest / 1000) % 60).padStart(2, "0")}` : "";
+  $("vence1").textContent = t; $("vence2").textContent = t;
+  AuraUI.medir($("medidor"), total > 0 && t ? rest / total : rest <= 0 ? 0 : 1);
+}
+AuraUI.pasos($("pasos"), 0);
 async function poll() {
   let r;
   try { r = await fetch(`/api/caja/${encodeURIComponent(negocio.id)}/cobros/${encodeURIComponent(saleId)}`, {headers: hdrs(false)}); } catch (e) { return; }
@@ -135,12 +125,13 @@ $("form").addEventListener("submit", async e => {
   catch (_) { $("msg").textContent = "Sin conexión."; return; }
   if (!r.ok) { $("msg").textContent = "No pudimos crear el cobro."; return; }
   const d = await r.json(); saleId = d.saleId;
-  $("m1").textContent = money(body.monto);
+  $("m1").textContent = money(body.monto); $("m3").textContent = money(body.monto);
+  vence = Date.parse(d.expira) || 0; total = vence - Date.now(); contar();
   try { draw(d.qrString); } catch (_) { $("msg").textContent = "No se pudo dibujar el QR."; return; }
   $("form").hidden = true; $("cobro").hidden = false; show("cobrar");
-  timer = setInterval(poll, 2000);
+  timer = setInterval(poll, 2000); reloj = setInterval(contar, 1000);
 });
-$("otra").addEventListener("click", () => { stop(); $("cobro").hidden = true; $("form").hidden = false; $("monto").value = ""; $("concepto").value = ""; $("monto").focus(); });
+$("otra").addEventListener("click", () => { stop(); AuraUI.pasos($("pasos"), 0); $("cobro").hidden = true; $("form").hidden = false; $("monto").value = ""; $("concepto").value = ""; $("monto").focus(); });
 entrar();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", {scope: "./"}).catch(() => {});
 </script></body></html>

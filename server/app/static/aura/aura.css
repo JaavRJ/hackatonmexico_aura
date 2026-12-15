@@ -1,0 +1,190 @@
+@import url("https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;1,9..144,500&display=swap");
+/* AURA · dirección Halo (dic 2026) · raíz común + identidad por app + 3 niveles de visualización.
+   <html data-app="pay|negocios" data-nivel="estandar|grande|contraste">  (aura.js fija el nivel).
+   Todo texto ≥ 7:1 (WCAG AAA). Valores y mediciones en web/DESIGN.md. */
+:root{
+  --fs:20px;--btn:72px;--gap:16px;--bw:2px;--shadow:none;
+  --bg:#F4EEE3;--card:#FFFDF8;--ink:#15171C;--muted:#44464E;--line:#44464E;
+  --accent:#0A4752;--on-accent:#fff;--soft:#DCE8E5;--on-soft:#0E2A30;--link:#0A4752;
+  --help:#9E0F24;--ok:#0A5527;--on-ok:#fff;--pressed:#FFD23F;--halo:.22;--lift:inset 0 -6px 0 rgba(0,0,0,.18);
+  --r:28px;--rb:999px;--font:"Atkinson Hyperlegible",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --display:"Fraunces",Georgia,"Times New Roman",serif}
+/* AURA Negocios: más recta y marcada (ticket de caja), amarillo mostaza con tinta oscura */
+[data-app=negocios]{--bg:#FBF1D9;--card:#FFFDF6;--ink:#1A1509;--muted:#4A4232;--accent:#F2AE00;--on-accent:#1A1300;--soft:#FFE7A3;--on-soft:#1A1509;
+  --link:#7A3E00;--line:#1A1509;--r:14px;--rb:14px;--bw:3px;--shadow:5px 5px 0 #1A1509;--lift:none;--halo:.26}
+@media(prefers-color-scheme:dark){
+  [data-app=pay]{--bg:#0F1B1E;--card:#16282C;--ink:#F2F0EA;--muted:#B5BDBF;--line:#B5BDBF;--accent:#7FD6E3;--on-accent:#06262B;
+    --soft:#1C3338;--on-soft:#F2F0EA;--link:#7FD6E3;--help:#FF9AA6;--ok:#7EE2A0;--on-ok:#06210F}
+  [data-app=negocios]{--bg:#1A1408;--card:#251D0E;--ink:#F6F0E2;--muted:#BDB6A6;--line:#BDB6A6;--accent:#FFC53D;--on-accent:#1A1100;
+    --soft:#2E2410;--on-soft:#F6F0E2;--link:#FFC53D;--help:#FF9AA6;--ok:#7EE2A0;--on-ok:#06210F;--shadow:4px 4px 0 #FFC53D}}
+/* Niveles de visualización */
+[data-nivel=estandar]{--fs:20px;--btn:72px;--gap:16px}
+[data-nivel=grande]{--fs:26px;--btn:96px;--gap:24px}
+/* Sencilla: menos cosas por pantalla (lo marcado .opc se oculta) y todo más grande */
+[data-nivel=simple]{--fs:28px;--btn:104px;--gap:28px}
+[data-nivel=simple] .opc{display:none!important}
+[data-app][data-nivel=contraste]{--bg:#fff;--card:#fff;--ink:#000;--muted:#000;--line:#000;--accent:#000;--on-accent:#fff;
+  --soft:#fff;--on-soft:#000;--link:#000;--help:#8A0000;--ok:#004D1A;--on-ok:#fff;--pressed:#FFE000;--bw:3px;--shadow:none;--halo:0;--lift:none}
+[data-app=negocios][data-nivel=contraste]{--accent:#FFB703;--on-accent:#000}
+@media(prefers-color-scheme:dark){
+  [data-app][data-nivel=contraste]{--bg:#000;--card:#000;--ink:#fff;--muted:#fff;--line:#fff;--accent:#FFE000;--on-accent:#000;
+    --soft:#000;--on-soft:#fff;--link:#FFE000;--help:#FF9A9A;--ok:#7CFF9E;--on-ok:#000;--shadow:none;--halo:0;--lift:none}}
+
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:var(--fs)/1.4 var(--font)}
+main,.marca,.niveles{max-width:640px;margin:0 auto;padding:var(--gap)}
+main{text-align:center}
+h1,h2{font-weight:700;margin:.4em 0;line-height:1.15}h1{font-size:1.4em}h2{font-size:1.15em}
+.muted{color:var(--muted)}[hidden]{display:none!important}
+a,button.link{color:var(--link)}
+label{display:block;margin:var(--gap) 0 4px;font-weight:600;text-align:left}
+input{width:100%;font:inherit;padding:12px 16px;min-height:var(--btn);border:var(--bw) solid var(--line);border-radius:var(--r);background:var(--card);color:var(--ink)}
+button{font:inherit;font-weight:700;min-height:var(--btn);width:100%;margin-top:20px;padding:0 20px;border:var(--bw) solid var(--accent);border-radius:var(--rb);background:var(--accent);color:var(--on-accent);box-shadow:var(--shadow);cursor:pointer}
+[data-app=negocios] button{border-color:var(--line)}
+[data-nivel=contraste] button{border-color:var(--ink)}
+button.sec{background:transparent;color:var(--ink);border-color:var(--line);box-shadow:none}
+button.link{background:none;border:0;box-shadow:none;text-decoration:underline;min-height:48px;width:auto;margin:0;padding:0 8px}
+button:disabled{opacity:1;background:var(--soft);color:var(--on-soft);border-color:var(--line);border-style:dashed;cursor:not-allowed}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:4px solid var(--ink);outline-offset:2px;box-shadow:0 0 0 8px var(--pressed)}
+/* Texto de estado: siempre con ícono, nunca solo color */
+.err{color:var(--help);font-weight:700}.err:not(:empty):before{content:"";-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3.5 2.5 20h19z'/%3E%3Cpath d='M12 10v4.5M12 17.5v.01'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3.5 2.5 20h19z'/%3E%3Cpath d='M12 10v4.5M12 17.5v.01'/%3E%3C/svg%3E") center/contain no-repeat}
+.okt{color:var(--ok);font-weight:700}.okt:not(:empty):before{content:"";-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 12.5l5 5 10-11'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 12.5l5 5 10-11'/%3E%3C/svg%3E") center/contain no-repeat}
+.monto,.estado{font-size:calc(var(--fs)*2.4);font-weight:700;margin:.3em 0;line-height:1.1}
+
+#qr{display:block;margin:var(--gap) auto;width:min(80vw,320px);height:min(80vw,320px);background:#fff;image-rendering:pixelated;border:var(--bw) solid var(--line);border-radius:var(--r);padding:0}
+#pagado{background:var(--ok);color:var(--on-ok);border-radius:var(--r);padding:24px 12px;margin-top:var(--gap);font-weight:700;box-shadow:var(--shadow)}
+#pagado .grande{font-size:calc(var(--fs)*4.8);font-weight:700;line-height:1.1}
+section.card,main>section{border-radius:var(--r)}
+/* Marca: raíz común (halo de arcos), forma distinta por app: círculo = Pay, cuadro = Negocios */
+.marca{display:flex;align-items:center;gap:12px;padding-bottom:0}
+.marca svg{width:56px;height:56px;flex:none}.marca .mk-f{fill:var(--accent)}.marca .mk-s{stroke:var(--on-accent);fill:none;stroke-width:3;stroke-linecap:round}
+.marca .mk-b{stroke:var(--line);stroke-width:var(--bw);fill:none}
+.marca span{font-size:1.15em;font-weight:500;letter-spacing:.02em}.marca b{font-weight:800}
+.niveles{border-top:var(--bw) solid var(--line);margin-top:24px}
+.niveles button{margin:0;box-shadow:none}
+dialog.aj{border:var(--bw) solid var(--line);border-radius:var(--r);padding:0;max-width:min(94vw,860px);width:100%;background:var(--bg);color:var(--ink);font:20px/1.4 var(--font)}
+dialog.aj::backdrop{background:rgba(0,0,0,.6)}
+.aj-in{padding:20px;display:grid;gap:20px;grid-template-columns:1fr}
+@media(min-width:720px){.aj-in{grid-template-columns:1fr 1fr}}
+.aj h2{margin:0 0 8px;grid-column:1/-1}.aj fieldset{border:0;margin:0;padding:0;display:grid;gap:10px}
+.aj .op{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;min-height:72px;border:var(--bw) solid var(--line);border-radius:var(--r);background:var(--card);cursor:pointer}
+.aj .op input{width:28px;height:28px;min-height:0;margin:4px 0 0;flex:none;accent-color:var(--accent)}
+.aj .op b{display:block}.aj .op span{color:var(--muted);font-size:.85em}
+.aj .op:has(input:checked){background:var(--soft);color:var(--on-soft);outline:4px solid var(--ink);outline-offset:-4px}
+.aj .op:has(input:checked) span{color:var(--on-soft)}
+.aj .op:has(input:focus-visible){box-shadow:0 0 0 8px var(--pressed)}
+.pv-w{display:flex;flex-direction:column;gap:8px}@media(max-width:719px){.pv-w{order:-1}}.pv-w>p{margin:0;font-weight:700}
+.pv{background:var(--bg);color:var(--ink);font-size:var(--fs);border:var(--bw) solid var(--line);border-radius:var(--r);padding:var(--gap);overflow:hidden;text-align:center}
+.pv>*{zoom:.62}.pv button{margin-top:12px}.pv .fake{display:block;text-align:left;min-height:var(--btn);padding:12px 16px;border:var(--bw) solid var(--line);border-radius:var(--r);background:var(--card);color:var(--muted)}
+.pv #pagado{margin-top:12px}
+.aj-bt{grid-column:1/-1;display:flex;gap:10px;flex-wrap:wrap}.aj-bt button{flex:1 1 200px;margin:0}
+
+
+/* ===== Dirección Halo: tipografía, motivo y momento "¡Pagado!" (ver web/DESIGN.md §Halo) ===== */
+h1,h2,.monto,.estado,.total,#pagado .grande,.hola{font-family:var(--display);font-weight:600;letter-spacing:-.01em;font-variant-numeric:lining-nums tabular-nums}
+h1{font-size:1.9em;line-height:1.05;margin:.3em 0 .35em}
+main{text-align:left;position:relative}
+#cobro,#cobrar,#espera,#pagado,#fallo,#permiso,#pago,#camara{text-align:center}
+.hola{font-weight:500;font-size:2em;line-height:1.05;margin:.2em 0 .1em}.hola em{font-style:italic;color:var(--link)}
+label{font-weight:700}
+button{box-shadow:var(--shadow),var(--lift)}button.sec,button.link{box-shadow:none}
+button:not(.sec):not(.link):not(:disabled):active{transform:translateY(2px)}
+[data-app=negocios] button:not(.sec):not(.link):not(:disabled):active{transform:translate(3px,3px);box-shadow:2px 2px 0 var(--line)}
+/* El halo de fondo: solo en la franja de la marca, a la derecha, donde no hay texto (medido: detrás de texto bajaría de 7:1) */
+.marca{position:relative;overflow:hidden}
+.marca:after{content:"";position:absolute;z-index:-1;right:-80px;top:-50px;width:200px;height:200px;opacity:var(--halo);pointer-events:none;background:var(--accent);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 330 330'%3E%3Cg fill='none' stroke='%23000' stroke-width='22' stroke-linecap='round'%3E%3Cpath d='M60 230a130 130 0 0 1 200-160'/%3E%3Cpath d='M110 270a130 130 0 0 0 190-90' opacity='.7'/%3E%3Ccircle cx='165' cy='165' r='16' stroke-width='10'/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat;
+          mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 330 330'%3E%3Cg fill='none' stroke='%23000' stroke-width='22' stroke-linecap='round'%3E%3Cpath d='M60 230a130 130 0 0 1 200-160'/%3E%3Cpath d='M110 270a130 130 0 0 0 190-90' opacity='.7'/%3E%3Ccircle cx='165' cy='165' r='16' stroke-width='10'/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat}
+/* Montos: serif grande con cifras tabulares */
+.monto{font-size:calc(var(--fs)*3.2);line-height:1}
+input#monto{font-family:var(--display);font-weight:600;font-size:calc(var(--fs)*2.6);min-height:calc(var(--btn)*1.35);font-variant-numeric:tabular-nums;padding:8px 18px}
+/* Negocios: el cobro es un ticket de mostrador (muescas laterales + perforado) */
+[data-app=negocios] form#form,[data-app=negocios] #espera,[data-app=negocios] #fallo{background:var(--card);border:var(--bw) solid var(--line);border-radius:var(--r);padding:calc(var(--gap)*.6) var(--gap) calc(var(--gap)*1.4);margin-top:var(--gap);position:relative}
+/* muescas del ticket a la altura del perforado */
+[data-app=negocios] form#form label[for=concepto]{position:relative}
+[data-app=negocios] form#form label[for=concepto]:before,[data-app=negocios] form#form label[for=concepto]:after{content:"";position:absolute;top:-15px;width:26px;height:26px;border-radius:50%;background:var(--bg);border:var(--bw) solid var(--line)}
+[data-app=negocios] form#form label[for=concepto]:before{left:calc(-1*var(--gap) - 16px);clip-path:inset(0 0 0 50%)}
+[data-app=negocios] form#form label[for=concepto]:after{right:calc(-1*var(--gap) - 16px);clip-path:inset(0 50% 0 0)}
+[data-app=negocios] form#form label[for=monto]{margin-top:4px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+[data-app=negocios] form#form label[for=concepto]{border-top:3px dashed var(--line);padding-top:var(--gap);margin-top:calc(var(--gap)*1.3)}
+[data-app=negocios] form#form button{margin-top:var(--gap)}
+[data-app=negocios] #cobrar .monto{border-bottom:3px dashed var(--line);padding-bottom:.25em}
+[data-app=negocios] #qr{border-radius:6px}
+/* Espera: el halo está abierto y gira; ¡Pagado!: el halo se cierra en un anillo con palomita */
+#espera:before,#pagado:before{content:"";display:block;margin:var(--gap) auto 0;width:calc(var(--fs)*7);height:calc(var(--fs)*7);background:currentColor}
+#espera:before{color:var(--accent);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 56'%3E%3Cg fill='none' stroke='%23000' stroke-width='4' stroke-linecap='round'%3E%3Cpath d='M16 36a16 16 0 0 1 24-20'/%3E%3Cpath d='M22 40a16 16 0 0 0 20-16'/%3E%3Ccircle cx='28' cy='28' r='3.5'/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat;
+          mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 56'%3E%3Cg fill='none' stroke='%23000' stroke-width='4' stroke-linecap='round'%3E%3Cpath d='M16 36a16 16 0 0 1 24-20'/%3E%3Cpath d='M22 40a16 16 0 0 0 20-16'/%3E%3Ccircle cx='28' cy='28' r='3.5'/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat}
+#pagado{padding:calc(var(--gap)*.5) var(--gap) calc(var(--gap)*1.4)}
+#pagado:before{color:var(--on-ok);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 210 210'%3E%3Ccircle cx='105' cy='105' r='88' fill='none' stroke='%23000' stroke-width='16'/%3E%3Cpath d='M68 108l25 25 48-52' fill='none' stroke='%23000' stroke-width='15' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;
+          mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 210 210'%3E%3Ccircle cx='105' cy='105' r='88' fill='none' stroke='%23000' stroke-width='16'/%3E%3Cpath d='M68 108l25 25 48-52' fill='none' stroke='%23000' stroke-width='15' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat}
+#pagado .grande{margin:.15em 0 0}
+@media(prefers-reduced-motion:no-preference){#espera:before{animation:halo 2.4s linear infinite}@keyframes halo{to{transform:rotate(360deg)}}
+  #pagado:not([hidden]):before{animation:cierra .5s ease-out both}@keyframes cierra{from{transform:scale(.6);opacity:0}}}
+/* Marca más presente */
+.marca{padding-top:calc(var(--gap)*1.2)}.marca span{font-size:1.2em}
+/* Tarjetas del panel con el mismo lenguaje */
+[data-app=pay] main>div section,[data-app=pay] #lista>section{border-radius:24px;border-color:color-mix(in srgb,var(--line) 35%,transparent)}
+/* Sencilla y contraste: sin decoración */
+[data-nivel=contraste] .marca:after,[data-nivel=simple] .marca:after{display:none}
+/* Pagar: ícono de QR en el botón principal (decorativo, el texto dice la acción) */
+#inicio #pagar{display:flex;align-items:center;justify-content:center;gap:.4em}
+#inicio #pagar:before{content:"";width:1em;height:1em;flex:none;background:currentColor;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 11V6a2 2 0 0 1 2-2h5M21 4h5a2 2 0 0 1 2 2v5M28 21v5a2 2 0 0 1-2 2h-5M11 28H6a2 2 0 0 1-2-2v-5' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round'/%3E%3Crect x='10' y='10' width='5' height='5' rx='1'/%3E%3Crect x='17' y='10' width='5' height='5' rx='1'/%3E%3Crect x='10' y='17' width='5' height='5' rx='1'/%3E%3Crect x='18' y='18' width='3' height='3'/%3E%3C/svg%3E") center/contain no-repeat;
+          mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 11V6a2 2 0 0 1 2-2h5M21 4h5a2 2 0 0 1 2 2v5M28 21v5a2 2 0 0 1-2 2h-5M11 28H6a2 2 0 0 1-2-2v-5' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round'/%3E%3Crect x='10' y='10' width='5' height='5' rx='1'/%3E%3Crect x='17' y='10' width='5' height='5' rx='1'/%3E%3Crect x='10' y='17' width='5' height='5' rx='1'/%3E%3Crect x='18' y='18' width='3' height='3'/%3E%3C/svg%3E") center/contain no-repeat}
+#hola+h1{font-size:1.2em;font-family:var(--font);font-weight:700;color:var(--muted);margin-top:0}
+#pagado .grande{font-size:calc(var(--fs)*3.4);overflow-wrap:anywhere}
+#pagado p:not(.grande){font-size:1.1em}
+/* Panel: cada respaldo encabezado por su inicial en un círculo (eco del isotipo) */
+.quien{display:flex;gap:14px;align-items:center;margin-bottom:8px}.quien h2{margin:0}.quien p{margin:0}
+.quien .av{width:calc(var(--fs)*2.6);height:calc(var(--fs)*2.6);border-radius:50%;flex:none;display:grid;place-items:center;background:var(--soft);color:var(--on-soft);font:600 1.3em var(--display);border:var(--bw) solid var(--line)}
+#lista h2{font-size:1.3em}#lista ul{padding-left:1.1em}
+input{font-weight:400}
+#pagado .grande{font-size:clamp(calc(var(--fs)*2),13vw,calc(var(--fs)*3.4));overflow-wrap:normal;hyphens:none}
+#qr{max-width:100%;box-sizing:border-box}
+/* Íconos de estado (sin emojis): SVG en máscara, pintados con el color del texto */
+.err:not(:empty):before,.okt:not(:empty):before{display:inline-block;width:1.1em;height:1.1em;margin-right:.35em;vertical-align:-.18em;background:currentColor}
+.ico{display:inline-block;width:1.2em;height:1.2em;vertical-align:-.25em;flex:none}
+#aj-abrir{display:flex;align-items:center;justify-content:center;gap:.5em}
+
+/* ===== Variación Medidor (web/DESIGN.md §Medidor) ===== */
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+/* Pasos: el estado lo dice el ícono y la palabra (palomita = hecho, reloj = ahora, número = falta), no solo el color */
+ol.pasos{list-style:none;display:flex;gap:8px;margin:4px 0 var(--gap);padding:0}
+ol.pasos li{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;font-weight:700;font-size:1em;color:var(--muted);line-height:1.15}
+ol.pasos i{width:calc(var(--fs)*2.1);height:calc(var(--fs)*2.1);border-radius:50%;border:var(--bw) solid var(--line);display:grid;place-items:center;background:var(--card);font-style:normal;color:var(--ink)}
+[data-app=negocios] ol.pasos i{border-radius:10px}
+ol.pasos i svg{width:60%;height:60%}ol.pasos i b{font-size:1em}
+ol.pasos li.actual{color:var(--ink)}ol.pasos li.actual i{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+[data-app=negocios] ol.pasos li.actual i{border-color:var(--line)}
+ol.pasos li.hecho{color:var(--ink)}ol.pasos li.hecho i{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+[data-nivel=simple] ol.pasos{display:none}
+/* Medidor: el halo (círculo en Pay, cuadro en Negocios) se llena con un dato real */
+.medidor{position:relative;width:min(70vw,calc(var(--fs)*11));aspect-ratio:1;margin:var(--gap) auto 0}
+.medidor svg.med{position:absolute;inset:0;width:100%;height:100%}
+.medidor svg.med *{fill:none;stroke-width:18;stroke-linecap:round}
+.medidor .fondo *{stroke:var(--soft)}.medidor .lleno *{stroke:var(--accent);transition:stroke-dashoffset .9s linear}
+[data-app=negocios] .medidor .lleno *{stroke:var(--line)}
+[data-nivel=contraste] .medidor .fondo *{stroke:var(--line);stroke-width:3}
+.medidor .in{position:absolute;inset:16%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;line-height:1.15}
+.medidor .in b{font-family:var(--display);font-weight:600;font-size:1.9em;font-variant-numeric:tabular-nums;line-height:1}
+.medidor .in span{font-size:1em;color:var(--muted);font-weight:700}
+@media(prefers-reduced-motion:reduce){.medidor .lleno *{transition:none}}
+[data-app=negocios] #espera:has(.medidor):before{display:none}
+.vence{font-weight:700;color:var(--muted);margin:.4em 0 0}
+.vence:not(:empty):before,.resp-ok:before{content:"";display:inline-block;width:1.1em;height:1.1em;margin-right:.35em;vertical-align:-.2em;background:currentColor;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='M12 7.5V12l3 2'/%3E%3C/svg%3E") center/contain no-repeat;
+          mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='M12 7.5V12l3 2'/%3E%3C/svg%3E") center/contain no-repeat}
+.resp-ok:before{color:var(--link);
+  -webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3 4.5 6v5.5c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V6z'/%3E%3Cpath d='M8.5 12l2.5 2.5 4.5-5'/%3E%3C/svg%3E");
+          mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3 4.5 6v5.5c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V6z'/%3E%3Cpath d='M8.5 12l2.5 2.5 4.5-5'/%3E%3C/svg%3E")}
+.resp-ok{font-weight:700;margin:0 0 .3em}
+/* Pay: las acciones viven en una hoja que sube desde abajo, en la zona del pulgar */
+[data-app=pay] #inicio{background:var(--card);border-radius:30px 30px var(--r) var(--r);padding:calc(var(--gap)*.8) var(--gap) var(--gap);margin-top:calc(var(--gap)*1.2);
+  box-shadow:0 -14px 30px -22px rgba(0,0,0,.45);border:1.5px solid color-mix(in srgb,var(--line) 30%,transparent)}
+[data-app=pay] #inicio:before{content:"";display:block;width:56px;height:6px;border-radius:9px;background:var(--line);opacity:.35;margin:0 auto 10px}
+[data-app=pay] #inicio label{margin-top:4px}
+[data-nivel=contraste][data-app=pay] #inicio{border:var(--bw) solid var(--line);box-shadow:none}
+#hola:not([hidden])+h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:0}
+[data-app=negocios] .estado{font-size:max(48px,calc(var(--fs)*2))}

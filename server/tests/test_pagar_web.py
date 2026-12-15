@@ -1,3 +1,5 @@
+import re
+
 from fastapi.testclient import TestClient
 
 from app.main import create_app
@@ -31,7 +33,9 @@ def test_pagar_camara_y_alternativa_manual():
 
 def test_pagar_sin_scripts_externos_ni_innerhtml():
     html = page()
-    assert "<script src=" not in html and "http://" not in html and "https://" not in html
+    srcs = re.findall(r'<script[^>]*\bsrc="([^"]+)"', html)
+    assert srcs and all(s.startswith("/static/") for s in srcs)  # solo scripts del propio servidor
+    assert "http://" not in html and "https://" not in html
     assert "innerHTML" not in html
 
 
