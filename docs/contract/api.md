@@ -18,6 +18,7 @@ Dinero en pesos (`float`, 2 decimales). Fechas ISO-8601 UTC. Celulares de 10 dí
 | `GET /api/caja/{comercio}/cobros/{saleId}` | — | `CajaCobroEstado {saleId, estado, monto, respaldo}` (polling de la caja cada 2 s) | PAY-007 |
 | `POST /api/pay/scan` | `ScanRequest {usuario, qrString, conPermiso, pagador, celular}` | `ScanResponse {conocido, resultado, pagoId, monto, comercio, respaldo, motivo}` | PAY-008 |
 | `GET /api/pay/{pagoId}` | — | `PagoEstadoResponse {pagoId, estado, monto, comercio, respaldo, transactionId, actualizado}` | PAY-008 |
+| `GET /api/pay/limite/{usuario}` | — | `{respaldo, limiteDiario: float\|null, gastadoHoy, disponible: float\|null}` del primer respaldo `VERIFICADO`; sin límite van `null`; sin respaldo verificado 404. No expone celular ni historial | PAY-045 |
 | `PUT /api/rules/{vinculo}` | `ReglaRequest {limiteDiario, maximoPorPago, comerciosPermitidos, horaInicio, horaFin}` | `ReglaResponse` (= `Regla`) | PAY-009 |
 | `POST /api/charge` | `ChargeRequest {usuario, tipo: push\|qr\|link, monto, a:{nombre, celular}}` | `ChargeResponse {cobroId, tipo, estado, qrString, url, pagoId}` | PAY-012 |
 | `POST /api/verify` | `VerifyRequest {usuario, contacto}` | `VerifyResponse {pagoId, estado, contacto, expira}` | PAY-013 |
