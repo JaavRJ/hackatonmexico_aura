@@ -486,3 +486,15 @@ Append-only; added to .uak/TASKS.md from main. Why: adding tasks never waits for
 - **Acceptance:**
   - pagar: estado y cifra >= 48 px; nombre del comercio en vez de don-pepe
 - **Verify:** `cd server && python -m pytest -q tests/test_limite.py tests/test_rules.py tests/test_circle.py`
+
+## PAY-052 · tienda: Agregar y Quitar como botones de contorno (follow-up of PAY-014)
+
+- **Type:** follow-up
+- **Priority:** P1
+- **Depends on:** PAY-014
+- **Follow-up of:** PAY-014
+- **Paths:** server/app/routers/tienda.py, server/app/static/tienda/, server/tests/test_tienda.py, app/src/main/java/com/aura/mvp/payments/agent/, app/src/test/java/com/aura/mvp/payments/agent/
+- **Freeze-Allowed:** no
+- **Acceptance:**
+  - tienda: Agregar y Quitar como botones de contorno
+- **Verify:** `cd server && python -m pytest -q tests/test_tienda.py`

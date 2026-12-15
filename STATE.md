@@ -1,8 +1,8 @@
 # STATE
 
 Phase: execution
-Updated: 1797371637
-AVAILABLE: PAY-004 PAY-030 PAY-044 PAY-050 
+Updated: 1797371658
+AVAILABLE: PAY-004 PAY-030 PAY-044 PAY-050 PAY-051 
 CLAIMED: PAY-049 
 BLOCKED: -
 REVIEW: PAY-047 
@@ -15,11 +15,11 @@ PAY-049 | CLAIMED | jaavrj-1 | until 1797373581
 
 Blockers: BLOCKED tasks; use status --task ID --summary.
 Current decisions (last 5):
-- 1797350920 | plan | JaavRJ/JaavRJ | tasks added: PAY-045 PAY-046 PAY-047 PAY-048 PAY-049 | Why: backlog without PR (Plan-Channel: claims)
 - 1797364353 | allow | JaavRJ | test change: PAY-046 | Why: emojis a drawables
 - 1797364385 | deadline decision/PAY-048-1797362760/1797363660 | BLOCKED_OTHER_TASK | Option: descargar Fraunces (500,600,500 italica) y Atkinson Hyperlegible (400,700) .woff2 lati
 - 1797371616 | PAY-050 | follow-up of PAY-048 by jaavrj-1: aura.css: etiqueta de monto sin mayusculas espaciadas, color-scheme en oscuro, QR de negocio visible a 1280x720 | Why: sa
 - 1797371637 | PAY-051 | follow-up of PAY-045 by jaavrj-1: pagar: estado y cifra >= 48 px; nombre del comercio en vez de don-pepe | Why: same Paths, no scope change
+- 1797371658 | PAY-052 | follow-up of PAY-014 by jaavrj-1: tienda: Agregar y Quitar como botones de contorno | Why: same Paths, no scope change
 
 Global next step: available P0; else review PRs, tests, demo, rehearsal.
 Why: bounded snapshot to resume without rereading history.
