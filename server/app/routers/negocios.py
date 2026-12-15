@@ -17,9 +17,14 @@ class NegocioAlta(BaseModel):
     clabe: Optional[str] = Field(None, pattern=r"^\d{18}$")
 
 
-class NegocioOut(BaseModel):
+class NegocioPublicoOut(BaseModel):
+    """Lo que ve cualquiera: sin celular ni CLABE (PAY-054)."""
+
     id: str
     nombre: str
+
+
+class NegocioOut(NegocioPublicoOut):
     celular: str
     clabe: Optional[str] = None
 
@@ -33,7 +38,7 @@ def alta(body: NegocioAlta) -> dict:
     return negocios.alta(body.nombre.strip(), body.celular, body.clabe)
 
 
-@router.get("/negocios/{negocio_id}", response_model=NegocioOut)
+@router.get("/negocios/{negocio_id}", response_model=NegocioPublicoOut)
 def get_negocio(negocio_id: str) -> dict:
     n = negocios.get(negocio_id)
     if n is None:
