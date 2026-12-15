@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="es" data-app="pay" data-manual><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mockup · AURA Pay y AURA Negocios</title>
+<style>
+/* AURA · raíz común + identidad por app + 3 niveles de visualización.
+   <html data-app="pay|negocios" data-nivel="estandar|grande|contraste">  (aura.js fija el nivel).
+   Todo texto ≥ 7:1 (WCAG AAA). Valores y mediciones en web/DESIGN.md. */
+:root{
+  --fs:20px;--btn:72px;--gap:16px;--bw:2px;--shadow:none;
+  --bg:#FBF8F1;--card:#fff;--ink:#1B1B1F;--muted:#4A4A52;--line:#4A4A52;
+  --accent:#0B5563;--on-accent:#fff;--soft:#D9EEF0;--on-soft:#0E2A30;--link:#0B5563;
+  --help:#9E0F24;--ok:#0B5D2A;--on-ok:#fff;--pressed:#FFD23F;
+  --r:28px;--rb:999px;--font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+/* AURA Negocios: más recta y marcada (ticket de caja), amarillo mostaza con tinta oscura */
+[data-app=negocios]{--bg:#FFF9EC;--accent:#FFB703;--on-accent:#1B1200;--soft:#FFF1CC;--on-soft:#1B1200;
+  --link:#7A3E00;--line:#1B1B1F;--r:12px;--rb:12px;--bw:3px;--shadow:4px 4px 0 #1B1B1F}
+html[data-tema="1"][data-app=pay]{--bg:#0F1B1E;--card:#16282C;--ink:#F2F0EA;--muted:#B5BDBF;--line:#B5BDBF;--accent:#7FD6E3;--on-accent:#06262B;
+    --soft:#1C3338;--on-soft:#F2F0EA;--link:#7FD6E3;--help:#FF9AA6;--ok:#7EE2A0;--on-ok:#06210F}html[data-tema="1"] [data-app=pay]{--bg:#0F1B1E;--card:#16282C;--ink:#F2F0EA;--muted:#B5BDBF;--line:#B5BDBF;--accent:#7FD6E3;--on-accent:#06262B;
+    --soft:#1C3338;--on-soft:#F2F0EA;--link:#7FD6E3;--help:#FF9AA6;--ok:#7EE2A0;--on-ok:#06210F}html[data-tema="1"][data-app=negocios]{--bg:#1A1408;--card:#251D0E;--ink:#F6F0E2;--muted:#BDB6A6;--line:#BDB6A6;--accent:#FFC53D;--on-accent:#1A1100;
+    --soft:#2E2410;--on-soft:#F6F0E2;--link:#FFC53D;--help:#FF9AA6;--ok:#7EE2A0;--on-ok:#06210F;--shadow:4px 4px 0 #FFC53D}html[data-tema="1"] [data-app=negocios]{--bg:#1A1408;--card:#251D0E;--ink:#F6F0E2;--muted:#BDB6A6;--line:#BDB6A6;--accent:#FFC53D;--on-accent:#1A1100;
+    --soft:#2E2410;--on-soft:#F6F0E2;--link:#FFC53D;--help:#FF9AA6;--ok:#7EE2A0;--on-ok:#06210F;--shadow:4px 4px 0 #FFC53D}
+/* Niveles de visualización */
+[data-nivel=estandar]{--fs:20px;--btn:72px;--gap:16px}
+[data-nivel=grande]{--fs:26px;--btn:96px;--gap:24px}
+/* Sencilla: menos cosas por pantalla (lo marcado .opc se oculta) y todo más grande */
+[data-nivel=simple]{--fs:28px;--btn:104px;--gap:28px}
+[data-nivel=simple] .opc{display:none!important}
+[data-app][data-nivel=contraste]{--bg:#fff;--card:#fff;--ink:#000;--muted:#000;--line:#000;--accent:#000;--on-accent:#fff;
+  --soft:#fff;--on-soft:#000;--link:#000;--help:#8A0000;--ok:#004D1A;--on-ok:#fff;--pressed:#FFE000;--bw:3px;--shadow:none}
+[data-app=negocios][data-nivel=contraste]{--accent:#FFB703;--on-accent:#000}
+html[data-tema="1"][data-app][data-nivel=contraste]{--bg:#000;--card:#000;--ink:#fff;--muted:#fff;--line:#fff;--accent:#FFE000;--on-accent:#000;
+    --soft:#000;--on-soft:#fff;--link:#FFE000;--help:#FF9A9A;--ok:#7CFF9E;--on-ok:#000;--shadow:none}html[data-tema="1"] [data-app][data-nivel=contraste]{--bg:#000;--card:#000;--ink:#fff;--muted:#fff;--line:#fff;--accent:#FFE000;--on-accent:#000;
+    --soft:#000;--on-soft:#fff;--link:#FFE000;--help:#FF9A9A;--ok:#7CFF9E;--on-ok:#000;--shadow:none}
+
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:var(--fs)/1.4 var(--font)}
+main,.marca,.niveles{max-width:640px;margin:0 auto;padding:var(--gap)}
+main{text-align:center}
+h1,h2{font-weight:700;margin:.4em 0;line-height:1.15}h1{font-size:1.4em}h2{font-size:1.15em}
+.muted{color:var(--muted)}[hidden]{display:none!important}
+a,button.link{color:var(--link)}
+label{display:block;margin:var(--gap) 0 4px;font-weight:600;text-align:left}
+input{width:100%;font:inherit;padding:12px 16px;min-height:var(--btn);border:var(--bw) solid var(--line);border-radius:var(--r);background:var(--card);color:var(--ink)}
+button{font:inherit;font-weight:700;min-height:var(--btn);width:100%;margin-top:20px;padding:0 20px;border:var(--bw) solid var(--accent);border-radius:var(--rb);background:var(--accent);color:var(--on-accent);box-shadow:var(--shadow);cursor:pointer}
+[data-app=negocios] button{border-color:var(--line)}
+[data-nivel=contraste] button{border-color:var(--ink)}
+button.sec{background:transparent;color:var(--ink);border-color:var(--line);box-shadow:none}
+button.link{background:none;border:0;box-shadow:none;text-decoration:underline;min-height:48px;width:auto;margin:0;padding:0 8px}
+button:disabled{opacity:1;background:var(--soft);color:var(--on-soft);border-color:var(--line);border-style:dashed;cursor:not-allowed}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:4px solid var(--ink);outline-offset:2px;box-shadow:0 0 0 8px var(--pressed)}
+/* Texto de estado: siempre con ícono, nunca solo color */
+.err{color:var(--help);font-weight:700}.err:not(:empty):before{content:"\26A0\FE0F  "}
+.okt{color:var(--ok);font-weight:700}.okt:not(:empty):before{content:"\2713  "}
+.monto,.estado{font-size:calc(var(--fs)*2.4);font-weight:700;margin:.3em 0;line-height:1.1}
+#espera .estado:before{content:"\23F3  "}
+#qr{display:block;margin:var(--gap) auto;width:min(80vw,320px);height:min(80vw,320px);background:#fff;image-rendering:pixelated;border:var(--bw) solid var(--line);border-radius:var(--r);padding:0}
+#pagado{background:var(--ok);color:var(--on-ok);border-radius:var(--r);padding:24px 12px;margin-top:var(--gap);font-weight:700;box-shadow:var(--shadow)}
+#pagado .grande{font-size:calc(var(--fs)*4.8);font-weight:700;line-height:1.1}
+section.card,main>section{border-radius:var(--r)}
+/* Marca: raíz común (halo de arcos), forma distinta por app: círculo = Pay, cuadro = Negocios */
+.marca{display:flex;align-items:center;gap:12px;padding-bottom:0}
+.marca svg{width:56px;height:56px;flex:none}.marca .mk-f{fill:var(--accent)}.marca .mk-s{stroke:var(--on-accent);fill:none;stroke-width:3;stroke-linecap:round}
+.marca .mk-b{stroke:var(--line);stroke-width:var(--bw);fill:none}
+.marca span{font-size:1.15em;font-weight:500;letter-spacing:.02em}.marca b{font-weight:800}
+.niveles{border-top:var(--bw) solid var(--line);margin-top:24px}
+.niveles button{margin:0;box-shadow:none}
+dialog.aj{border:var(--bw) solid var(--line);border-radius:var(--r);padding:0;max-width:min(94vw,860px);width:100%;background:var(--bg);color:var(--ink);font:20px/1.4 var(--font)}
+dialog.aj::backdrop{background:rgba(0,0,0,.6)}
+.aj-in{padding:20px;display:grid;gap:20px;grid-template-columns:1fr}
+@media(min-width:720px){.aj-in{grid-template-columns:1fr 1fr}}
+.aj h2{margin:0 0 8px;grid-column:1/-1}.aj fieldset{border:0;margin:0;padding:0;display:grid;gap:10px}
+.aj .op{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;min-height:72px;border:var(--bw) solid var(--line);border-radius:var(--r);background:var(--card);cursor:pointer}
+.aj .op input{width:28px;height:28px;min-height:0;margin:4px 0 0;flex:none;accent-color:var(--accent)}
+.aj .op b{display:block}.aj .op span{color:var(--muted);font-size:.85em}
+.aj .op:has(input:checked){background:var(--soft);color:var(--on-soft);outline:4px solid var(--ink);outline-offset:-4px}
+.aj .op:has(input:checked) span{color:var(--on-soft)}
+.aj .op:has(input:focus-visible){box-shadow:0 0 0 8px var(--pressed)}
+.pv-w{display:flex;flex-direction:column;gap:8px}@media(max-width:719px){.pv-w{order:-1}}.pv-w>p{margin:0;font-weight:700}
+.pv{background:var(--bg);color:var(--ink);font-size:var(--fs);border:var(--bw) solid var(--line);border-radius:var(--r);padding:var(--gap);overflow:hidden;text-align:center}
+.pv>*{zoom:.62}.pv button{margin-top:12px}.pv .fake{display:block;text-align:left;min-height:var(--btn);padding:12px 16px;border:var(--bw) solid var(--line);border-radius:var(--r);background:var(--card);color:var(--muted)}
+.pv #pagado{margin-top:12px}
+.aj-bt{grid-column:1/-1;display:flex;gap:10px;flex-wrap:wrap}.aj-bt button{flex:1 1 200px;margin:0}
+@media(prefers-reduced-motion:no-preference){#espera .estado{animation:p 1.6s ease-in-out infinite}@keyframes p{50%{opacity:.6}}}
+
+/* --- solo del mockup --- */
+body{background:#E7E3D8}
+.bar{font:15px system-ui,sans-serif;color:#1B1B1F;background:#fff;border-bottom:1px solid #bbb;padding:10px 14px;position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center}
+.bar b{margin-right:4px}.bar .g{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+.bar button{all:unset;cursor:pointer;font:14px system-ui,sans-serif;padding:6px 10px;border:1px solid #777;border-radius:8px;background:#fff;color:#1B1B1F}
+.bar button[aria-pressed=true]{background:#1B1B1F;color:#fff}
+.nota{font:13px system-ui,sans-serif;color:#444;padding:8px 14px}
+.tel{width:390px;max-width:100%;min-height:760px;margin:18px auto;background:var(--bg);color:var(--ink);border:10px solid #1b1b1f;border-radius:38px;overflow:hidden;font:var(--fs)/1.4 var(--font)}
+.tel main{padding:var(--gap)}.tel .marca{max-width:none}
+.tel .niveles{max-width:none;padding:var(--gap)}
+.tel ul{list-style:none;padding:0;margin:0;text-align:left}.tel li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:var(--bw) solid var(--line)}
+.tel li button{width:auto;margin:0;flex:none}
+.tel .qrf{display:block;margin:var(--gap) auto;width:230px;height:230px;border:var(--bw) solid var(--line);border-radius:var(--r);background:repeating-conic-gradient(#000 0 25%,#fff 0 50%) 0 0/28px 28px}
+.tel section.card{background:var(--card);border:var(--bw) solid var(--line);padding:var(--gap);margin:var(--gap) 0;text-align:left;box-shadow:var(--shadow)}
+.tel #pagado .grande{font-size:calc(var(--fs)*2.4)}
+.tel .mono{font-size:calc(var(--fs)*2.2);font-weight:700;margin:.2em 0}
+</style></head><body>
+<div class="bar">
+ <div class="g"><b>App</b><button data-a="pay">AURA Pay</button><button data-a="negocios">AURA Negocios</button></div>
+ <div class="g"><b>Pantalla</b><span id="pants" class="g"></span></div>
+ <div class="g"><b>Nivel</b><button data-n="estandar">Normal</button><button data-n="grande">Letra grande</button><button data-n="contraste">Alto contraste</button><button data-n="simple">Sencilla</button></div>
+ <div class="g"><b>Tema</b><button data-t="">Claro</button><button data-t="1">Oscuro</button></div>
+</div>
+<p class="nota">Mockup estático (no llama al servidor). Toca “Ajustes de pantalla” dentro del teléfono para ver el panel con vista previa.</p>
+<div class="tel" id="tel"></div>
+<script>
+/* AURA: nivel de visualización, marca y panel de ajustes con vista previa. Sin dependencias.
+   Niveles: estandar | grande | contraste | simple (simple oculta lo marcado .opc). */
+(function () {
+  var de = document.documentElement, N = ["estandar", "grande", "contraste", "simple"], K = "aura.nivel";
+  var INFO = {
+    estandar: ["Normal", "Letra de 20 px y botones grandes."],
+    grande: ["Letra grande", "Letra más grande y más espacio entre las cosas."],
+    contraste: ["Alto contraste", "Blanco y negro puros, bordes marcados. Para ver mejor con mucha luz."],
+    simple: ["Pantalla sencilla", "Solo lo necesario: una cosa a la vez, sin opciones extra."]
+  };
+  var q = new URLSearchParams(location.search).get("nivel"), g = null;
+  try { g = localStorage.getItem(K); } catch (_) {}
+  var def = matchMedia("(prefers-contrast: more)").matches ? "contraste" : "estandar";
+  function set(n, save) {
+    if (N.indexOf(n) < 0) n = def;
+    de.setAttribute("data-nivel", n);
+    if (save) { try { localStorage.setItem(K, n); } catch (_) {} }
+  }
+  set(N.indexOf(q) >= 0 ? q : g, false);
+  function app() { return de.getAttribute("data-app") === "negocios" ? "negocios" : "pay"; }
+  function marca() {
+    var pay = app() === "pay";
+    var mk = pay ? '<circle class="mk-f" cx="28" cy="28" r="26"/><circle class="mk-b" cx="28" cy="28" r="26"/>'
+      : '<rect class="mk-f" x="3" y="3" width="50" height="50" rx="12"/><rect class="mk-b" x="3" y="3" width="50" height="50" rx="12"/>';
+    var halo = '<path class="mk-s" d="M16 36a16 16 0 0 1 24-20"/><path class="mk-s" d="M22 40a16 16 0 0 0 20-16"/><circle cx="28" cy="28" r="3.5" class="mk-s"/>';
+    return '<svg viewBox="0 0 56 56" aria-hidden="true">' + mk + halo + '</svg><span><b>AURA</b> ' + (pay ? "Pay" : "Negocios") + "</span>";
+  }
+  function abrir() {
+    var actual = de.getAttribute("data-nivel"), sel = actual;
+    var d = document.createElement("dialog"); d.className = "aj"; d.setAttribute("aria-labelledby", "aj-t");
+    var ops = N.map(function (n) {
+      return '<label class="op"><input type="radio" name="aj-n" value="' + n + '"' + (n === actual ? " checked" : "") + '><div><b>' + INFO[n][0] + "</b><span>" + INFO[n][1] + "</span></div></label>";
+    }).join("");
+    d.innerHTML = '<div class="aj-in"><h2 id="aj-t">Cómo quieres ver AURA</h2><fieldset><legend class="muted">Elige una opción</legend>' + ops + "</fieldset>" +
+      '<div class="pv-w"><p>Así se verá</p><div class="pv" data-app="' + app() + '" data-nivel="' + actual + '" aria-hidden="true">' +
+      '<p style="margin:0 0 8px;font-weight:700;font-size:1.3em">Cobrar</p><span class="fake">Monto a cobrar ($)</span><span class="fake opc" style="margin-top:8px">Concepto (opcional)</span>' +
+      '<button type="button" tabindex="-1">Cobrar</button><p class="muted opc" style="margin:8px 0 0">Escanea con tu app del banco.</p>' +
+      '<div id="pagado"><span class="grande" style="font-size:1.8em">&#10003; ¡Pagado!</span></div></div></div>' +
+      '<div class="aj-bt"><button type="button" id="aj-ok">Listo</button><button type="button" class="sec" id="aj-no">Cancelar</button></div></div>';
+    document.body.appendChild(d);
+    d.addEventListener("change", function (e) { sel = e.target.value; d.querySelector(".pv").setAttribute("data-nivel", sel); });
+    d.querySelector("#aj-ok").onclick = function () { set(sel, true); d.close(); };
+    d.querySelector("#aj-no").onclick = function () { d.close(); };
+    d.addEventListener("close", function () { d.remove(); });
+    d.showModal();
+  }
+  window.AuraAjustes = { abrir: abrir, set: function (n) { set(n, false); }, marca: marca };
+  document.addEventListener("DOMContentLoaded", function () {
+    if (de.hasAttribute("data-manual")) return;
+    var h = document.createElement("header"); h.className = "marca"; h.innerHTML = marca();
+    document.body.insertBefore(h, document.body.firstChild);
+    var f = document.createElement("footer"); f.className = "niveles";
+    f.innerHTML = '<button type="button" class="sec" id="aj-abrir">&#9881;&#65039; Ajustes de pantalla</button>';
+    document.body.appendChild(f);
+    f.querySelector("button").onclick = abrir;
+  });
+})();
+
+</script>
+<script>
+const S={
+ pay:{
+  pagar:()=>`<h1>Pagar</h1><label for="u">Tu nombre o número</label><input id="u" value="Doña Lupe"><button class="grande" style="min-height:calc(var(--btn)*1.7);font-size:calc(var(--fs)*1.8)">Pagar</button><button class="sec opc">Escribir el código</button><p class="muted">Apunta la cámara al QR de la caja.</p>`,
+  "pagar · esperando":()=>`<h1>Pagar</h1><div id="espera"><p class="estado" style="font-size:calc(var(--fs)*1.8)">Esperando a Laura…</p><p class="muted">No cierres esta página.</p></div>`,
+  "pagar · listo":()=>`<h1>Pagar</h1><div id="pagado"><p class="grande" style="font-size:calc(var(--fs)*2.8);margin:0">&#10003; ¡Pagado!</p><p>$85.00 · Tiendita de Don Pepe</p></div>`,
+  tienda:()=>`<h1>Tiendita de Don Pepe</h1><ul><li><span>Tortillas 1 kg<br><b>$28.00</b></span><button>Agregar</button></li><li><span>Leche 1 L<br><b>$27.00</b></span><button>Agregar</button></li><li><span>Pan dulce<br><b>$12.00</b></span><button>Agregar</button></li></ul><h2>Carrito</h2><ul><li>Tortillas 1 kg <b>$28.00</b></li></ul><p style="font-size:calc(var(--fs)*1.8);font-weight:700;margin:.4em 0">Total: $28.00</p><button>Pagar con CoDi</button>`,
+  panel:()=>`<div style="text-align:left"><h1>Panel del respaldo</h1><section class="card"><h2>Doña Lupe</h2><p class="muted">Estado: Activo</p><label>Límite diario ($)<input value="500.00"></label><label>Máximo por pago ($)<input value="200.00"></label><label class="opc">Comercios permitidos<input value="don-pepe"></label><label class="opc">Desde<input value="08:00"></label><button style="width:auto;padding:0 28px">Guardar reglas</button><p class="okt">Guardado</p></section></div>`},
+ negocios:{
+  "caja · cobrar":()=>`<h1>Caja</h1><label for="m">Monto a cobrar ($)</label><input id="m" value="85.00"><label class="opc">Concepto (opcional)</label><input class="opc" value="Tortillas y pan"><button>Cobrar</button>`,
+  "caja · QR":()=>`<p class="mono">$85.00</p><span class="qrf" role="img" aria-label="Código QR de ejemplo"></span><p class="muted opc">Escanea con tu app del banco o con AURA.</p>`,
+  "caja · esperando":()=>`<div id="espera"><p class="estado">Esperando al respaldo de Laura…</p><p class="muted">No pagues con el QR: ya está en camino.</p></div>`,
+  "caja · pagado":()=>`<div id="pagado"><p class="grande">&#10003; ¡Pagado!</p><p>$85.00 · pagó Laura</p></div><button>Cobrar otra vez</button>`,
+  "caja · vencido":()=>`<p class="estado err" style="font-size:calc(var(--fs)*1.8)">El cobro venció.</p><button>Cobrar otra vez</button>`,
+  alta:()=>`<h1>Registra tu negocio</h1><p class="muted">Para cobrar con QR CoDi.</p><label>Nombre del negocio</label><input value="Tiendita de Don Pepe"><label>Celular (10 dígitos)</label><input value="5512345678"><button>Registrar negocio</button>`}};
+let st={a:"pay",p:"pagar",n:"estandar",t:""};
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+function draw(){
+  const de=document.documentElement; de.setAttribute("data-app",st.a); AuraAjustes.set(st.n);
+  const bg=st.t?"#0b0b0b":"#E7E3D8"; document.body.style.background=bg; de.dataset.tema=st.t;
+  if(!S[st.a][st.p]) st.p=Object.keys(S[st.a])[0];
+  $("#pants").innerHTML=Object.keys(S[st.a]).map(k=>`<button data-p="${k}" aria-pressed="${k===st.p}">${k}</button>`).join("");
+  $("#tel").innerHTML=`<header class="marca">${AuraAjustes.marca()}</header><main>${S[st.a][st.p]()}</main><footer class="niveles"><button class="sec" id="ab">&#9881;&#65039; Ajustes de pantalla</button></footer>`;
+  $("#ab").onclick=()=>{AuraAjustes.abrir(); const d=document.querySelector("dialog.aj"); d.addEventListener("close",()=>{st.n=de.getAttribute("data-nivel");draw()})};
+  $$("[data-a]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.a===st.a));
+  $$("[data-n]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.n===st.n));
+  $$("[data-t]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.t===st.t));
+}
+document.addEventListener("click",e=>{const b=e.target.closest(".bar button");if(!b)return;
+  if(b.dataset.a)st.a=b.dataset.a; if(b.dataset.p)st.p=b.dataset.p; if(b.dataset.n)st.n=b.dataset.n; if(b.dataset.t!==undefined)st.t=b.dataset.t; draw();});
+draw();
+</script></body></html>

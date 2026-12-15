@@ -24,9 +24,9 @@ async function cargar() {
 <form>
 <label>Límite diario ($)<input name="limiteDiario" type="number" min="0" step="0.01" value="${g.limiteDiario ?? ""}"></label>
 <label>Máximo por pago ($)<input name="maximoPorPago" type="number" min="0" step="0.01" value="${g.maximoPorPago ?? ""}"></label>
-<label>Comercios permitidos (separados por coma; vacío = todos)<input name="comerciosPermitidos" value="${esc((g.comerciosPermitidos||[]).join(", "))}"></label>
-<label>Desde<input name="horaInicio" type="time" value="${(g.horaInicio||"").slice(0,5)}"></label>
-<label>Hasta<input name="horaFin" type="time" value="${(g.horaFin||"").slice(0,5)}"></label>
+<label class="opc">Comercios permitidos (separados por coma; vacío = todos)<input name="comerciosPermitidos" value="${esc((g.comerciosPermitidos||[]).join(", "))}"></label>
+<label class="opc">Desde<input name="horaInicio" type="time" value="${(g.horaInicio||"").slice(0,5)}"></label>
+<label class="opc">Hasta<input name="horaFin" type="time" value="${(g.horaFin||"").slice(0,5)}"></label>
 <button type="submit">Guardar reglas</button><p class="msg" role="status"></p></form>
 <h2>Historial</h2><ul>${b.historial.length ? b.historial.map(h => `<li>$${Number(h.monto).toFixed(2)} · ${esc(h.concepto)} · ${esc(h.transactionId || "")}</li>`).join("") : "<li class='muted'>Sin pagos todavía.</li>"}</ul></section>`;
   }).join("");

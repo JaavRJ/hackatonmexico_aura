@@ -7,8 +7,8 @@
 <form id="form">
   <label for="monto">Monto a cobrar ($)</label>
   <input id="monto" type="number" min="0.01" step="0.01" inputmode="decimal" required>
-  <label for="concepto">Concepto (opcional)</label>
-  <input id="concepto" maxlength="40">
+  <label for="concepto" class="opc">Concepto (opcional)</label>
+  <input id="concepto" class="opc" maxlength="40">
   <button type="submit">Cobrar</button>
 </form>
 <p id="msg" class="err" role="status"></p>
@@ -17,7 +17,7 @@
   <div id="cobrar">
     <p class="monto" id="m1"></p>
     <canvas id="qr" width="320" height="320" role="img" aria-label="Código QR para pagar con CoDi"></canvas>
-    <p class="muted">Escanea con tu app del banco o con AURA.</p>
+    <p class="muted opc">Escanea con tu app del banco o con AURA.</p>
   </div>
   <div id="espera" hidden role="status">
     <p class="estado" id="esperaTxt"></p>
