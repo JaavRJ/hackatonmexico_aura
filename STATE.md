@@ -1,7 +1,7 @@
 # STATE
 
 Phase: execution
-Updated: 1797376730
+Updated: 1797376939
 AVAILABLE: PAY-004 PAY-030 PAY-044 PAY-052 PAY-053 
 CLAIMED: PAY-054 
 BLOCKED: -
@@ -15,11 +15,11 @@ PAY-054 | CLAIMED | jaavrj-pii | until 1797379362
 
 Blockers: BLOCKED tasks; use status --task ID --summary.
 Current decisions (last 5):
-- 1797371680 | PAY-053 | follow-up of PAY-009 by jaavrj-1: panel: mostrar el estado en espanol (Verificado) | Why: same Paths, no scope change
 - 1797372194 | PAY-049 | Edge/CDP sin Playwright | Why: sin dependencia nueva
 - 1797373207 | deadline decision/PAY-049-1797372123/1797373023 | REVERSIBLE_AND_LOG | Option: capturas con Edge/Chrome por CDP (websockets), sin instalar Playwright; Why: evita dep
 - 1797373345 | PAY-051 | nombre via GET /negocios/{id} existente; limite.py y api.md sin cambios | Why: menos codigo
 - 1797376568 | PAY-054 | follow-up of PAY-024 by jaavrj-pii: GET /negocios/{id} publico sin celular ni CLABE | Why: same Paths, no scope change
+- 1797376939 | allow | JaavRJ | test change: PAY-054 | Why: el test exigia la fuga
 
 Global next step: available P0; else review PRs, tests, demo, rehearsal.
 Why: bounded snapshot to resume without rereading history.
