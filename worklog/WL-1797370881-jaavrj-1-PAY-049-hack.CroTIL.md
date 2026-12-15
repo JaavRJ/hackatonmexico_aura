@@ -10,3 +10,4 @@
 
 ## History
 - 1797370881 | CLAIMED | jaavrj-1 | claim; next: script de Playwright que recorre las pantallas con `?nivel=` y simula los estados con datos de demo. | Harness: unknown | Model: unknown
+- 1797372123 | CLAIMED | jaavrj-1 | pending decision PAY-049-1797372123; option: capturas con Edge/Chrome por CDP (websockets), sin instalar Playwright; Why: evita dependencia nueva; alternativa permitida por quien delego la tarea; Playwright puede agregarse despues | Harness: unknown | Model: unknown
