@@ -29,3 +29,25 @@ sealed class AuraBrand(
         val Help = Color(0xFF9E0F24)
     }
 }
+
+/**
+ * Tipografía Halo: títulos y montos en serif (Fraunces) con cifras tabulares; texto en sans (Atkinson Hyperlegible).
+ * Mientras res/font/ no traiga los .ttf (OFL, pendiente de OK humano) usa Serif/SansSerif del sistema: cambiar [Titulo] y [Texto].
+ */
+object AuraType {
+    val Titulo: androidx.compose.ui.text.font.FontFamily = androidx.compose.ui.text.font.FontFamily.Serif
+    val Texto: androidx.compose.ui.text.font.FontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif
+
+    /** Monto o título grande: serif, semibold, cifras de ancho fijo para que no salten. */
+    fun monto(size: Int) = androidx.compose.ui.text.TextStyle(
+        fontFamily = Titulo, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+        fontSize = androidx.compose.ui.unit.TextUnit(size.toFloat(), androidx.compose.ui.unit.TextUnitType.Sp),
+        fontFeatureSettings = "tnum",
+    )
+
+    fun texto(size: Int, bold: Boolean = false) = androidx.compose.ui.text.TextStyle(
+        fontFamily = Texto,
+        fontWeight = if (bold) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal,
+        fontSize = androidx.compose.ui.unit.TextUnit(size.toFloat(), androidx.compose.ui.unit.TextUnitType.Sp),
+    )
+}
