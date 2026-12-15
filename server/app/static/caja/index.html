@@ -4,6 +4,7 @@
 <link rel="stylesheet" href="/static/aura/aura.css"><script src="/static/aura/aura.js"></script></head>
 <body><main>
 <h1>Caja</h1>
+<ol class="pasos" id="pasos" data-pasos="Monto|Cobro|Pagado" aria-label="Pasos del cobro"></ol>
 <form id="form">
   <label for="monto">Monto a cobrar ($)</label>
   <input id="monto" type="number" min="0.01" step="0.01" inputmode="decimal" required>
@@ -18,13 +19,15 @@
     <p class="monto" id="m1"></p>
     <canvas id="qr" width="320" height="320" role="img" aria-label="Código QR para pagar con CoDi"></canvas>
     <p class="muted opc">Escanea con tu app del banco o con AURA.</p>
+    <p class="vence" id="vence1"></p>
   </div>
   <div id="espera" hidden role="status">
+    <div class="medidor" id="medidor"><div class="in"><b id="m3"></b><span id="vence2"></span></div></div>
     <p class="estado" id="esperaTxt"></p>
     <p class="muted">No pagues con el QR: ya está en camino.</p>
   </div>
   <div id="pagado" hidden role="status">
-    <p class="grande">&#10003; ¡Pagado!</p>
+    <p class="grande">¡Pagado!</p>
     <p id="m2"></p>
   </div>
   <div id="fallo" hidden role="status">
@@ -49,8 +52,17 @@ function draw(text) {
 function show(which) {
   for (const id of ["cobrar", "espera", "pagado", "fallo"]) $(id).hidden = id !== which;
   $("otra").hidden = which !== "pagado" && which !== "fallo";
+  AuraUI.pasos($("pasos"), which === "pagado" ? 3 : 1);
 }
-function stop() { if (timer) { clearInterval(timer); timer = null; } }
+let reloj = null, vence = 0, total = 0;
+function stop() { if (timer) { clearInterval(timer); timer = null; } if (reloj) { clearInterval(reloj); reloj = null; } }
+// Medidor: el cuadro se vacía conforme se acaba el tiempo del cobro (dato real: "expira" del servidor).
+function contar() {
+  const rest = vence - Date.now(), t = rest > 0 && rest <= 3600e3 ? `Vence en ${Math.floor(rest / 60000)}:${String(Math.floor(rest / 1000) % 60).padStart(2, "0")}` : "";
+  $("vence1").textContent = t; $("vence2").textContent = t;
+  AuraUI.medir($("medidor"), total > 0 && t ? rest / total : rest <= 0 ? 0 : 1);
+}
+AuraUI.pasos($("pasos"), 0);
 async function poll() {
   let r;
   try { r = await fetch(`/api/caja/${encodeURIComponent(comercio)}/cobros/${encodeURIComponent(saleId)}`); } catch (e) { return; }
@@ -69,10 +81,11 @@ $("form").addEventListener("submit", async e => {
   catch (_) { $("msg").textContent = "Sin conexión."; return; }
   if (!r.ok) { $("msg").textContent = "No pudimos crear el cobro."; return; }
   const d = await r.json(); saleId = d.saleId;
-  $("m1").textContent = money(body.monto);
+  $("m1").textContent = money(body.monto); $("m3").textContent = money(body.monto);
+  vence = Date.parse(d.expira) || 0; total = vence - Date.now(); contar();
   try { draw(d.qrString); } catch (_) { $("msg").textContent = "No se pudo dibujar el QR."; return; }
   $("form").hidden = true; $("cobro").hidden = false; show("cobrar");
-  timer = setInterval(poll, 2000);
+  timer = setInterval(poll, 2000); reloj = setInterval(contar, 1000);
 });
-$("otra").addEventListener("click", () => { stop(); $("cobro").hidden = true; $("form").hidden = false; $("monto").value = ""; $("concepto").value = ""; $("monto").focus(); });
+$("otra").addEventListener("click", () => { stop(); AuraUI.pasos($("pasos"), 0); $("cobro").hidden = true; $("form").hidden = false; $("monto").value = ""; $("concepto").value = ""; $("monto").focus(); });
 </script></body></html>

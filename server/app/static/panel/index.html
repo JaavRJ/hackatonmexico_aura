@@ -20,7 +20,7 @@ async function cargar() {
   $("estado").textContent = d.respaldos.length ? "" : "Todavía no respaldas a nadie.";
   $("lista").innerHTML = d.respaldos.map(b => {
     const g = b.regla, v = esc(b.vinculoId);
-    return `<section data-v="${v}"><h2>${esc(b.nombre)}</h2><p class="muted">Estado: ${esc(b.estado)}</p>
+    return `<section data-v="${v}"><header class="quien"><span class="av" aria-hidden="true">${esc(String(b.nombre ?? "").charAt(0).toUpperCase())}</span><div><h2>${esc(b.nombre)}</h2><p class="muted">Estado: ${esc(b.estado)}</p></div></header>
 <form>
 <label>Límite diario ($)<input name="limiteDiario" type="number" min="0" step="0.01" value="${g.limiteDiario ?? ""}"></label>
 <label>Máximo por pago ($)<input name="maximoPorPago" type="number" min="0" step="0.01" value="${g.maximoPorPago ?? ""}"></label>

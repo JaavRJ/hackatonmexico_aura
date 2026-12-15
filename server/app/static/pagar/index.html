@@ -1,16 +1,19 @@
 <!doctype html>
 <html lang="es" data-app="pay"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
-<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="Pagar"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="theme-color" content="#0B5563">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="Pagar"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="theme-color" content="#0A4752">
 <title>Pagar · AURA Pay</title>
 <link rel="stylesheet" href="/static/aura/aura.css"><script src="/static/aura/aura.js"></script><style>video{width:100%;max-height:60vh;border-radius:var(--r);background:#000;margin-top:var(--gap)}button.grande{min-height:calc(var(--btn)*1.7);font-size:calc(var(--fs)*1.8)}.estado{font-size:calc(var(--fs)*1.8)}#pagado .grande{font-size:calc(var(--fs)*2.8);margin:0}</style></head>
 <body><main>
+<p class="hola" id="hola" hidden></p>
 <h1>Pagar</h1>
+<ol class="pasos" id="pasos" data-pasos="Escanear|Respaldo|Listo" aria-label="Pasos del pago"></ol>
 <p id="msg" class="err" role="status"></p>
 
 <section id="inicio">
   <label for="usuario">Tu nombre o número</label>
   <input id="usuario" autocomplete="off" maxlength="60">
+  <p class="resp-ok" id="resp" hidden></p>
   <button type="button" id="pagar" class="grande">Pagar</button>
   <button type="button" id="manualBtn" class="sec opc">Escribir el código</button>
 </section>
@@ -54,8 +57,26 @@ let timer = null, stream = null, scanning = false, ultimoQr = null;
 
 const q = new URLSearchParams(location.search).get("usuario");
 $("usuario").value = q || localStorage.getItem("aura_usuario") || "";
+if ($("usuario").value) { const h = $("hola"), em = document.createElement("em"); em.textContent = $("usuario").value; h.append("Hola, ", document.createElement("br"), em); h.hidden = false; }
 
-function show(which) { for (const id of SECCIONES) $(id).hidden = id !== which; }
+const PASO = {inicio: 0, camara: 0, manual: 0, espera: 1, permiso: 1, pagado: 3};
+let pasoActual = 0;
+function show(which) {
+  for (const id of SECCIONES) $(id).hidden = id !== which;
+  if (which in PASO) pasoActual = PASO[which];
+  AuraUI.pasos($("pasos"), pasoActual);
+}
+AuraUI.pasos($("pasos"), 0);
+// Quién te respalda (dato real del círculo); si no hay o falla, no se muestra nada.
+async function cargarRespaldo(u) {
+  if (!u) return;
+  try {
+    const r = await fetch("/api/circle/" + encodeURIComponent(u)); if (!r.ok) return;
+    const d = await r.json(), b = (d.respaldos || []).find(x => x.estado === "VERIFICADO");
+    if (b) { $("resp").textContent = `${b.nombre} te respalda`; $("resp").hidden = false; }
+  } catch (_) {}
+}
+cargarRespaldo($("usuario").value.trim());
 function stopPoll() { if (timer) { clearInterval(timer); timer = null; } }
 function stopCam() {
   scanning = false;

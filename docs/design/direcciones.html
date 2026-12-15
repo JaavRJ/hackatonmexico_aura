@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AURA · 3 direcciones de identidad</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Fraunces:opsz,wght@9..144,500;9..144,700&display=swap" rel="stylesheet">
+<style>
+/* Tablero de exploración: misma estructura, tres sets de tokens. No es producción. */
+*{box-sizing:border-box}
+body{margin:0;background:#E9E6DF;color:#17171B;font:16px/1.45 "Atkinson Hyperlegible",system-ui,sans-serif}
+.top{padding:28px 32px 8px;max-width:1240px;margin:0 auto}
+.top h1{font:700 28px/1.1 "Atkinson Hyperlegible";margin:0 0 6px}.top p{margin:0;color:#45454D;max-width:70ch}
+.dir{max-width:1240px;margin:28px auto;padding:28px 32px;background:#F7F5F0;border-radius:28px}
+.dir>header{display:flex;gap:24px;align-items:baseline;flex-wrap:wrap;margin-bottom:22px}
+.dir>header h2{font-size:30px;margin:0;line-height:1}.dir>header .tag{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#55555c;font-weight:700}
+.dir>header p{margin:0;color:#3d3d44;flex:1 1 380px}
+.sw{display:flex;gap:6px;align-items:center}.sw i{width:26px;height:26px;border-radius:50%;border:1px solid #0002;display:block}
+.row{display:flex;gap:28px;flex-wrap:wrap;justify-content:center}
+figure{margin:0;display:flex;flex-direction:column;align-items:center;gap:10px}
+figcaption{font-size:14px;color:#45454D;font-weight:700}
+.ph{width:340px;height:720px;border-radius:46px;background:#111;padding:10px;box-shadow:0 20px 40px -18px #0006}
+.sc{width:100%;height:100%;border-radius:37px;overflow:hidden;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:20px;line-height:1.35;display:flex;flex-direction:column;position:relative}
+.sb{height:34px;flex:none;display:flex;justify-content:space-between;align-items:center;padding:0 26px;font:700 13px var(--body);color:var(--sbc,var(--ink))}
+.mk{display:flex;align-items:center;gap:10px;padding:6px 22px 0}
+.mk svg{width:44px;height:44px;flex:none}.mk span{font-size:19px}.mk b{font-weight:800;letter-spacing:.04em}
+.bd{flex:1;display:flex;flex-direction:column;padding:14px 22px 22px;gap:14px}
+.sp{flex:1}
+.btn{display:flex;align-items:center;justify-content:center;gap:12px;min-height:76px;border-radius:var(--rb);font:700 24px var(--body);background:var(--accent);color:var(--on-accent);border:0;width:100%}
+.btn.xl{min-height:116px;font-size:34px}
+.btn.sec{background:transparent;color:var(--ink);border:2px solid var(--line);min-height:72px;font-size:20px}
+.btn svg{width:34px;height:34px;flex:none}.btn.sec svg{width:26px;height:26px}
+.muted{color:var(--muted)}
+.amt{font-family:var(--display);font-weight:var(--dw,700);font-variant-numeric:tabular-nums;letter-spacing:-.02em;line-height:1}
+
+/* ============ A · HALO ============ */
+.A{--body:"Atkinson Hyperlegible",system-ui,sans-serif;--display:"Fraunces",Georgia,serif;--dw:600}
+.A .pay{--bg:#F4EEE3;--card:#FFFDF8;--ink:#15171C;--muted:#44464E;--line:#15171C;--accent:#0A4752;--on-accent:#FFFFFF;--soft:#DCE8E5;--rb:999px;--ok:#0B5D2A}
+.A .neg{--bg:#FBF1D9;--card:#FFFDF6;--ink:#1A1509;--muted:#4A4232;--line:#1A1509;--accent:#F2AE00;--on-accent:#1A1300;--soft:#FFE7A3;--rb:14px;--ok:#0B5D2A}
+.A .hola{font-family:var(--display);font-weight:500;font-size:40px;line-height:1.05;letter-spacing:-.01em;margin:6px 0 0}
+.A .hola em{font-style:italic;color:var(--accent)}
+.A .halo-bg{position:absolute;right:-120px;top:40px;width:330px;height:330px;pointer-events:none}
+.A .halo-bg circle,.A .halo-bg path{fill:none;stroke:var(--accent);stroke-linecap:round}
+.A .resp{display:flex;gap:14px;align-items:center;background:var(--card);border-radius:24px;padding:14px 16px;border:1.5px solid #15171C22}
+.A .resp .av{width:48px;height:48px;border-radius:50%;background:var(--soft);display:grid;place-items:center;font:700 20px var(--display);color:var(--ink);flex:none}
+.A .resp small{display:block;font-size:16px;color:var(--muted)}.A .resp b{font-size:19px}
+.A .pay .btn:not(.sec){box-shadow:0 10px 0 -4px #0A475233,inset 0 -6px 0 #00000026}
+/* Negocios: ticket */
+.A .tk{background:var(--card);border-radius:14px;padding:18px 18px 22px;position:relative;border:2.5px solid var(--ink);
+  -webkit-mask:radial-gradient(circle 12px at 0 62%,#0000 98%,#000) left/51% 100% no-repeat,radial-gradient(circle 12px at 100% 62%,#0000 98%,#000) right/51% 100% no-repeat}
+.A .tk .lbl{font-size:16px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.A .tk .amt{font-size:74px;margin:6px 0 14px}
+.A .tk .amt sup{font-size:.45em;vertical-align:.9em;margin-right:2px}
+.A .tk hr{border:0;border-top:3px dashed #1A150955;margin:10px -6px 14px}
+.A .chip{display:inline-flex;align-items:center;gap:8px;background:var(--soft);border-radius:10px;padding:8px 12px;font-size:18px;font-weight:700}
+.A .neg .btn:not(.sec){border:2.5px solid var(--ink);box-shadow:5px 5px 0 var(--ink)}
+.A .paid{background:var(--ok);--ink:#fff;--muted:#F0FAF3;--line:#fff;color:#fff}
+.A .ring{width:210px;height:210px;margin:8px auto 0;display:block}
+.A .ring circle{fill:none;stroke:#fff}
+.A .paid h3{font-family:var(--display);font-weight:600;font-size:56px;text-align:center;margin:6px 0 0;line-height:1}
+.A .paid .who{text-align:center;font-size:22px;margin:4px 0}
+.A .paid .tx{background:#ffffff1f;border-radius:14px;padding:12px 14px;font-size:17px;display:flex;justify-content:space-between}
+.A .paid .btn{background:#fff;color:#0B3D1D;border-radius:14px}
+
+/* ============ B · MERCADO ============ */
+.B{--body:"Atkinson Hyperlegible",system-ui,sans-serif;--display:"Bricolage Grotesque",system-ui,sans-serif;--dw:800}
+.B .pay{--bg:#FFF4EA;--card:#FFFFFF;--ink:#1C1226;--muted:#4A3F52;--line:#1C1226;--accent:#A30B52;--on-accent:#FFFFFF;--soft:#FFD9E6;--alt:#1E2C8F;--rb:999px;--ok:#0B5D2A}
+.B .neg{--bg:#FFE07A;--card:#FFFBEA;--ink:#1A1206;--muted:#47391A;--line:#1A1206;--accent:#1E2C8F;--on-accent:#FFFFFF;--soft:#FFF1BD;--alt:#A30B52;--rb:18px;--ok:#0B5D2A}
+.B .picado{height:44px;flex:none;background:var(--alt);
+  -webkit-mask:radial-gradient(circle 5px at 50% 40%,#0000 96%,#000) 0 0/28px 44px,radial-gradient(circle 14px at 50% 100%,#0000 96%,#000) 0 0/28px 44px;
+  -webkit-mask-composite:source-in;mask-composite:intersect}
+.B .neg .picado{background:var(--alt)}
+.B .big{font-family:var(--display);font-weight:800;font-size:46px;line-height:.95;letter-spacing:-.025em;margin:4px 0 0}
+.B .big span{background:var(--soft);padding:0 8px;border-radius:12px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.B .btn{font-family:var(--display);font-weight:800;letter-spacing:-.01em;box-shadow:0 7px 0 var(--ink);border:3px solid var(--ink);margin-bottom:7px}
+.B .btn.sec{box-shadow:none;margin-bottom:0;font-family:var(--body);font-weight:700}
+.B .lim{display:flex;gap:10px;align-items:center;font-size:18px;background:var(--card);border:2.5px solid var(--ink);border-radius:20px;padding:12px 14px}
+.B .lim .dot{width:40px;height:40px;border-radius:50%;background:var(--alt);color:#fff;display:grid;place-items:center;font:800 18px var(--display);flex:none}
+.B .amtbox{background:var(--card);border:3px solid var(--ink);border-radius:22px;padding:14px 16px 18px;box-shadow:6px 6px 0 var(--alt)}
+.B .amtbox .amt{font-size:80px}.B .amtbox small{font-weight:700;font-size:16px;text-transform:uppercase;letter-spacing:.1em}
+.B .pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.B .pad span{background:var(--card);border:2px solid var(--ink);border-radius:14px;min-height:54px;display:grid;place-items:center;font:800 26px var(--display)}
+.B .paid{--bg:#0B5D2A;--ink:#fff;--muted:#DDF3E3;color:#fff}
+.B .stamp{margin:26px auto 8px;transform:rotate(-7deg);background:#FFE07A;color:#1A1206;border:4px solid #1A1206;border-radius:18px;padding:14px 22px;text-align:center;box-shadow:8px 8px 0 #052E14}
+.B .stamp b{display:block;font:800 52px/1 var(--display);letter-spacing:-.02em}.B .stamp .amt{font-size:40px}
+.B .paid .btn{background:#fff;color:#1A1206}
+
+/* ============ C · SEÑAL ============ */
+.C{--body:"Atkinson Hyperlegible",system-ui,sans-serif;--display:"Atkinson Hyperlegible",system-ui,sans-serif;--dw:700}
+.C .pay{--bg:#FFFFFF;--card:#F3F5F4;--ink:#0D1110;--muted:#3E4643;--line:#0D1110;--accent:#00523C;--on-accent:#FFFFFF;--band:#00523C;--on-band:#FFFFFF;--rb:16px;--ok:#00523C}
+.C .neg{--bg:#FFFFFF;--card:#F5F4EF;--ink:#0D0D0B;--muted:#3F3E38;--line:#0D0D0B;--accent:#FFCC00;--on-accent:#0D0D0B;--band:#0D0D0B;--on-band:#FFCC00;--rb:16px;--ok:#00523C}
+.C .band{background:var(--band);color:var(--on-band);--sbc:var(--on-band);padding-bottom:18px}
+.C .band .mk svg .f{fill:var(--on-band)}.C .band .mk svg .s{stroke:var(--band)}
+.C .band h3{font-size:44px;line-height:1;margin:10px 22px 0;letter-spacing:-.01em}
+.C .steps{display:flex;gap:6px;margin:0 0 4px}
+.C .steps div{flex:1;border-top:8px solid #0D111026;padding-top:8px;font-size:16px;font-weight:700;color:var(--muted)}
+.C .steps div.on{border-color:var(--accent);color:var(--ink)}
+.C .neg .steps div.on{border-color:var(--ink)}
+.C .btn{justify-content:space-between;padding:0 22px;text-align:left}
+.C .neg .btn:not(.sec){border:3px solid var(--ink)}
+.C .field{border:3px solid var(--ink);border-radius:16px;padding:10px 16px 14px}
+.C .field small{font-size:16px;font-weight:700;color:var(--muted)}
+.C .field .amt{font-size:72px;display:block}
+.C .hz{height:16px;flex:none;background:repeating-linear-gradient(-45deg,#0D0D0B 0 14px,#FFCC00 14px 28px)}
+.C .paid{--bg:#00523C;--ink:#fff;--muted:#D6EDE4;color:#fff}
+.C .paid .chk{width:150px;height:150px;border-radius:50%;background:#fff;display:grid;place-items:center;margin:34px auto 6px}
+.C .paid .chk svg{width:92px;height:92px}
+.C .paid h3{font-size:58px;text-align:center;margin:8px 0 0;line-height:1}
+.C .paid .btn{background:#fff;color:#0D1110}
+.C .paid .row2{display:flex;justify-content:space-between;border-top:2px solid #ffffff55;padding-top:12px;font-size:18px}
+</style></head><body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="qr" viewBox="0 0 32 32"><path d="M4 11V6a2 2 0 0 1 2-2h5M21 4h5a2 2 0 0 1 2 2v5M28 21v5a2 2 0 0 1-2 2h-5M11 28H6a2 2 0 0 1-2-2v-5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><rect x="10" y="10" width="5" height="5" rx="1" fill="currentColor"/><rect x="17" y="10" width="5" height="5" rx="1" fill="currentColor"/><rect x="10" y="17" width="5" height="5" rx="1" fill="currentColor"/><rect x="18" y="18" width="3" height="3" fill="currentColor"/></symbol>
+  <symbol id="kb" viewBox="0 0 32 32"><rect x="3" y="8" width="26" height="17" rx="3" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M8 13h2M14 13h2M20 13h2M10 20h12" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></symbol>
+  <symbol id="ar" viewBox="0 0 32 32"><path d="M6 16h20M18 8l8 8-8 8" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="ok" viewBox="0 0 32 32"><path d="M7 17l6 6 12-13" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<div class="top">
+  <h1>AURA · tres direcciones de identidad</h1>
+  <p>Las tres conservan lo que ya funciona en DESIGN.md: contraste AAA, texto ≥ 20 px, botones ≥ 72 px, una acción por pantalla y la forma distinta por app (círculo = Pay, cuadro = Negocios). Cambia la personalidad: tipografía, motivo de marca y el momento “¡Pagado!”. Las tres usan <b>Atkinson Hyperlegible</b> para el texto: la diseñó el Braille Institute para baja visión.</p>
+</div>
+
+<!-- ================= A ================= -->
+<section class="dir A">
+  <header><div><div class="tag">Dirección A</div><h2>Halo</h2></div>
+  <p><b>Sereno, cálido, de confianza.</b> Serif suave (Fraunces) para saludos y montos, como una libreta bien cuidada. El halo deja de ser un logo chico y se vuelve el hilo de la historia: está abierto mientras se espera y <b>se cierra en un anillo completo cuando ya se pagó</b>. Negocios es un ticket de mostrador con muescas y perforado.</p>
+  <div class="sw"><i style="background:#0A4752"></i><i style="background:#F4EEE3"></i><i style="background:#F2AE00"></i><i style="background:#0B5D2A"></i></div></header>
+  <div class="row">
+    <figure><div class="ph"><div class="sc pay">
+      <svg class="halo-bg" viewBox="0 0 330 330" aria-hidden="true"><path d="M60 230a130 130 0 0 1 200-160" stroke-width="22" opacity=".14"/><path d="M110 270a130 130 0 0 0 190-90" stroke-width="22" opacity=".09"/><circle cx="165" cy="165" r="16" stroke-width="10" opacity=".14"/></svg>
+      <div class="sb"><span>9:41</span><span>●●● 100%</span></div>
+      <div class="mk"><svg viewBox="0 0 56 56"><circle cx="28" cy="28" r="26" fill="#0A4752"/><path d="M16 36a16 16 0 0 1 24-20M22 40a16 16 0 0 0 20-16" stroke="#fff" stroke-width="3.4" fill="none" stroke-linecap="round"/><circle cx="28" cy="28" r="3.5" stroke="#fff" stroke-width="3.4" fill="none"/></svg><span><b>AURA</b> Pay</span></div>
+      <div class="bd">
+        <p class="hola">Hola,<br><em>Doña Lupe</em></p>
+        <p class="muted" style="margin:0">¿Vas a pagar algo?</p>
+        <div class="sp"></div>
+        <div class="resp"><div class="av">L</div><div><small>Te respalda</small><b>Laura · te quedan $415 hoy</b></div></div>
+        <button class="btn xl"><svg><use href="#qr"/></svg>Pagar</button>
+        <button class="btn sec"><svg><use href="#kb"/></svg>Escribir el código</button>
+      </div></div></div><figcaption>Pay · inicio</figcaption></figure>
+
+    <figure><div class="ph"><div class="sc neg">
+      <div class="sb"><span>9:41</span><span>●●● 100%</span></div>
+      <div class="mk"><svg viewBox="0 0 56 56"><rect x="3" y="3" width="50" height="50" rx="12" fill="#F2AE00" stroke="#1A1509" stroke-width="3"/><path d="M16 36a16 16 0 0 1 24-20M22 40a16 16 0 0 0 20-16" stroke="#1A1300" stroke-width="3.4" fill="none" stroke-linecap="round"/><circle cx="28" cy="28" r="3.5" stroke="#1A1300" stroke-width="3.4" fill="none"/></svg><span><b>AURA</b> Negocios</span></div>
+      <div class="bd">
+        <p style="margin:6px 0 0;font:600 30px/1.1 var(--display)">Tiendita de Don Pepe</p>
+        <div class="tk">
+          <div class="lbl">Vas a cobrar</div>
+          <div class="amt"><sup>$</sup>85.00</div>
+          <hr>
+          <span class="chip">Tortillas y pan</span>
+        </div>
+        <div class="sp"></div>
+        <button class="btn xl"><svg><use href="#qr"/></svg>Cobrar</button>
+        <p class="muted" style="margin:0;text-align:center;font-size:18px">Se muestra un QR para que te paguen.</p>
+      </div></div></div><figcaption>Negocios · cobrar</figcaption></figure>
+
+    <figure><div class="ph"><div class="sc neg paid">
+      <div class="sb"><span>9:41</span><span>●●● 100%</span></div>
+      <div class="bd">
+        <svg class="ring" viewBox="0 0 210 210" aria-hidden="true"><circle cx="105" cy="105" r="88" stroke-width="16" opacity=".25"/><circle cx="105" cy="105" r="88" stroke-width="16" stroke-linecap="round" stroke-dasharray="553" transform="rotate(-90 105 105)"/><path d="M70 108l24 24 46-50" stroke="#fff" stroke-width="14" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <h3>¡Pagado!</h3>
+        <p class="who">Doña Lupe te pagó <b>$85.00</b></p>
+        <div class="sp"></div>
+        <div class="tx"><span>Folio</span><b>CODI-8F2K-41</b></div>
+        <button class="btn">Cobrar otra vez</button>
+      </div></div></div><figcaption>Negocios · ¡pagado! (el halo se cierra)</figcaption></figure>
+  </div>
+</section>
+
+<!-- ================= B ================= -->
+<section class="dir B">
+  <header><div><div class="tag">Dirección B</div><h2>Mercado</h2></div>
+  <p><b>Alegre, de barrio, muy mexicano.</b> Grotesca gruesa (Bricolage) y colores de mercado: rosa mexicano para Pay, amarillo con azul cobalto para Negocios. Una tira de papel picado arriba es la firma. Botones con canto grueso, como fichas que se aprietan. El pago confirmado es un <b>sello</b> grande.</p>
+  <div class="sw"><i style="background:#A30B52"></i><i style="background:#1E2C8F"></i><i style="background:#FFE07A"></i><i style="background:#FFF4EA"></i></div></header>
+  <div class="row">
+    <figure><div class="ph"><div class="sc pay">
+      <div class="picado"></div>
+      <div class="mk"><svg viewBox="0 0 56 56"><circle cx="28" cy="28" r="26" fill="#A30B52"/><path d="M16 36a16 16 0 0 1 24-20M22 40a16 16 0 0 0 20-16" stroke="#fff" stroke-width="3.6" fill="none" stroke-linecap="round"/><circle cx="28" cy="28" r="3.5" stroke="#fff" stroke-width="3.6" fill="none"/></svg><span><b>AURA</b> Pay</span></div>
+      <div class="bd">
+        <p class="big">¿Qué vas a<br><span>pagar hoy,</span><br>Doña Lupe?</p>
+        <div class="sp"></div>
+        <div class="lim"><div class="dot">L</div><div>Laura te respalda.<br><b>Te quedan $415 hoy</b></div></div>
+        <button class="btn xl"><svg><use href="#qr"/></svg>Pagar</button>
+        <button class="btn sec"><svg><use href="#kb"/></svg>Escribir el código</button>
+      </div></div></div><figcaption>Pay · inicio</figcaption></figure>
+
+    <figure><div class="ph"><div class="sc neg">
+      <div class="picado"></div>
+      <div class="mk"><svg viewBox="0 0 56 56"><rect x="3" y="3" width="50" height="50" rx="10" fill="#1E2C8F" stroke="#1A1206" stroke-width="3"/><path d="M16 36a16 16 0 0 1 24-20M22 40a16 16 0 0 0 20-16" stroke="#fff" stroke-width="3.6" fill="none" stroke-linecap="round"/><circle cx="28" cy="28" r="3.5" stroke="#fff" stroke-width="3.6" fill="none"/></svg><span><b>AURA</b> Negocios</span></div>
+      <div class="bd">
+        <div class="amtbox"><small>Cobrar</small><div class="amt">$85.00</div><span class="muted" style="font-size:18px">Tortillas y pan</span></div>
+        <div class="pad"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>.</span><span>0</span><span>⌫</span></div>
+        <button class="btn"><svg><use href="#qr"/></svg>Cobrar $85.00</button>
+      </div></div></div><figcaption>Negocios · cobrar (teclado propio)</figcaption></figure>
+
+    <figure><div class="ph"><div class="sc neg paid">
+      <div class="sb" style="color:#fff"><span>9:41</span><span>●●● 100%</span></div>
+      <div class="bd">
+        <div class="stamp"><b>¡PAGADO!</b><span class="amt">$85.00</span></div>
+        <p style="text-align:center;font-size:22px;margin:8px 0 0">Doña Lupe ya te pagó.<br>Puedes entregar.</p>
+        <div class="sp"></div>
+        <p style="margin:0;font-size:17px;text-align:center">Folio <b>CODI-8F2K-41</b></p>
+        <button class="btn">Cobrar otra vez</button>
+      </div></div></div><figcaption>Negocios · ¡pagado! (sello)</figcaption></figure>
+  </div>
+</section>
+
+<!-- ================= C ================= -->
+<section class="dir C">
+  <header><div><div class="tag">Dirección C</div><h2>Señal</h2></div>
+  <p><b>Claro como un letrero del metro.</b> Una sola familia (Atkinson) en todo, sin adornos: bandas de color sólidas arriba, pasos numerados que dicen dónde vas y flechas que dicen qué sigue. Pay en verde institucional; Negocios en negro y amarillo de advertencia, con franja de precaución. Lo más fácil de leer, lo menos “cálido”.</p>
+  <div class="sw"><i style="background:#00523C"></i><i style="background:#0D0D0B"></i><i style="background:#FFCC00"></i><i style="background:#fff"></i></div></header>
+  <div class="row">
+    <figure><div class="ph"><div class="sc pay">
+      <div class="band"><div class="sb"><span>9:41</span><span>●●● 100%</span></div>
+        <div class="mk"><svg viewBox="0 0 56 56"><circle class="f" cx="28" cy="28" r="26"/><path class="s" d="M16 36a16 16 0 0 1 24-20M22 40a16 16 0 0 0 20-16" stroke-width="3.6" fill="none" stroke-linecap="round"/><circle class="s" cx="28" cy="28" r="3.5" stroke-width="3.6" fill="none"/></svg><span><b>AURA</b> Pay</span></div>
+        <h3>Pagar</h3></div>
+      <div class="bd">
+        <div class="steps"><div class="on">1 Escanea</div><div>2 Laura aprueba</div><div>3 Listo</div></div>
+        <p style="margin:0">Hola, <b>Doña Lupe</b>. Hoy puedes pagar hasta <b>$415</b>.</p>
+        <div class="sp"></div>
+        <button class="btn xl">Escanear QR<svg><use href="#ar"/></svg></button>
+        <button class="btn sec">Escribir el código<svg><use href="#ar"/></svg></button>
+      </div></div></div><figcaption>Pay · inicio</figcaption></figure>
+
+    <figure><div class="ph"><div class="sc neg">
+      <div class="band"><div class="sb"><span>9:41</span><span>●●● 100%</span></div>
+        <div class="mk"><svg viewBox="0 0 56 56"><rect class="f" x="3" y="3" width="50" height="50" rx="10"/><path class="s" d="M16 36a16 16 0 0 1 24-20M22 40a16 16 0 0 0 20-16" stroke-width="3.6" fill="none" stroke-linecap="round"/><circle class="s" cx="28" cy="28" r="3.5" stroke-width="3.6" fill="none"/></svg><span><b>AURA</b> Negocios</span></div>
+        <h3>Cobrar</h3></div>
+      <div class="hz"></div>
+      <div class="bd">
+        <div class="steps"><div class="on">1 Monto</div><div>2 QR</div><div>3 Pagado</div></div>
+        <div class="field"><small>Monto</small><span class="amt">$85.00</span></div>
+        <div class="field" style="padding:12px 16px"><small>Concepto</small><br>Tortillas y pan</div>
+        <div class="sp"></div>
+        <button class="btn xl">Mostrar QR<svg><use href="#ar"/></svg></button>
+      </div></div></div><figcaption>Negocios · cobrar</figcaption></figure>
+
+    <figure><div class="ph"><div class="sc neg paid">
+      <div class="sb" style="color:#fff"><span>9:41</span><span>●●● 100%</span></div>
+      <div class="bd">
+        <div class="chk"><svg style="color:#00523C"><use href="#ok"/></svg></div>
+        <h3>Pagado</h3>
+        <p style="text-align:center;font-size:24px;margin:6px 0 0"><b>$85.00</b> de Doña Lupe</p>
+        <div class="sp"></div>
+        <div class="row2"><span>Folio</span><b>CODI-8F2K-41</b></div>
+        <button class="btn">Cobrar otra vez<svg><use href="#ar"/></svg></button>
+      </div></div></div><figcaption>Negocios · pagado</figcaption></figure>
+  </div>
+</section>
+<p style="text-align:center;color:#45454D;padding:0 0 40px">Datos de ejemplo (Doña Lupe, Laura, folio) — no son pagos reales.</p>
+</body></html>
