@@ -28,8 +28,8 @@ Tablero de variaciones: `docs/design/variaciones-halo.html` (Base, **Medidor**, 
   al cobro (`expira` del servidor) y dice "Vence en m:ss". Nunca se dibuja un número que el servidor no dio.
 - **Hoja de acciones en Pay:** el bloque de inicio sube desde abajo (zona del pulgar) con "<Nombre> te respalda"
   (ícono de escudo), leído de `/api/circle/{usuario}`; si no hay respaldo verificado, no se muestra.
-- **Pendiente:** el medidor de "te quedan $X hoy" en Pay necesita un endpoint que dé `limiteDiario` y `gastado_hoy`
-  al pagador; hoy no existe, así que no se muestra.
+- **Te quedan hoy (Pay):** con respaldo verificado y límite diario, `pagar` muestra el halo lleno en proporción a lo
+  disponible, con "$415.00 de $500.00" leído de `/api/pay/limite/{usuario}`; sin esos datos no se dibuja.
 
 ## Idea
 Una raíz común y dos caras. **Raíz AURA:** fondo cálido, tinta casi negra, un halo de dos arcos con un punto (el
@@ -99,8 +99,10 @@ En Android el equivalente es el tamaño de letra y el contraste del sistema (las
 
 ## Estados de la caja (Negocios)
 1. **Cobro:** monto grande y QR al centro (≥ 280 × 280 px, margen blanco de 4 módulos).
-2. **"Esperando al respaldo de <nombre>…"**: el QR **se oculta**; texto ≥ 48 px con el halo abierto girando.
-3. **"¡Pagado!"**: fondo `ok`, texto ≥ 96 px (estándar), monto y `transactionId` abajo.
+2. **"Esperando al respaldo de <nombre>…"**: el QR **se oculta**; quedan el medidor cuadrado con el monto y "Vence en
+   m:ss" y el texto a 48 px o más (48 estándar, 56 Sencilla).
+3. **"¡Pagado!"**: fondo `ok`, anillo cerrado y texto grande (caja: 51 px a 390 y 68 px a 1280 en estándar; hasta 95 px
+   en Sencilla), con el monto y quién pagó.
 4. **Vencido / por conciliar:** texto `help` con ícono de aviso (SVG) y la acción "Cobrar otra vez".
 
 ## Panel del respaldo (Pay)
@@ -108,13 +110,17 @@ Una columna (≤ 640 px), tarjetas ≥ 72 px: respaldos y su estado, reglas (lí
 horario) e historial con `transactionId`.
 
 ## Sin verificar
-Verificado el 2026-12-15, con un servidor estático local (sin el middleware de FastAPI), a 375 px:
-- Contraste de cada par nuevo con la fórmula WCAG 2.x, también mezclado con el halo.
-- Capturas: `pagar` inicio y pagado (claro; inicio también oscuro); `caja` cobrar, esperando y pagado (claro), cobrar en
-  Letra grande y Alto contraste, pagado en Sencilla; `panel` con datos de ejemplo inyectados; `tienda` sin catálogo.
-- QR del cobro medido en `caja` y `negocio` en Normal, Letra grande y Sencilla: 300–343 px, sin desbordar.
-- Pruebas de servidor (`test_caja`, `test_negocio_web`) **no corridas** (falta `sqlalchemy` en esta máquina); los textos
-  que verifican siguen en el HTML.
+Verificado el 2026-12-15 (PAY-049) con `server/tests/e2e/test_rediseno_capturas.py`: la app real (FastAPI) con datos
+de demo y FakePey, en Edge sin ventana manejado por CDP (no Playwright) y con movimiento reducido.
+- `pagar` (inicio, esperando, pagado), `tienda` (catálogo, QR), `panel`, `caja` (formulario, QR, esperando, pagado,
+  vencido) y `negocio` (formulario, QR), en los 4 niveles, claro y oscuro, a 390 y 1280 px (208 capturas).
+- En todas: sin scroll horizontal, sin emojis y sin texto menor de 20 px.
+- QR: 306–316 px en `caja` y `tienda`, 328–414 px en `negocio`; sin recorte.
+- Contraste: calculado antes con la fórmula WCAG 2.x (también mezclado con el halo); la prueba no lo vuelve a medir.
 
-Falta: oscuro en todas las pantallas; `tienda`, `panel` y `negocio` con datos reales del servidor;
-Android solo cambió colores (`Brand.kt`), sin compilar ni probar en teléfono (no hay SDK aquí).
+Falta:
+- Escritorio (1280): las pantallas siguen en una columna de 640 px; no hay diseño de escritorio.
+- Brechas contra estas reglas (pantallas fuera de PAY-049): en `pagar`, "Esperando a …" mide 36 px (estándar) y la cifra
+  de "Te quedan hoy" 38 px, bajo los 48 px pedidos; `pagado` de `pagar` muestra el id del comercio (`don-pepe`) en vez
+  del nombre; `panel` muestra el estado como `VERIFICADO`; en Sencilla a 390 px los textos de estado parten en 4 a 6 líneas.
+- Cámara y lector de QR, voz, foco con teclado y teléfono real; Android (se revisa en PAY-047).
