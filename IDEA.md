@@ -29,7 +29,7 @@ Una familia (Roberto, Laura, Sofi) y la tiendita de Don Pepe, que es del propio 
 |---|---|---|---|---|
 | 1 | Roberto: "mi respaldo es Laura" | "Verificando a Laura…" → **"Laura verificada"** (cobro de $0.01 aprobado) | `POST /api/circle/invite` → pey `POST /codi/pn` + webhook | P0 |
 | 2 | Sofi toca **Pagar** y escanea el QR de la caja | Caja: "Esperando al respaldo de Sofi"; Laura aprueba → **"¡Mamá ya pagó!"** en los dos celulares | `POST /api/pay/scan` → regla → pey `/codi/pn` + webhook | P0 |
-| 3 | Roberto: "pide mis tortillas a Don Pepe" | AURA navega la tienda en línea, toma el QR de la pantalla → Laura paga → "Tu pedido está pagado" | `POST /api/pay/scan` (QR capturado) | P1 |
+| 3 | Roberto: "pide mis tortillas a Don Pepe" | Un asistente (MCP) busca en la tienda de Don Pepe y crea el pedido; Roberto dice "sí" → Laura paga → "Tu pedido está pagado" | MCP `crear_pedido` → `POST /api/pay/scan` | P1 |
 | 4 | Roberto: "vende la bici en 1,500" / "cóbrale 150 a Juan" | Link o push enviado → **"Ya te pagaron"** | pey `/payment-link/create` o `/codi/pn` + webhook | P1 |
 | 5 | Llega "Abue, soy Juan, deposítame" | "Voy a comprobar que sea Juan…" → **"No deposites nada"** | `POST /api/verify` → pey `/codi/pn` $0.01 + timeout | P1 |
 | 6 | Laura fija "Sofi: hasta $100/día" | La siguiente compra de Sofi va directo, sin preguntar | `PUT /api/rules` | P0 (simple) |
@@ -58,7 +58,7 @@ Una familia (Roberto, Laura, Sofi) y la tiendita de Don Pepe, que es del propio 
 |---|---|---|---|
 | Cobros CoDi (QR, push, link) y webhooks | pey `api.pey.mx` | Titular de la cuenta pey del equipo (`.env`, nunca en el chat ni en el APK) | Video del cobro real |
 | Entender intención y navegar apps | Gemma 4 E2B local / nube (ya en AURA) | Equipo (`local.properties` / `.env`) | Comandos fijos de demo |
-| Leer el QR | Google Code Scanner (ML Kit) y `takeScreenshot` | — | Captura manual |
+| Leer el QR | Google Code Scanner (ML Kit) | — | Pegar el `qrString` |
 | Avisos al celular | FCM [Por validar] o polling corto | Equipo | Polling |
 
 ## 8. Rúbrica → evidencia

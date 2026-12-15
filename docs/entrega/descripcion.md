@@ -8,6 +8,10 @@ Solo entre 15 % y 21 % de las personas de 60 años o más paga en digital (ENIF)
 ## La solución
 AURA Respaldo resuelve el lado del pagador. Quien necesita pagar no abre ningún banco. Pide el pago a AURA (por voz o con un toque), y una persona de confianza, su "respaldo", lo aprueba con un toque desde su propio celular. Quien cobra recibe su dinero por CoDi y se entera al instante.
 
+Cualquier wallet te deja pagar. AURA deja que alguien de confianza pague por ti, con sus reglas, sin que tú abras un banco.
+
+Ejemplo 2: Roberto pide por voz sus tortillas; un asistente crea el pedido en la tienda de Don Pepe por MCP (solo crea el cobro, no paga), Roberto dice "sí" y Laura aprueba.
+
 Ejemplo: Sofi, de 13 años, escanea el QR de la caja de una tiendita; su mamá Laura aprueba y los dos celulares muestran "¡Pagado!".
 
 ## Qué hace
