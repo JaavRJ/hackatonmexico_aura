@@ -55,7 +55,7 @@ fun PaymentsRequestHost(
         is PaymentsRequest.Order -> {
             val context = LocalContext.current
             val client = remember { HttpOrderClient(BuildConfig.PAY_BASE_URL) }
-            OrderScreen(request.texto, client, api, usuario, remember { RolePrefs.from(context).celular }, speak, onDone)
+            OrderScreen(request.session, request.texto, client, api, usuario, remember { RolePrefs.from(context).celular }, speak, onDone)
         }
     }
 }

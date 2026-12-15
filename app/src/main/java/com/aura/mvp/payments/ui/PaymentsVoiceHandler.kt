@@ -9,6 +9,7 @@ import com.aura.mvp.payments.api.CircleInviteRequest
 import com.aura.mvp.payments.api.Contacto
 import com.aura.mvp.payments.api.PaymentsApi
 import com.aura.mvp.payments.charge.ChargeMessages
+import com.aura.mvp.payments.order.OrderSession
 import com.aura.mvp.payments.sell.SellIntent
 import com.aura.mvp.payments.sell.SellResult
 import com.aura.mvp.payments.voice.ChargeProposal
@@ -31,7 +32,10 @@ sealed interface PaymentsRequest {
     data class AskPhone(val nombre: String, val onPhone: (String?) -> Unit) : PaymentsRequest
     data class Charge(val request: ChargeRequest) : PaymentsRequest
     /** Pedido por voz (PAY-043): [texto] es la frase completa; no cobra sin un "sí". */
-    data class Order(val texto: String) : PaymentsRequest
+    data class Order(val texto: String) : PaymentsRequest {
+        /** Vive con la petición, no con la pantalla. */
+        val session = OrderSession()
+    }
 }
 
 class PaymentsRequests {
