@@ -223,7 +223,8 @@ private fun SetupCard(number: String, title: String, description: String, ready:
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Surface(color = if (ready) colors.secondaryContainer else colors.surfaceVariant, shape = CircleShape) {
                     Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                        Text(if (ready) "✓" else number, fontWeight = FontWeight.Bold)
+                        if (ready) Icon(painterResource(R.drawable.ic_check), contentDescription = "Listo", modifier = Modifier.size(22.dp))
+                        else Text(number, fontWeight = FontWeight.Bold)
                     }
                 }
                 Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))

@@ -5,12 +5,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.graphics.Color
+import com.aura.mvp.R
 import com.aura.mvp.presentation.theme.CancelRed
 import com.aura.mvp.presentation.theme.ConfirmGreen
 import com.aura.mvp.system.settings.AssistantPreferences
@@ -52,7 +55,7 @@ fun AssistantOptions(help: Boolean, onBack: () -> Unit) {
                 listOf("Preguntar siempre", "WhatsApp", "Telegram", "Signal", "Messenger", "SMS").forEach { name ->
                     OutlinedButton(onClick = { app = name; preferences.messagingApp = name },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
-                        Text(if (app == name) "✓ $name · Seleccionada" else name)
+                        LabelConPalomita(if (app == name) "$name · Seleccionada" else name, app == name)
                     }
                 }
                 Text("Tiempo para terminar de hablar", style = MaterialTheme.typography.titleMedium)
@@ -60,7 +63,7 @@ fun AssistantOptions(help: Boolean, onBack: () -> Unit) {
                 listOf(3, 5, 8, 10).forEach { value ->
                     OutlinedButton(onClick = { seconds = value; preferences.silenceSeconds = value },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
-                        Text("${if (seconds == value) "✓ " else ""}$value segundos")
+                        LabelConPalomita("$value segundos", seconds == value)
                     }
                 }
                 Text("Los cambios se guardan automáticamente.", style = MaterialTheme.typography.bodyLarge)
@@ -96,8 +99,9 @@ private fun OptionSwitch(title: String, description: String, checked: Boolean, o
                 Switch(checked = checked, onCheckedChange = onChange,
                     modifier = Modifier.heightIn(min = 64.dp).semantics { contentDescription = title },
                     thumbContent = null)
-                Text(
-                    text = if (checked) "✓ Activado" else "Desactivado",
+                LabelConPalomita(
+                    text = if (checked) "Activado" else "Desactivado",
+                    checked = checked,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                     color = if (checked) colors.secondary else colors.onSurfaceVariant
@@ -114,5 +118,27 @@ private fun HelpCard(title: String, body: String) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             Text(body, style = MaterialTheme.typography.bodyLarge)
         }
+    }
+}
+
+/** La palabra, con el ícono de palomita (`ic_check`) antes cuando [checked]: nunca un carácter de texto. */
+@Composable
+private fun LabelConPalomita(
+    text: String,
+    checked: Boolean,
+    style: androidx.compose.ui.text.TextStyle = androidx.compose.ui.text.TextStyle.Default,
+    fontWeight: androidx.compose.ui.text.font.FontWeight? = null,
+    color: Color = Color.Unspecified
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (checked) {
+            Icon(
+                painterResource(R.drawable.ic_check), contentDescription = null,
+                tint = if (color == Color.Unspecified) LocalContentColor.current else color,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(text, style = style, fontWeight = fontWeight, color = color)
     }
 }

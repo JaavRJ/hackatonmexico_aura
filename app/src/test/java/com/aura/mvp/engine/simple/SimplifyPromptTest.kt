@@ -181,9 +181,9 @@ class SimplifyPromptTest {
         assertTrue(Regex("banco").findAll(examples).count() <= 2, "el banco ya no domina los ejemplos")
         assertTrue(SimplifyPrompt.SYSTEM.contains("\"saludo\""))
         assertTrue(SimplifyPrompt.SYSTEM.contains(SimpleIcons.KEYS_FOR_PROMPT))
-        // Íconos para apps que no son de banco (en el emulador, el Reloj salía con 👉 repetido).
-        assertEquals("⏰", SimpleIcons.optionEmoji("alarma"))
-        assertEquals("🕐", SimpleIcons.screenEmoji("reloj"))
+        // Íconos para apps que no son de banco (en el emulador, el Reloj salía con el ícono genérico repetido).
+        assertEquals(com.aura.mvp.R.drawable.ic_simple_alarma, SimpleIcons.optionIcon("alarma"))
+        assertEquals(com.aura.mvp.R.drawable.ic_simple_reloj, SimpleIcons.screenIcon("reloj"))
         assertTrue(SimplifyPrompt.SYSTEM.contains("no repitas la misma clave"))
         assertFalse(SimplifyPrompt.SYSTEM.contains("\${"), "la plantilla se resolvió")
     }
