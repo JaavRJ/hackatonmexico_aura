@@ -11,6 +11,7 @@
 # ledger: epoch, command, task, exit, code, ms, agent, harness (exit - = ended in an exec; #sum rows = older lines, counted)
 # ledger: epoch, command, task, exit, code, ms, agent, harness (exit - = ended in an exec; #sum rows = older lines, counted)
 # ledger: epoch, command, task, exit, code, ms, agent, harness (exit - = ended in an exec; #sum rows = older lines, counted)
+# ledger: epoch, command, task, exit, code, ms, agent, harness (exit - = ended in an exec; #sum rows = older lines, counted)
 1797292058	review	PAY-041	0	-	62975	javi-2	claude-code
 1797292102	status	PAY-041	0	-	33679	javi-2	claude-code
 1797292140	status	PAY-041	0	-	31316	-	claude-code
@@ -122,3 +123,28 @@
 1797364726	review	PAY-046	0	-	26537	reviewer-1	claude-code
 1797364736	merge	PAY-048	3	-	29519	jaavrj-1	claude-code
 1797364789	status	PAY-046	0	-	22500	-	claude-code
+1797364841	hook-digest	-	0	-	24059	-	claude-code
+1797364859	next	-	0	-	34163	-	claude-code
+1797364898	review	PAY-045	0	-	33502	reviewer-1	claude-code
+1797364934	integrate	PAY-048	0	-	68192	jaavrj-1	claude-code
+1797364939	status	PAY-045	0	-	29212	reviewer-1	claude-code
+1797364971	hook-digest	-	0	-	21624	-	claude-code
+1797364974	status	PAY-045	0	-	26579	-	claude-code
+1797364997	review	PAY-046	0	-	89109	reviewer-1	claude-code
+1797364997	status	PAY-047	0	-	19585	jaavrj-2	claude-code
+1797365041	claim	PAY-047	0	-	32452	jaavrj-2	claude-code
+1797365054	inbox	-	0	-	12520	jaavrj-2	claude-code
+1797365071	review	PAY-045	0	-	60189	reviewer-1	claude-code
+1797365095	review	PAY-046	0	-	19172	reviewer-1	claude-code
+1797365095	msg	-	0	-	23780	jaavrj-2	claude-code
+1797365122	next	-	0	-	24200	reviewer-1	claude-code
+1797365127	status	PAY-047	0	-	19873	jaavrj-2	claude-code
+1797365129	status	-	0	-	5466	reviewer-1	claude-code
+1797365132	red	PAY-047	0	-	25714	jaavrj-2	claude-code
+1797365151	status	PAY-047	0	-	14266	jaavrj-2	claude-code
+1797365189	red	PAY-047	1	-	53086	jaavrj-2	claude-code
+1797365231	status	PAY-047	0	-	16785	jaavrj-2	claude-code
+1797365241	red	PAY-047	0	-	28314	jaavrj-2	claude-code
+1797365374	inbox	-	0	-	11621	jaavrj-2	claude-code
+1797365465	done	PAY-047	0	-	48272	jaavrj-2	claude-code
+1797365489	wait	-	0	-	356859	reviewer-1	claude-code
