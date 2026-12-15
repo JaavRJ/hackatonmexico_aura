@@ -474,3 +474,15 @@ Append-only; added to .uak/TASKS.md from main. Why: adding tasks never waits for
 - **Acceptance:**
   - aura.css: etiqueta de monto sin mayusculas espaciadas, color-scheme en oscuro, QR de negocio visible a 1280x720
 - **Verify:** `cd server && python -m pytest -q tests/test_static_fonts.py tests/test_caja.py tests/test_negocio_web.py`
+
+## PAY-051 · pagar: estado y cifra >= 48 px; nombre del comercio en vez de don-pepe (follow-up of PAY-045)
+
+- **Type:** follow-up
+- **Priority:** P1
+- **Depends on:** PAY-045
+- **Follow-up of:** PAY-045
+- **Paths:** server/app/routers/limite.py, server/tests/test_limite.py, server/app/static/pagar/index.html, docs/contract/api.md
+- **Freeze-Allowed:** no
+- **Acceptance:**
+  - pagar: estado y cifra >= 48 px; nombre del comercio en vez de don-pepe
+- **Verify:** `cd server && python -m pytest -q tests/test_limite.py tests/test_rules.py tests/test_circle.py`
