@@ -32,6 +32,9 @@ import androidx.compose.ui.unit.sp
 import com.aura.mvp.payments.api.PaymentsApi
 import com.aura.mvp.payments.ui.PayMessages
 import com.aura.mvp.payments.ui.PayUiState
+import com.aura.mvp.payments.ui.halo.HaloPagado
+import com.aura.mvp.payments.ui.halo.HaloPasos
+import com.aura.mvp.presentation.theme.AuraType
 
 private val Ink = com.aura.mvp.presentation.theme.AuraBrand.Pay.ink
 private val Paper = com.aura.mvp.presentation.theme.AuraBrand.Pay.paper
@@ -67,8 +70,15 @@ fun OrderScreen(
         verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        // Pasos Pedido · Pago · Listo.
+        val paso = when {
+            state !is OrderUiState.Pagando -> 0
+            pago is PayUiState.Pagado -> 3
+            else -> 1
+        }
+        HaloPasos(listOf("Pedido", "Pago", "Listo"), paso, acento = if (fg == Ink) Accent else fg, tinta = fg)
         @Composable fun big(t: String) = Text(
-            t, color = fg, fontSize = 40.sp, lineHeight = 48.sp, fontWeight = FontWeight.Bold,
+            t, color = fg, style = AuraType.monto(36), lineHeight = 44.sp,
             textAlign = TextAlign.Center, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
         @Composable fun small(t: String) = Text(t, color = fg, fontSize = 24.sp, lineHeight = 32.sp, textAlign = TextAlign.Center)
@@ -92,6 +102,7 @@ fun OrderScreen(
                     Secundario("Salir", fg, ::salir)
                 }
                 is PayUiState.Pagado -> {
+                    HaloPagado(Color.White)
                     big(if (s.propio) PayMessages.PAGADO_PROPIO else PayMessages.yaPago(p.respaldo))
                     PayMessages.monto(p.monto)?.let { small("Se pagaron $it.") }
                     Secundario("Listo", fg, ::salir)

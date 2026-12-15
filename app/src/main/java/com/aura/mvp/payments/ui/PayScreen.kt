@@ -38,12 +38,14 @@ import com.aura.mvp.BuildConfig
 import com.aura.mvp.payments.api.PaymentsApi
 import com.aura.mvp.payments.external.NegocioAltaLink
 import com.aura.mvp.payments.scan.QrScanner
+import com.aura.mvp.payments.ui.halo.HaloPagado
+import com.aura.mvp.payments.ui.halo.HaloPasos
+import com.aura.mvp.presentation.theme.AuraType
 import kotlinx.coroutines.launch
 
 private val Ink = com.aura.mvp.presentation.theme.AuraBrand.Pay.ink
 private val Paper = com.aura.mvp.presentation.theme.AuraBrand.Pay.paper
 private val Green = Color(0xFF1B5E20) // blanco sobre este verde: 8.0:1
-private val Red = Color(0xFF7F0000)   // blanco sobre este rojo: 11.6:1
 
 /** Botón grande "Pagar" para la pantalla principal de AURA (cubre modo Simple y Normal). */
 @Composable
@@ -69,61 +71,84 @@ fun PayScreen(api: PaymentsApi, usuario: String, speak: (String) -> Unit, onClos
     }
     LaunchedEffect(Unit) { escanear() }
 
+    val brand = com.aura.mvp.presentation.theme.AuraBrand.Pay
     val (bg, fg) = when (state) {
-        is PayUiState.Pagado -> Green to Color.White
-        is PayUiState.NoConfirmo, is PayUiState.Rechazado, is PayUiState.Error -> Red to Color.White
+        is PayUiState.Pagado -> com.aura.mvp.presentation.theme.AuraBrand.Ok to Color.White
+        is PayUiState.NoConfirmo, is PayUiState.Rechazado, is PayUiState.Error -> com.aura.mvp.presentation.theme.AuraBrand.Help to Color.White
         else -> Paper to Ink
     }
+    val paso = when (state) {
+        PayUiState.Inactivo, PayUiState.CodigoDesconocido -> 0
+        is PayUiState.Pagado -> 3
+        else -> 1
+    }
     Column(
-        modifier = Modifier.fillMaxSize().background(bg).safeDrawingPadding()
-            .verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
+        modifier = Modifier.fillMaxSize().background(bg).safeDrawingPadding().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        val big = @Composable { t: String ->
-            Text(t, color = fg, fontSize = 34.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, lineHeight = 42.sp,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        Text("Hola, $usuario", style = AuraType.monto(26), color = fg, modifier = Modifier.fillMaxWidth())
+        HaloPasos(listOf("Escanear", "Respaldo", "Listo"), paso, acento = if (fg == Ink) brand.accent else fg, tinta = fg,
+            modifier = Modifier.padding(top = 12.dp))
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            val big = @Composable { t: String ->
+                Text(t, style = AuraType.monto(32), color = fg, textAlign = TextAlign.Center, lineHeight = 40.sp,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            }
+            val small = @Composable { t: String -> Text(t, style = AuraType.texto(22), color = fg, textAlign = TextAlign.Center) }
+            when (val s = state) {
+                PayUiState.Inactivo -> small("Abriendo la cámara…")
+                PayUiState.Enviando -> { CircularProgressIndicator(color = fg); big("Un momento…") }
+                is PayUiState.Esperando -> {
+                    CircularProgressIndicator(color = fg)
+                    big(PayMessages.esperando(s.respaldo))
+                    val detalle = listOfNotNull(PayMessages.monto(s.monto), s.comercio).joinToString(" en ")
+                    if (detalle.isNotEmpty()) small(detalle)
+                    small("Le avisamos para que confirme tu pago.")
+                }
+                is PayUiState.Pagado -> {
+                    HaloPagado(Color.White)
+                    big(PayMessages.yaPago(s.respaldo))
+                    PayMessages.monto(s.monto)?.let { small("Se pagaron $it.") }
+                }
+                is PayUiState.NoConfirmo -> big(PayMessages.noConfirmo(s.respaldo))
+                is PayUiState.NecesitaPermiso -> {
+                    big("Este pago es más grande de lo normal.")
+                    small(listOfNotNull(PayMessages.monto(s.monto), s.motivo).joinToString(". "))
+                }
+                is PayUiState.Rechazado -> big(s.mensaje)
+                PayUiState.CodigoDesconocido -> big("Esta tienda no está en AURA")
+                is PayUiState.Error -> big(s.mensaje)
+            }
         }
-        val small = @Composable { t: String -> Text(t, color = fg, fontSize = 22.sp, textAlign = TextAlign.Center) }
-        when (val s = state) {
-            PayUiState.Inactivo -> small("Abriendo la cámara…")
-            PayUiState.Enviando -> { CircularProgressIndicator(color = fg); big("Un momento…") }
-            is PayUiState.Esperando -> {
-                CircularProgressIndicator(color = fg)
-                big(PayMessages.esperando(s.respaldo))
-                val detalle = listOfNotNull(PayMessages.monto(s.monto), s.comercio).joinToString(" en ")
-                if (detalle.isNotEmpty()) small(detalle)
-                small("Le avisamos para que confirme tu pago.")
-            }
-            is PayUiState.Pagado -> {
-                big(PayMessages.yaPago(s.respaldo))
-                PayMessages.monto(s.monto)?.let { small("Se pagaron $it.") }
-                PayAction("Listo", onClose, fg, bg)
-            }
-            is PayUiState.NoConfirmo -> {
-                big(PayMessages.noConfirmo(s.respaldo))
-                PayAction("Sí, otra vez", { scope.launch { vm.retry() } }, fg, bg)
-                PayAction("No, salir", onClose, fg, bg)
-            }
-            is PayUiState.NecesitaPermiso -> {
-                big("Este pago es más grande de lo normal.")
-                small(listOfNotNull(PayMessages.monto(s.monto), s.motivo).joinToString(". "))
-                PayAction("Pedir permiso a ${s.respaldo}", { scope.launch { vm.confirmarPermiso() } }, fg, bg)
-                PayAction("No pagar", onClose, fg, bg)
-            }
-            is PayUiState.Rechazado -> { big(s.mensaje); PayAction("Listo", onClose, fg, bg) }
-            PayUiState.CodigoDesconocido -> {
-                big("Esta tienda no está en AURA")
-                PayAction("Invitar a esta tienda a AURA", {
-                    context.startActivity(NegocioAltaLink.compartir(NegocioAltaLink.enlace(BuildConfig.PAY_BASE_URL)))
-                }, fg, bg)
-                PayAction("Escanear otro", { vm.reset(); escanear() }, fg, bg)
-                PayAction("Salir", onClose, fg, bg)
-            }
-            is PayUiState.Error -> {
-                big(s.mensaje)
-                PayAction("Intentar otra vez", { scope.launch { vm.retry() } }, fg, bg)
-                PayAction("Salir", onClose, fg, bg)
+        // Acciones abajo, en la zona del pulgar.
+        Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            when (val s = state) {
+                is PayUiState.Pagado -> PayAction("Listo", onClose, fg, bg)
+                is PayUiState.NoConfirmo -> {
+                    PayAction("Sí, otra vez", { scope.launch { vm.retry() } }, fg, bg)
+                    PayAction("No, salir", onClose, fg, bg)
+                }
+                is PayUiState.NecesitaPermiso -> {
+                    PayAction("Pedir permiso a ${s.respaldo}", { scope.launch { vm.confirmarPermiso() } }, fg, bg)
+                    PayAction("No pagar", onClose, fg, bg)
+                }
+                is PayUiState.Rechazado -> PayAction("Listo", onClose, fg, bg)
+                PayUiState.CodigoDesconocido -> {
+                    PayAction("Invitar a esta tienda a AURA", {
+                        context.startActivity(NegocioAltaLink.compartir(NegocioAltaLink.enlace(BuildConfig.PAY_BASE_URL)))
+                    }, fg, bg)
+                    PayAction("Escanear otro", { vm.reset(); escanear() }, fg, bg)
+                    PayAction("Salir", onClose, fg, bg)
+                }
+                is PayUiState.Error -> {
+                    PayAction("Intentar otra vez", { scope.launch { vm.retry() } }, fg, bg)
+                    PayAction("Salir", onClose, fg, bg)
+                }
+                else -> {}
             }
         }
     }
@@ -136,5 +161,5 @@ private fun PayAction(text: String, onClick: () -> Unit, fg: Color, bg: Color) {
         modifier = Modifier.fillMaxWidth().heightIn(min = 80.dp),
         shape = RoundedCornerShape(20.dp),
         colors = ButtonDefaults.outlinedButtonColors(containerColor = fg, contentColor = bg),
-    ) { Text(text, fontSize = 24.sp, fontWeight = FontWeight.Bold) }
+    ) { Text(text, style = AuraType.texto(24, bold = true)) }
 }

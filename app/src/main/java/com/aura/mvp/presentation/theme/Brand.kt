@@ -29,3 +29,36 @@ sealed class AuraBrand(
         val Help = Color(0xFF9E0F24)
     }
 }
+
+/**
+ * Tipografía Halo: títulos y montos en Fraunces (variable, OFL) con cifras tabulares; texto en Atkinson Hyperlegible (OFL).
+ * Archivos en res/font/ (de github.com/google/fonts, ofl/); licencias OFL en server/app/static/aura/fonts/OFL-*.txt (res/font no admite .txt).
+ */
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+object AuraType {
+    val Titulo: androidx.compose.ui.text.font.FontFamily = androidx.compose.ui.text.font.FontFamily(
+        androidx.compose.ui.text.font.Font(
+            com.aura.mvp.R.font.fraunces, androidx.compose.ui.text.font.FontWeight.SemiBold,
+            variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(
+                androidx.compose.ui.text.font.FontVariation.weight(600),
+            ),
+        ),
+    )
+    val Texto: androidx.compose.ui.text.font.FontFamily = androidx.compose.ui.text.font.FontFamily(
+        androidx.compose.ui.text.font.Font(com.aura.mvp.R.font.atkinson_regular, androidx.compose.ui.text.font.FontWeight.Normal),
+        androidx.compose.ui.text.font.Font(com.aura.mvp.R.font.atkinson_bold, androidx.compose.ui.text.font.FontWeight.Bold),
+    )
+
+    /** Monto o título grande: serif, semibold, cifras de ancho fijo para que no salten. */
+    fun monto(size: Int) = androidx.compose.ui.text.TextStyle(
+        fontFamily = Titulo, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+        fontSize = androidx.compose.ui.unit.TextUnit(size.toFloat(), androidx.compose.ui.unit.TextUnitType.Sp),
+        fontFeatureSettings = "tnum",
+    )
+
+    fun texto(size: Int, bold: Boolean = false) = androidx.compose.ui.text.TextStyle(
+        fontFamily = Texto,
+        fontWeight = if (bold) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal,
+        fontSize = androidx.compose.ui.unit.TextUnit(size.toFloat(), androidx.compose.ui.unit.TextUnitType.Sp),
+    )
+}

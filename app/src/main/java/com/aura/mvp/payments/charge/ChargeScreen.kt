@@ -28,6 +28,9 @@ import androidx.compose.ui.unit.sp
 import com.aura.mvp.payments.api.ChargeRequest
 import com.aura.mvp.payments.api.PaymentsApi
 import com.aura.mvp.payments.api.TipoCharge
+import com.aura.mvp.payments.ui.halo.HaloPagado
+import com.aura.mvp.payments.ui.halo.HaloPasos
+import com.aura.mvp.presentation.theme.AuraType
 
 /**
  * Entry point de "Cóbrame 45" (PAY-010/011): crea el cobro, muestra el QR a pantalla completa (o el link / aviso de
@@ -53,10 +56,14 @@ fun ChargeScreen(
         Modifier.fillMaxSize().background(bg).padding(24.dp),
         verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        // Pasos Monto · Cobro · Pagado. Sin medidor de tiempo: ChargeResponse aún no trae `expira`.
+        val paso = when (state) { ChargeUiState.Creando -> 0; is ChargeUiState.Pagado -> 3; else -> 1 }
+        HaloPasos(listOf("Monto", "Cobro", "Pagado"), paso, acento = if (state is ChargeUiState.Pagado) fg else brand.ink, tinta = fg,
+            modifier = Modifier.padding(bottom = 20.dp))
         when (val s = state) {
             ChargeUiState.Creando -> Text("Creando cobro...", color = fg, fontSize = 28.sp)
             is ChargeUiState.Esperando -> {
-                Text("Cobro de ${ChargeMessages.monto(s.monto)}", color = fg, fontSize = 32.sp, textAlign = TextAlign.Center)
+                Text("Cobro de ${ChargeMessages.monto(s.monto)}", color = fg, style = AuraType.monto(32), textAlign = TextAlign.Center)
                 when (request.tipo) {
                     TipoCharge.QR -> {
                         val qr by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, s.cobro.cobroId) {
@@ -68,7 +75,10 @@ fun ChargeScreen(
                     TipoCharge.PUSH -> Text("Le llegó el cobro a su banco", color = fg, fontSize = 22.sp)
                 }
             }
-            is ChargeUiState.Pagado -> Text(s.mensaje, color = fg, fontSize = 40.sp, textAlign = TextAlign.Center)
+            is ChargeUiState.Pagado -> {
+                HaloPagado(fg)
+                Text(s.mensaje, color = fg, style = AuraType.monto(40), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp))
+            }
             is ChargeUiState.Terminado -> Text(s.mensaje, color = fg, fontSize = 28.sp, textAlign = TextAlign.Center)
             is ChargeUiState.Error -> Text(s.mensaje, color = fg, fontSize = 28.sp, textAlign = TextAlign.Center)
         }
