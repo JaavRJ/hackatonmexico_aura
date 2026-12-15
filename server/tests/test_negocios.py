@@ -43,7 +43,7 @@ def test_persiste_al_recrear_la_app(env):
     with TestClient(create_app()) as c:
         nid = alta(c).json()["id"]
     with TestClient(create_app()) as c2:
-        assert c2.get(f"/negocios/{nid}").json()["celular"] == "5512345678"
+        assert c2.get(f"/negocios/{nid}").json()["nombre"] == "Tacos El Güero"
 
 
 def test_negocio_desconocido_404(env):
@@ -94,3 +94,9 @@ def test_db_path_en_tests_no_usa_server_data(monkeypatch):
     monkeypatch.delenv("AURA_DB_PATH", raising=False)
     from app.payments import db
     assert db.db_path() != db.DEFAULT_PATH
+
+
+def test_get_publico_no_expone_celular_ni_clabe(env):
+    with TestClient(create_app()) as c:
+        nid = alta(c, clabe="012345678901234567").json()["id"]
+        assert c.get(f"/negocios/{nid}").json() == {"id": nid, "nombre": "Tacos El Güero"}
