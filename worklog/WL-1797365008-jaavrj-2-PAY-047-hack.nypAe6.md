@@ -11,3 +11,4 @@
 ## History
 - 1797365008 | CLAIMED | jaavrj-2 | claim; next: pruebas de `HaloPasos` y del contraste de `AuraBrand`; luego los componentes.; lessons shown #6 | Harness: unknown | Model: unknown
 - 1797365417 | REVIEW | jaavrj-2 | done; PR https://github.com/JaavRJ/hackatonmexico_aura/pull/54; evidence: gradlew :app:testDebugUnitTest --tests com.aura.mvp.payments.* exit 0; assembleDebug OK; sin capturas (no hay dispositivo), fuentes ttf pendientes de OK humano · red at 55ea9a7:     org.opentest4j.AssertionFailedError at HaloLogicTest.kt:11; reviewer: - | Harness: unknown | Model: unknown
+- 1797365658 | REVIEW | reviewer-1 | review; reject; SHA 38909d6a1b071749685e094e58c55610f58ff45c; reviewer reviewer-1; cause other (checks green) | Harness: claude-code | Model: claude-sonnet-5-5
