@@ -3,7 +3,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="Pagar"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="theme-color" content="#0A4752">
 <title>Pagar · AURA Pay</title>
-<link rel="stylesheet" href="/static/aura/aura.css"><script src="/static/aura/aura.js"></script><style>video{width:100%;max-height:60vh;border-radius:var(--r);background:#000;margin-top:var(--gap)}button.grande{min-height:calc(var(--btn)*1.7);font-size:calc(var(--fs)*1.8)}.estado{font-size:calc(var(--fs)*1.8)}#pagado .grande{font-size:calc(var(--fs)*2.8);margin:0}</style></head>
+<link rel="stylesheet" href="/static/aura/aura.css"><script src="/static/aura/aura.js"></script><style>video{width:100%;max-height:60vh;border-radius:var(--r);background:#000;margin-top:var(--gap)}button.grande{min-height:calc(var(--btn)*1.7);font-size:calc(var(--fs)*1.8)}.estado{font-size:max(48px,calc(var(--fs)*1.8))}#medidor{width:min(100%,max(240px,calc(var(--fs)*11)))}#medidor .in{inset:9%}#mQuedan{font-size:max(48px,1.9em)}#pagadoCifra{display:block;font-family:var(--display);font-size:max(48px,calc(var(--fs)*2.4));line-height:1.1}#pagado .grande{font-size:calc(var(--fs)*2.8);margin:0}</style></head>
 <body><main>
 <p class="hola" id="hola" hidden></p>
 <h1>Pagar</h1>
@@ -43,7 +43,7 @@
 </section>
 <section id="pagado" hidden role="status">
   <p class="grande" id="pagadoTxt"></p>
-  <p id="pagadoMonto"></p>
+  <p id="pagadoMonto"><b id="pagadoCifra"></b><span id="pagadoDetalle"></span></p>
 </section>
 <section id="fallo" hidden role="status">
   <p class="estado err" id="falloTxt"></p>
@@ -54,6 +54,7 @@
 const $ = id => document.getElementById(id);
 const SECCIONES = ["inicio", "camara", "manual", "espera", "permiso", "pagado", "fallo"];
 const money = n => "$" + Number(n).toFixed(2);
+const corto = n => Number.isInteger(Number(n)) ? "$" + Number(n) : money(n); // cifra grande del medidor
 let timer = null, stream = null, scanning = false, ultimoQr = null;
 
 const q = new URLSearchParams(location.search).get("usuario");
@@ -75,7 +76,7 @@ async function cargarLimite(u) {
     const r = await fetch("/api/pay/limite/" + encodeURIComponent(u)); if (!r.ok) return;
     const d = await r.json();
     if (d.limiteDiario == null || d.disponible == null || !(d.limiteDiario > 0)) return;
-    $("mQuedan").textContent = money(d.disponible); $("mDe").textContent = "de " + money(d.limiteDiario);
+    $("mQuedan").textContent = corto(d.disponible); $("mDe").textContent = "de " + money(d.limiteDiario);
     $("medidor").hidden = false; AuraUI.medir($("medidor"), d.disponible / d.limiteDiario);
     return d;
   } catch (_) {}
@@ -89,6 +90,12 @@ async function cargarRespaldo(u) {
   } catch (_) {}
 }
 cargarRespaldo($("usuario").value.trim());
+// El pago trae el id del comercio; en pantalla va su nombre. Si no se obtiene, no se muestra nada.
+async function nombreComercio(id) {
+  if (!id) return null;
+  try { const r = await fetch("/negocios/" + encodeURIComponent(id)); return r.ok ? (await r.json()).nombre : null; }
+  catch (_) { return null; }
+}
 function stopPoll() { if (timer) { clearInterval(timer); timer = null; } }
 function stopCam() {
   scanning = false;
@@ -137,10 +144,11 @@ function empezarPoll(info) {
     if (d.estado === "PAGADO") {
       stopPoll();
       $("pagadoTxt").textContent = `¡${quien} ya pagó!`;
-      $("pagadoMonto").textContent = money(d.monto) + (d.comercio ? " · " + d.comercio : "");
+      $("pagadoCifra").textContent = money(d.monto);
+      $("pagadoDetalle").textContent = "";
       show("pagado"); hablar(`${quien} ya pagó`);
-      cargarLimite($("usuario").value.trim()).then(l => {
-        if (l) $("pagadoMonto").textContent += ` · Te quedan ${money(l.disponible)} hoy`;
+      Promise.all([nombreComercio(d.comercio), cargarLimite($("usuario").value.trim())]).then(([nombre, l]) => {
+        $("pagadoDetalle").textContent = [nombre, l && `Te quedan ${money(l.disponible)} hoy`].filter(Boolean).join(" · ");
       });
     } else if (d.estado === "VENCIDO") fallar(`${quien} no confirmó. ¿Lo intento otra vez?`);
     else if (d.estado === "RECHAZADO_POR_REGLA") fallar("Este pago no está permitido por tus reglas.");
