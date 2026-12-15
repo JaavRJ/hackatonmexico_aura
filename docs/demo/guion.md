@@ -2,6 +2,8 @@
 
 Rubrica C1-C5 de `.uak/TASKS.md`. Historia de `IDEA.md` §4 y `docs/concepto-respaldo.md` §9.
 Datos: `python scripts/seed_demo.py` (ver `docs/demo/seed.md`). Plan B: `docs/demo/plan-b.md`.
+Casos: **1** escaneo en caja (Laura paga, "Pagado") y **2** pedido por voz con el MCP ("sí", pagado). Ya no se promete "QR de cualquier comercio" ni "tomar el QR de la pantalla" (caso 3 descartado el 2026-12-09).
+Frase del pitch: "Cualquier wallet te deja pagar. AURA deja que alguien de confianza pague por ti, con sus reglas, sin que tú abras un banco."
 Marca **[SIN VERIFICAR]** = no se probo de punta a punta con el APK ni con pey real; lo unico probado es el backend con FakePey (ver `seed.md`).
 
 ## Antes de salir al escenario (5 min antes)
@@ -18,7 +20,7 @@ Marca **[SIN VERIFICAR]** = no se probo de punta a punta con el APK ni con pey r
 | 0:00 (20 s) | Presentador: "Sin efectivo, ¿que pasa con quien no sabe usar su banco?" Muestra a Roberto (abuelo) y Sofi (nieta). | Diapositiva o celular de Roberto | Contexto: AURA hace el pago, un familiar de confianza lo autoriza. | Sin dependencias: hablar sin pantalla. |
 | 0:20 (25 s) | Roberto (voz): "Mi respaldo es mi hija Laura." | App de Roberto: "Verificando a Laura..." -> **"Laura verificada"**. Celular de Laura: push CoDi de $0.01 "Alta AURA roberto"; Laura aprueba. | Vinculo `VERIFICADO` en `GET /api/circle/roberto`. | Ver F1. |
 | 0:45 (45 s) | Sofi toca **Pagar** y escanea el QR de la caja de Don Pepe ($45, "Coop. escuela"). | Caja: QR -> "Esperando al respaldo de Sofi..." (se oculta el QR). Celular de Laura: push de $45. Laura aprueba. | Caja "Pagado"; Sofi: **"¡Mama ya pago!"**. Dentro de la regla, va directo sin pedir permiso. | Ver F2-F5. |
-| 1:30 (40 s) | Roberto (voz): "Pide mis tortillas a Don Pepe." AURA abre la tienda, arma el pedido ($24), elige CoDi, capta el QR; Laura aprueba. | Tienda de Don Pepe -> QR -> "Tu pedido esta pagado". **[SIN VERIFICAR]** el flujo de captura por voz depende de la tarea del agente de compra; con el backend solo se probo `POST /api/tienda/checkout` + `POST /api/pay/scan`. | Mismo flujo que el paso anterior (QR conocido por IDC). | Ver F6. |
+| 1:30 (40 s) | Roberto (voz): "Pide mis tortillas a Don Pepe." AURA crea el pedido en la tienda por MCP ($24, el total sale del catálogo); Roberto dice "sí"; Laura aprueba. | Tienda de Don Pepe -> QR -> "Tu pedido esta pagado". **[SIN VERIFICAR]** el flujo de captura por voz depende de la tarea del agente de compra; con el backend solo se probo `POST /api/tienda/checkout` + `POST /api/pay/scan`. | Mismo flujo que el paso anterior (QR conocido por IDC). | Ver F6. |
 | 2:10 (25 s) | Roberto: "Vende la bici en 1,500" / "cobrale 150 a Juan". | Link de pago o push enviado -> **"Ya te pagaron"**. | `POST /api/charge` `tipo=link` -> `ABIERTO`; `PAGADO` solo con webhook firmado. | Ver F7. |
 | 2:35 (20 s) | Llega "Abue, soy Juan, deposítame $5,000." | "Voy a comprobar que sea Juan..." -> **"No deposites nada. Ya le avise a Laura."** | `POST /api/verify` (contacto `Juan`) -> push de $0.01 que nadie aprueba. | Ver F8: el vencimiento real tarda ~7 min. |
 | 2:55 (5 s) | Cierre: "Un toque. AURA hace el resto." | Logo | — | — |
@@ -47,7 +49,7 @@ Escena de regla (si hay tiempo, 10 s, sustituye 2:10): Laura abre el panel de So
 - El pago queda `VENCIDO` a los 360 s + 60 s de margen; no esperar. Seguir con el plan B desde el instante "¡Mama ya pago!".
 
 **F6 · La compra por voz falla**
-- Hacer el pedido a mano en `/static/tienda/` (checkout crea el QR del comercio `don-pepe`) y escanearlo con Sofi; o plan B. El agente de captura de QR es **[SIN VERIFICAR]**.
+- Si PAY-043 no está verde, el caso 2 va con MCP Inspector y capturas (`docs/demo/mcp/README.md`). O hacer el pedido a mano en `/static/tienda/` (crea el QR de `don-pepe`) y escanearlo con Sofi; o plan B.
 
 **F7 · Link de pago / "Ya te pagaron"**
 - Con pey real el comprador debe pagar el link; si no hay comprador, no prometer el "Ya te pagaron" en vivo: usar el plan B. Con FakePey no hay nadie que pague el link salvo un webhook simulado. El esquema de `payment-link` es **UNVERIFIED** hasta PAY-003.
