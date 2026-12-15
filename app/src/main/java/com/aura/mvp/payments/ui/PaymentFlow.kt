@@ -37,6 +37,8 @@ object PayMessages {
     const val DESCONOCIDO = "Este código no es un cobro que AURA pueda pagar."
     const val LIMITE = "AURA no envió este pago porque pasa tu límite."
     const val ERROR = "No pude conectarme. Revisa tu internet e intenta otra vez."
+    const val PAGADO_PROPIO = "¡Listo, ya quedó pagado!"
+    const val SIN_CONFIRMAR_PROPIO = "No llegó tu confirmación. ¿Lo intento otra vez?"
 }
 
 /**
@@ -55,16 +57,21 @@ class PaymentFlowViewModel(
     val state: StateFlow<PayUiState> = _state
 
     private var lastQr: String? = null
+    private var pagador = "respaldo"
+    private var celular: String? = null
 
     private val _codigoAjeno = MutableStateFlow<CodigoAjeno?>(null)
     /** Presente solo mientras [state] es [PayUiState.CodigoDesconocido]. */
     val codigoAjeno: StateFlow<CodigoAjeno?> = _codigoAjeno
 
-    suspend fun onQrScanned(qr: String, conPermiso: Boolean = false) {
+    /** [pagador] "yo" manda el cobro al [celular] de la propia persona (PAY-037). */
+    suspend fun onQrScanned(qr: String, conPermiso: Boolean = false, pagador: String = "respaldo", celular: String? = null) {
         lastQr = qr
+        this.pagador = pagador
+        this.celular = celular
         _state.value = PayUiState.Enviando
         val r = try {
-            api.scan(ScanRequest(usuario, qr, conPermiso))
+            api.scan(ScanRequest(usuario, qr, conPermiso, pagador, celular))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -84,12 +91,14 @@ class PaymentFlowViewModel(
     }
 
     /** "¿Lo intento otra vez?" / reintento tras un error. */
-    suspend fun retry() { lastQr?.let { onQrScanned(it) } }
+    suspend fun retry() { lastQr?.let { onQrScanned(it, pagador = pagador, celular = celular) } }
 
     /** La persona aceptó pasar el máximo por pago. */
-    suspend fun confirmarPermiso() { lastQr?.let { onQrScanned(it, conPermiso = true) } }
+    suspend fun confirmarPermiso() { lastQr?.let { onQrScanned(it, true, pagador, celular) } }
 
-    fun reset() { _state.value = PayUiState.Inactivo; lastQr = null; _codigoAjeno.value = null }
+    fun reset() {
+        _state.value = PayUiState.Inactivo; lastQr = null; pagador = "respaldo"; celular = null; _codigoAjeno.value = null
+    }
 
     private suspend fun respaldoVerificado(): String? = try {
         api.circle(usuario).respaldos.firstOrNull { it.estado == EstadoVinculo.VERIFICADO }?.nombre
@@ -114,7 +123,7 @@ class PaymentFlowViewModel(
             when (p?.estado) {
                 EstadoPago.PAGADO -> {
                     _state.value = PayUiState.Pagado(respaldo, p.monto)
-                    speak(PayMessages.yaPago(respaldo))
+                    speak(if (pagador == "yo") PayMessages.PAGADO_PROPIO else PayMessages.yaPago(respaldo))
                     return
                 }
                 EstadoPago.VENCIDO -> { noConfirmo(respaldo); return }
@@ -131,6 +140,6 @@ class PaymentFlowViewModel(
 
     private fun noConfirmo(respaldo: String) {
         _state.value = PayUiState.NoConfirmo(respaldo)
-        speak(PayMessages.noConfirmo(respaldo))
+        speak(if (pagador == "yo") PayMessages.SIN_CONFIRMAR_PROPIO else PayMessages.noConfirmo(respaldo))
     }
 }

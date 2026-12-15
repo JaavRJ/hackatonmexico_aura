@@ -30,6 +30,8 @@ sealed interface PaymentsRequest {
     /** Pide el celular de [nombre]; [onPhone] recibe null si la persona cancela. */
     data class AskPhone(val nombre: String, val onPhone: (String?) -> Unit) : PaymentsRequest
     data class Charge(val request: ChargeRequest) : PaymentsRequest
+    /** Pedido por voz (PAY-043): [texto] es la frase completa; no cobra sin un "sí". */
+    data class Order(val texto: String) : PaymentsRequest
 }
 
 class PaymentsRequests {
@@ -148,9 +150,20 @@ class AuraPaymentsVoiceHandler(
         }
     }
 
+    /** Con tienda nombrada ("… a Don Pepe") el pedido lo arma el servidor; si no, sigue el camino de [buy]. */
+    override fun order(utterance: String, goal: String) {
+        if (backendAvailable && baseUrl.isNotBlank() && CON_TIENDA.containsMatchIn(utterance)) {
+            requests.show(PaymentsRequest.Order(utterance))
+            openApp()
+        } else {
+            buy(goal)
+        }
+    }
+
     override fun ask(question: String) = speak(question)
 
     companion object {
+        private val CON_TIENDA = Regex("""\b(?:a|en)\s+(?:la\s+(?:tienda|tiendita)\s+de\s+)?don\s+pepe\b""", RegexOption.IGNORE_CASE)
         const val UNAVAILABLE = "Esto necesita conectarse al servidor de pagos y no está disponible."
     }
 }
