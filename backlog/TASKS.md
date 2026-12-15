@@ -510,3 +510,15 @@ Append-only; added to .uak/TASKS.md from main. Why: adding tasks never waits for
 - **Acceptance:**
   - panel: mostrar el estado en espanol (Verificado)
 - **Verify:** `cd server && python -m pytest -q tests/test_rules.py`
+
+## PAY-054 · GET /negocios/{id} publico sin celular ni CLABE (follow-up of PAY-024)
+
+- **Type:** follow-up
+- **Priority:** P1
+- **Depends on:** PAY-024
+- **Follow-up of:** PAY-024
+- **Paths:** server/app/payments/negocios.py, server/app/payments/db.py, server/app/routers/negocios.py, server/app/payments/caja.py, server/tests/test_negocios.py
+- **Freeze-Allowed:** no
+- **Acceptance:**
+  - GET /negocios/{id} publico sin celular ni CLABE
+- **Verify:** `cd server && python -m pytest -q tests/test_negocios.py tests/test_caja.py`

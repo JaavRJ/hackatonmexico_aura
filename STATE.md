@@ -1,7 +1,7 @@
 # STATE
 
 Phase: execution
-Updated: 1797375466
+Updated: 1797376568
 AVAILABLE: PAY-004 PAY-030 PAY-044 PAY-052 PAY-053 
 CLAIMED: -
 BLOCKED: -
@@ -14,11 +14,11 @@ PAY-047 | REVIEW | jaavrj-2 | until 1797380417
 
 Blockers: BLOCKED tasks; use status --task ID --summary.
 Current decisions (last 5):
-- 1797371658 | PAY-052 | follow-up of PAY-014 by jaavrj-1: tienda: Agregar y Quitar como botones de contorno | Why: same Paths, no scope change
 - 1797371680 | PAY-053 | follow-up of PAY-009 by jaavrj-1: panel: mostrar el estado en espanol (Verificado) | Why: same Paths, no scope change
 - 1797372194 | PAY-049 | Edge/CDP sin Playwright | Why: sin dependencia nueva
 - 1797373207 | deadline decision/PAY-049-1797372123/1797373023 | REVERSIBLE_AND_LOG | Option: capturas con Edge/Chrome por CDP (websockets), sin instalar Playwright; Why: evita dep
 - 1797373345 | PAY-051 | nombre via GET /negocios/{id} existente; limite.py y api.md sin cambios | Why: menos codigo
+- 1797376568 | PAY-054 | follow-up of PAY-024 by jaavrj-pii: GET /negocios/{id} publico sin celular ni CLABE | Why: same Paths, no scope change
 
 Global next step: available P0; else review PRs, tests, demo, rehearsal.
 Why: bounded snapshot to resume without rereading history.

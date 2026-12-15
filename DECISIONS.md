@@ -44,3 +44,4 @@ Why: a reversible option after 15 min keeps work moving.
 - 1797372194 | PAY-049 | Edge/CDP sin Playwright | Why: sin dependencia nueva
 - 1797373207 | deadline decision/PAY-049-1797372123/1797373023 | REVERSIBLE_AND_LOG | Option: capturas con Edge/Chrome por CDP (websockets), sin instalar Playwright; Why: evita dependencia nueva; alternativa permitida por quien delego la tarea; Playwright puede agregarse despues; no money, accounts, publishing or scope expansion.
 - 1797373345 | PAY-051 | nombre via GET /negocios/{id} existente; limite.py y api.md sin cambios | Why: menos codigo
+- 1797376568 | PAY-054 | follow-up of PAY-024 by jaavrj-pii: GET /negocios/{id} publico sin celular ni CLABE | Why: same Paths, no scope change
