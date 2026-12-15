@@ -32,7 +32,7 @@ sealed class AuraBrand(
 
 /**
  * Tipografía Halo: títulos y montos en Fraunces (variable, OFL) con cifras tabulares; texto en Atkinson Hyperlegible (OFL).
- * Archivos en res/font/ (de github.com/google/fonts, ofl/); licencias en assets/licenses/.
+ * Archivos en res/font/ (de github.com/google/fonts, ofl/); licencias OFL en server/app/static/aura/fonts/OFL-*.txt (res/font no admite .txt).
  */
 @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 object AuraType {
