@@ -43,7 +43,7 @@ def test_persiste_al_recrear_la_app(env):
     with TestClient(create_app()) as c:
         nid = alta(c).json()["id"]
     with TestClient(create_app()) as c2:
-        assert c2.get(f"/negocios/{nid}").json()["celular"] == "5512345678"
+        assert c2.get(f"/negocios/{nid}").json()["nombre"] == "Tacos El Güero"
 
 
 def test_negocio_desconocido_404(env):
