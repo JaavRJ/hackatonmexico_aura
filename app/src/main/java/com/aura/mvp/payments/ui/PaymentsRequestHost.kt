@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -33,6 +34,8 @@ import com.aura.mvp.BuildConfig
 import com.aura.mvp.payments.api.PaymentsApi
 import com.aura.mvp.payments.charge.ChargeScreen
 import com.aura.mvp.payments.charge.HttpChargeClient
+import com.aura.mvp.payments.order.HttpOrderClient
+import com.aura.mvp.payments.order.OrderScreen
 
 /** Dibuja la pantalla de pagos pedida por voz (PAY-021). [onDone] la cierra y vuelve al inicio. */
 @Composable
@@ -49,6 +52,11 @@ fun PaymentsRequestHost(
             ChargeScreen(request.request, api, remember { HttpChargeClient(BuildConfig.PAY_BASE_URL) }, speak, onDone)
         is PaymentsRequest.Confirm -> ConfirmScreen(request.question) { request.onDecision(it) }
         is PaymentsRequest.AskPhone -> PhoneScreen(request.nombre) { request.onPhone(it) }
+        is PaymentsRequest.Order -> {
+            val context = LocalContext.current
+            val client = remember { HttpOrderClient(BuildConfig.PAY_BASE_URL) }
+            OrderScreen(request.session, request.texto, client, api, usuario, remember { RolePrefs.from(context).celular }, speak, onDone)
+        }
     }
 }
 

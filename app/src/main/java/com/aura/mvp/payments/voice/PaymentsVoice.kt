@@ -178,6 +178,8 @@ interface PaymentsVoiceHandler {
     fun sell(intent: SellIntent)
     /** Corre [goal] con el motor (TiendaTask, PAY-014). */
     fun buy(goal: String)
+    /** Frase de compra completa (PAY-043). Sin pedido en el servidor es [buy] con [goal]. */
+    fun order(utterance: String, goal: String) = buy(goal)
     fun ask(question: String)
 }
 
@@ -209,7 +211,7 @@ class PaymentsVoiceRouter(private val handler: PaymentsVoiceHandler) {
             is PaymentsVoiceAction.InviteBackup -> handler.inviteBackup(action.nombre, action.relacion)
             is PaymentsVoiceAction.Charge -> handler.confirmCharge(ChargeProposal(action.monto, action.contacto))
             is PaymentsVoiceAction.Sell -> handler.sell(action.intent)
-            is PaymentsVoiceAction.Buy -> handler.buy(action.goal)
+            is PaymentsVoiceAction.Buy -> handler.order(utterance, action.goal)
             is PaymentsVoiceAction.NeedInfo -> handler.ask(action.question)
         }
         return true
