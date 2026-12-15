@@ -110,7 +110,7 @@ private fun statusBarHeight(): Dp {
 @Composable
 private fun ShowingBody(state: SimpleScreenState.Showing, colors: SimpleColors, callbacks: SimpleScreenCallbacks) {
     val screen = state.screen
-    Encabezado(SimpleIcons.screenEmoji(screen.icon), screen.title, colors)
+    Encabezado(SimpleIcons.screenIcon(screen.icon), screen.title, colors)
     GloboVoz(SimplePresentation.greeting(screen, state.level, state.readOnly), colors)
     if (state.level == SimplifyLevel.CARDS) screen.data.forEach { DatoGrande(it, colors) }
     SimplePresentation.visibleOptions(state).forEach { option ->
@@ -123,10 +123,10 @@ private fun ShowingBody(state: SimpleScreenState.Showing, colors: SimpleColors, 
 
 @Composable
 private fun ResultBody(state: SimpleScreenState.Result, colors: SimpleColors, callbacks: SimpleScreenCallbacks) {
-    Encabezado(SimpleIcons.screenEmoji(state.icon), state.title, colors)
+    Encabezado(SimpleIcons.screenIcon(state.icon), state.title, colors)
     state.result.data.forEach { DatoGrande(it, colors) }
-    GloboVoz(if (state.success) state.result.phrase else "⚠️ ${state.result.phrase}", colors)
-    BotonPrincipal("⬅ ${SimpleTexts.BACK}", colors, Modifier.padding(top = 4.dp), callbacks::onBack)
+    GloboVoz(state.result.phrase, colors, warn = !state.success)
+    BotonPrincipal(SimpleTexts.BACK, colors, Modifier.padding(top = 4.dp), SimpleIcons.CATALOG.getValue("regresar"), callbacks::onBack)
     EnlaceSalir(colors, onClick = callbacks::onExit)
 }
 

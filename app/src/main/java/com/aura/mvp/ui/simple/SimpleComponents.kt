@@ -12,18 +12,22 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.annotation.DrawableRes
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -90,14 +94,20 @@ private val CARD_BORDER = 3.dp
 @Composable
 internal fun bigFont(): Boolean = LocalDensity.current.fontScale > 1.3f
 
-/** «🏦 Tu banco» con la insignia AURA a la derecha. */
+/** Ícono dibujado con el color del texto (el mismo set vectorial en todo el modo Simple). */
 @Composable
-fun Encabezado(icon: String, title: String, colors: SimpleColors, modifier: Modifier = Modifier) {
+internal fun IconoSimple(@DrawableRes icon: Int, tint: Color, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
+    Icon(painterResource(icon), contentDescription = null, tint = tint, modifier = modifier.size(size))
+}
+
+/** Ícono de la app + «Tu banco», con la insignia AURA a la derecha. */
+@Composable
+fun Encabezado(@DrawableRes icon: Int, title: String, colors: SimpleColors, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            "$icon $title", color = colors.ink, fontSize = 26.sp, fontWeight = FontWeight.Bold, lineHeight = 32.sp,
-            modifier = Modifier.weight(1f).semantics { heading() }
-        )
+        Row(Modifier.weight(1f).semantics(mergeDescendants = true) { heading() }, verticalAlignment = Alignment.CenterVertically) {
+            IconoSimple(icon, colors.ink, 30.dp, Modifier.padding(end = 10.dp))
+            Text(title, color = colors.ink, fontSize = 26.sp, fontWeight = FontWeight.Bold, lineHeight = 32.sp)
+        }
         Text(
             SimpleTexts.BADGE, color = colors.onAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier
@@ -110,9 +120,9 @@ fun Encabezado(icon: String, title: String, colors: SimpleColors, modifier: Modi
     }
 }
 
-/** Globo negro con lo que AURA dice en voz alta (🔊). */
+/** Globo negro con lo que AURA dice en voz alta (ícono de bocina; con [warn], el de aviso). */
 @Composable
-fun GloboVoz(text: String, colors: SimpleColors, modifier: Modifier = Modifier) {
+fun GloboVoz(text: String, colors: SimpleColors, modifier: Modifier = Modifier, warn: Boolean = false) {
     Row(
         modifier
             .fillMaxWidth()
@@ -123,7 +133,7 @@ fun GloboVoz(text: String, colors: SimpleColors, modifier: Modifier = Modifier) 
             .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("🔊", fontSize = 20.sp, modifier = Modifier.clearAndSetSemantics { })
+        IconoSimple(if (warn) SimpleIcons.WARN else SimpleIcons.CATALOG.getValue("volumen"), colors.onBubble, 24.dp, Modifier.clearAndSetSemantics { })
         Text(text, color = colors.onBubble, fontSize = 20.sp, lineHeight = 27.sp, modifier = Modifier.padding(start = 10.dp))
     }
 }
@@ -162,7 +172,7 @@ fun TarjetaOpcion(
         colors = colors, border = colors.line, description = SimplePresentation.optionDescription(option, readOnly),
         modifier = modifier, onClick = onClick
     ) { content ->
-        Text(SimpleIcons.optionEmoji(option.icon), fontSize = 30.sp)
+        IconoSimple(SimpleIcons.optionIcon(option.icon), content, 32.dp)
         Column(Modifier.padding(start = 12.dp)) {
             Text(option.text, color = content, fontSize = 21.sp, fontWeight = FontWeight.Bold, lineHeight = 27.sp)
             if (option.sensitive && !readOnly) {
@@ -179,7 +189,7 @@ fun TarjetaAyuda(name: String, colors: SimpleColors, modifier: Modifier = Modifi
         colors = colors, border = colors.help, description = "${SimpleTexts.HELP}. ${SimpleTexts.helpDescription(name)}",
         modifier = modifier, contentColor = colors.help, onClick = onClick
     ) { content ->
-        Text(SimpleIcons.HELP, fontSize = 30.sp)
+        IconoSimple(SimpleIcons.HELP, content, 32.dp)
         Column(Modifier.padding(start = 12.dp)) {
             Text(SimpleTexts.HELP, color = content, fontSize = 21.sp, fontWeight = FontWeight.Bold, lineHeight = 27.sp)
             Text(SimpleTexts.helpDescription(name), color = content, fontSize = 16.sp)
@@ -187,14 +197,14 @@ fun TarjetaAyuda(name: String, colors: SimpleColors, modifier: Modifier = Modifi
     }
 }
 
-/** «🎤 Decirlo con mi voz»: borde más delgado para no confundirse con una tarjeta de la app. */
+/** «Decirlo con mi voz» (con ícono de micrófono): borde más delgado para no confundirse con una tarjeta de la app. */
 @Composable
 fun BotonVoz(colors: SimpleColors, modifier: Modifier = Modifier, onClick: () -> Unit) {
     CardBase(
         colors = colors, border = colors.muted, borderWidth = 2.dp, description = SimpleTexts.VOICE,
         modifier = modifier, onClick = onClick
     ) { content ->
-        Text("🎤", fontSize = 26.sp)
+        IconoSimple(SimpleIcons.CATALOG.getValue("hablar"), content, 30.dp)
         Text(
             SimpleTexts.VOICE, color = content, fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(start = 12.dp)
@@ -202,9 +212,15 @@ fun BotonVoz(colors: SimpleColors, modifier: Modifier = Modifier, onClick: () ->
     }
 }
 
-/** Botón negro lleno («⬅ Regresar», «Sí, continuar»). */
+/** Botón negro lleno («Regresar» con su flecha, «Sí, continuar»). */
 @Composable
-fun BotonPrincipal(text: String, colors: SimpleColors, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun BotonPrincipal(
+    text: String,
+    colors: SimpleColors,
+    modifier: Modifier = Modifier,
+    @DrawableRes icon: Int? = null,
+    onClick: () -> Unit
+) {
     Box(
         modifier
             .fillMaxWidth()
@@ -215,7 +231,10 @@ fun BotonPrincipal(text: String, colors: SimpleColors, modifier: Modifier = Modi
             .padding(14.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(text, color = colors.background, fontSize = 21.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            icon?.let { IconoSimple(it, colors.background, 26.dp, Modifier.padding(end = 10.dp)) }
+            Text(text, color = colors.background, fontSize = 21.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        }
     }
 }
 
@@ -254,7 +273,7 @@ fun EnlaceSalir(colors: SimpleColors, modifier: Modifier = Modifier, onClick: ()
     }
 }
 
-/** Hoja inferior de confirmación de una tarjeta sensible («⚠️ Esto mueve tu dinero»). */
+/** Hoja inferior de confirmación de una tarjeta sensible («Esto mueve tu dinero», con ícono de aviso). */
 @Composable
 fun HojaConfirmacion(option: SimpleOption, colors: SimpleColors, onDecision: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     Column(
@@ -265,7 +284,7 @@ fun HojaConfirmacion(option: SimpleOption, colors: SimpleColors, onDecision: (Bo
             .padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text("⚠️", fontSize = 34.sp, modifier = Modifier.clearAndSetSemantics { })
+        IconoSimple(SimpleIcons.WARN, colors.ink, 38.dp, Modifier.clearAndSetSemantics { })
         Text(
             SimplePresentation.confirmTitle(option), color = colors.ink, fontSize = 26.sp, fontWeight = FontWeight.Bold,
             lineHeight = 31.sp, modifier = Modifier.semantics { heading() }
@@ -306,7 +325,7 @@ fun BarraAtajos(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 options.forEach { option ->
                     Atajo(
-                        SimpleIcons.optionEmoji(option.icon), option.text, SimplePresentation.optionDescription(option, readOnly),
+                        SimpleIcons.optionIcon(option.icon), option.text, SimplePresentation.optionDescription(option, readOnly),
                         colors.line, colors.ink, colors, Modifier.weight(1f)
                     ) { onOption(option) }
                 }
@@ -336,10 +355,10 @@ fun BarraConfirmacion(option: SimpleOption, colors: SimpleColors, onDecision: (B
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(
-            "⚠️ ${SimplePresentation.confirmTitle(option)}", color = colors.ink, fontSize = 22.sp, fontWeight = FontWeight.Bold,
-            modifier = Modifier.semantics { heading() }
-        )
+        Row(Modifier.semantics(mergeDescendants = true) { heading() }, verticalAlignment = Alignment.CenterVertically) {
+            IconoSimple(SimpleIcons.WARN, colors.ink, 28.dp, Modifier.padding(end = 8.dp))
+            Text(SimplePresentation.confirmTitle(option), color = colors.ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        }
         Text(SimpleTexts.confirmBody(option.text), color = colors.ink, fontSize = 18.sp)
         if (bigFont()) {
             BotonPrincipal(SimpleTexts.CONFIRM_YES, colors) { onDecision(true) }
@@ -355,7 +374,7 @@ fun BarraConfirmacion(option: SimpleOption, colors: SimpleColors, onDecision: (B
 
 @Composable
 private fun Atajo(
-    emoji: String,
+    @DrawableRes icon: Int,
     text: String,
     description: String,
     border: Color,
@@ -380,7 +399,7 @@ private fun Atajo(
     ) {
         Box(Modifier.clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(emoji, fontSize = 26.sp)
+                IconoSimple(icon, if (pressed) colors.onPressed else content, 30.dp)
                 Text(
                     text, color = if (pressed) colors.onPressed else content, fontSize = 17.sp, fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center, lineHeight = 21.sp, maxLines = 3
@@ -435,7 +454,7 @@ internal val previewOptions = listOf(
 @Preview(name = "Encabezado y globo", widthDp = 360, showBackground = true, backgroundColor = 0xFFFDFCF8)
 @Composable
 private fun EncabezadoPreview() = Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-    Encabezado("🏦", "Tu banco", SimpleColors.Light)
+    Encabezado(SimpleIcons.CATALOG.getValue("banco"), "Tu banco", SimpleColors.Light)
     GloboVoz("Hola. Estás en tu banco. ¿Qué quieres hacer?", SimpleColors.Light)
 }
 
