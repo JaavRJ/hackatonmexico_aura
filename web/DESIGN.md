@@ -48,6 +48,17 @@ de un vistazo (también con daltonismo: la forma cambia, no solo el color).
 Nombres: **AURA Pay** y **AURA Negocios** (decisión del equipo; el nombre del producto madre sigue en IDEA.md).
 El isotipo es provisional (SVG en `aura.js`); si llega un logo definitivo, solo cambia esa constante y los íconos PWA.
 
+## Pantallas: receta y protagonista
+El protagonista es lo más grande de la pantalla y debe verse sin desplazarse (390×844 y 1280×720).
+
+| Pantalla | Receta (de arriba abajo) | Protagonista | Acción principal |
+|---|---|---|---|
+| `pagar` | Saludo, pasos, hoja de acciones | Botón Pagar (inicio); estado (esperando, pagado) | Pagar |
+| `tienda` | Título, catálogo, carrito, total | Total y, al pagar, el QR | Pagar con CoDi |
+| `panel` | Una tarjeta por respaldado: reglas e historial | Las reglas | Guardar reglas |
+| `caja` | Título, pasos, ticket | Monto y QR; después, el estado | Cobrar / Cobrar otra vez |
+| `negocio` | Igual que `caja`, con el nombre del negocio | Monto y QR | Cobrar / Cobrar otra vez |
+
 ## Niveles de visualización (`html[data-nivel]`)
 Botón "Ajustes de pantalla" al pie de cada pantalla, con vista previa (`Normal · Letra grande · Alto contraste · Pantalla sencilla`), recordado en `localStorage`
 (`aura.nivel`), forzable con `?nivel=grande`. Con `prefers-contrast: more` arranca en Alto contraste.
@@ -115,12 +126,17 @@ de demo y FakePey, en Edge sin ventana manejado por CDP (no Playwright) y con mo
 - `pagar` (inicio, esperando, pagado), `tienda` (catálogo, QR), `panel`, `caja` (formulario, QR, esperando, pagado,
   vencido) y `negocio` (formulario, QR), en los 4 niveles, claro y oscuro, a 390 y 1280 px (208 capturas).
 - En todas: sin scroll horizontal, sin emojis y sin texto menor de 20 px.
-- QR: 306–316 px en `caja` y `tienda`, 328–414 px en `negocio`; sin recorte.
+- QR: 306–316 px en `caja` y `tienda`, 328–414 px en `negocio`; sin recorte a los lados (la prueba no mide si cabe sin
+  desplazarse: ver Falta).
 - Contraste: calculado antes con la fórmula WCAG 2.x (también mezclado con el halo); la prueba no lo vuelve a medir.
 
-Falta:
+Falta (lo de pantallas quedó como tareas PAY-050 a PAY-053):
 - Escritorio (1280): las pantallas siguen en una columna de 640 px; no hay diseño de escritorio.
 - Brechas contra estas reglas (pantallas fuera de PAY-049): en `pagar`, "Esperando a …" mide 36 px (estándar) y la cifra
   de "Te quedan hoy" 38 px, bajo los 48 px pedidos; `pagado` de `pagar` muestra el id del comercio (`don-pepe`) en vez
   del nombre; `panel` muestra el estado como `VERIFICADO`; en Sencilla a 390 px los textos de estado parten en 4 a 6 líneas.
+- En `negocio` a 1280×720 el QR queda cortado por el borde inferior (termina hacia los 773 px; 865 en Letra grande).
+- En `tienda` cada Agregar/Quitar es un botón relleno (9 en la vista); deberían ser de contorno.
+- La etiqueta "Monto a cobrar" va en mayúsculas espaciadas (`aura.css`); debe ir en minúsculas normales.
+- En `panel` en oscuro el ícono de reloj de Desde/Hasta casi no se ve (falta `color-scheme` por tema).
 - Cámara y lector de QR, voz, foco con teclado y teléfono real; Android (se revisa en PAY-047).
