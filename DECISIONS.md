@@ -35,3 +35,4 @@ Why: a reversible option after 15 min keeps work moving.
 - 1797291285 | PAY-041 | allowlist Host + MCP_TOKEN; remoto sin token=401 | Why: nota de javi-1
 - 1797292109 | deadline lease/PAY-042/1797292096 | REQUIRES_RECOVERY | Claim kept; read the summary and use release --expired --read-summary. No work is deleted.
 - 1797350920 | plan | JaavRJ/JaavRJ | tasks added: PAY-045 PAY-046 PAY-047 PAY-048 PAY-049 | Why: backlog without PR (Plan-Channel: claims)
+- 1797364353 | allow | JaavRJ | test change: PAY-046 | Why: emojis a drawables
