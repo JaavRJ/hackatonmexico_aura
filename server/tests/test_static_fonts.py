@@ -46,3 +46,24 @@ def test_licencia_ofl_incluida():
         assert lic, familia
         texto = lic[0].read_text(encoding="utf-8")
         assert "SIL OPEN FONT LICENSE VERSION 1.1" in texto.upper().replace("  ", " ")
+
+
+def _regla(selector_fin: str) -> str:
+    return "".join(re.findall(re.escape(selector_fin) + r"\{([^}]*)\}", CSS))
+
+
+def test_etiqueta_de_monto_sin_mayusculas_espaciadas():
+    regla = _regla("label[for=monto]")
+    assert "uppercase" not in regla and "letter-spacing" not in regla
+
+
+def test_tema_oscuro_declara_color_scheme():
+    oscuro = re.findall(r"@media\(prefers-color-scheme:dark\)\{(.*?)\}\}", CSS, re.S)
+    assert any("color-scheme:dark" in bloque for bloque in oscuro)
+
+
+def test_qr_de_negocio_se_ajusta_a_pantallas_bajas():
+    # negocio/index.html fija #qr en su propio <style>, asi que la regla necesita mas especificidad que #qr
+    assert re.search(r"@media[^{]*max-height[^{]*\{[^@]*#caja #cobr[a-z]+[^{]*#qr", CSS)
+    # la cascara precacheada cambio: sube la version
+    assert 'CACHE = "aura-negocio-v4"' not in SW

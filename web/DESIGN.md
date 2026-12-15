@@ -135,8 +135,7 @@ Falta (lo de pantallas quedó como tareas PAY-050 a PAY-053):
 - Brechas contra estas reglas (pantallas fuera de PAY-049): en `pagar`, "Esperando a …" mide 36 px (estándar) y la cifra
   de "Te quedan hoy" 38 px, bajo los 48 px pedidos; `pagado` de `pagar` muestra el id del comercio (`don-pepe`) en vez
   del nombre; `panel` muestra el estado como `VERIFICADO`; en Sencilla a 390 px los textos de estado parten en 4 a 6 líneas.
-- En `negocio` a 1280×720 el QR queda cortado por el borde inferior (termina hacia los 773 px; 865 en Letra grande).
+- Corregido en PAY-050: a 1280×720 el QR de `negocio` cabe entero (≥ 300 px), "Monto a cobrar" va en minúsculas y el
+  tema oscuro declara `color-scheme`. `caja` en Letra grande sigue recortando el QR (termina hacia los 761 px).
 - En `tienda` cada Agregar/Quitar es un botón relleno (9 en la vista); deberían ser de contorno.
-- La etiqueta "Monto a cobrar" va en mayúsculas espaciadas (`aura.css`); debe ir en minúsculas normales.
-- En `panel` en oscuro el ícono de reloj de Desde/Hasta casi no se ve (falta `color-scheme` por tema).
 - Cámara y lector de QR, voz, foco con teclado y teléfono real; Android (se revisa en PAY-047).
