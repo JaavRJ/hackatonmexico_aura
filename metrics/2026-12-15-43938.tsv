@@ -7,6 +7,7 @@
 # ledger: epoch, command, task, exit, code, ms, agent, harness (exit - = ended in an exec; #sum rows = older lines, counted)
 # ledger: epoch, command, task, exit, code, ms, agent, harness (exit - = ended in an exec; #sum rows = older lines, counted)
 # ledger: epoch, command, task, exit, code, ms, agent, harness (exit - = ended in an exec; #sum rows = older lines, counted)
+# ledger: epoch, command, task, exit, code, ms, agent, harness (exit - = ended in an exec; #sum rows = older lines, counted)
 1797292058	review	PAY-041	0	-	62975	javi-2	claude-code
 1797292102	status	PAY-041	0	-	33679	javi-2	claude-code
 1797292140	status	PAY-041	0	-	31316	-	claude-code
@@ -76,3 +77,24 @@
 1797362567	status	PAY-049	0	-	19753	-	claude-code
 1797362585	status	PAY-004	0	-	16729	-	claude-code
 1797362590	status	-	1	-	4455	-	claude-code
+1797362629	hook-digest	-	0	-	17379	-	claude-code
+1797362639	status	PAY-046	0	-	19899	-	claude-code
+1797362645	next	-	0	-	26566	-	claude-code
+1797362662	status	PAY-046	0	-	17157	-	claude-code
+1797362678	status	PAY-048	0	-	15318	jaavrj-2	claude-code
+1797362692	status	PAY-046	0	-	11645	jaavrj-2	claude-code
+1797362736	claim	PAY-048	0	-	48532	jaavrj-2	claude-code
+1797362748	inbox	-	0	-	10589	jaavrj-2	claude-code
+1797362758	claim	PAY-046	3	one-live-task	54985	jaavrj-2	claude-code
+1797362785	decision	PAY-048	0	-	25168	jaavrj-2	claude-code
+1797362789	status	PAY-046	0	-	11506	jaavrj-spike	claude-code
+1797362804	msg	-	0	-	17846	jaavrj-2	claude-code
+1797362839	status	PAY-048	0	-	17965	jaavrj-2	claude-code
+1797362841	red	PAY-048	0	-	20407	jaavrj-2	claude-code
+1797362847	claim	PAY-046	0	-	50145	jaavrj-spike	claude-code
+1797362857	inbox	-	0	-	8420	jaavrj-spike	claude-code
+1797362916	status	PAY-046	0	-	16002	jaavrj-spike	claude-code
+1797363067	red	PAY-046	1	-	167892	jaavrj-spike	claude-code
+1797363109	status	PAY-046	0	-	17152	jaavrj-spike	claude-code
+1797363123	red	PAY-046	0	-	31969	jaavrj-spike	claude-code
+1797363150	msg	-	0	-	23756	jaavrj-spike	claude-code
