@@ -9,7 +9,7 @@
 | Event / challenge | Hackatón México 2026 · tema libre con la API de pey (CoDi) · https://hackatonmexico.com · reglas: https://hackatonmexico.com/reglas |
 | Start | 2026-12-04 16:00 America/Mexico_City (inicio de este repo; el hackatón arrancó el 14 nov) |
 | Official deadline | **2026-12-15 23:59** America/Mexico_City: **postulación y entrega cierran a la misma hora** (reglas §5 y §10, verificado 2026-12-09) · portal: https://pey.build |
-| Freeze | 2026-12-15 17:59 CDMX (`Freeze-Epoch: 1797379140`) |
+| Freeze | 2026-12-15 20:30 CDMX (`Freeze-Epoch: 1797388200`) |
 | Clean rehearsal / plan B | Video plan B v1: pendiente · ensayo limpio: 2026-12-15 21:59 |
 | Internal submission | 2026-12-15 22:59 |
 | Humans | JaavRJ: líder, producto y Android · submission owner: JaavRJ (provisional: el equipo se puede ampliar, máx. 10; la lista final debe coincidir con el portal) |
@@ -48,7 +48,7 @@ Autonomy: yes
 Auto-Merge: yes
 Review-Mode: claims
 Plan-Channel: claims
-Freeze-Epoch: 1797379140
+Freeze-Epoch: 1797388200
 Lease-Seconds: 2700
 Review-Lease-Seconds: 14400
 Events-Per-Session: 100
