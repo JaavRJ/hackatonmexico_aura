@@ -54,3 +54,24 @@ def test_limite_resta_lo_pagado_hoy(env):
     assert d["gastadoHoy"] == 85.0 and d["disponible"] == 415.0
     rules.record_paid("v1", Pago(id="p2", quienPide="sofi", quienPaga="abuela", monto=900), ahora=datetime.now())
     assert c.get("/api/pay/limite/abuela").json()["disponible"] == 0.0
+
+
+def pagina_pagar():
+    with TestClient(create_app()) as c:
+        return c.get("/static/pagar/").text
+
+
+def test_pagar_estado_y_cifra_al_menos_48px():
+    html = pagina_pagar()
+    assert ".estado{font-size:max(48px," in html  # "Esperando a…", permiso y fallo
+    assert "#mQuedan{font-size:max(48px," in html  # lo que te queda hoy
+    assert "#pagadoCifra{" in html and "font-size:max(48px," in html.split("#pagadoCifra{")[1].split("}")[0]
+
+
+def test_pagar_muestra_nombre_del_comercio_no_el_id(tmp_path, monkeypatch):
+    monkeypatch.setenv("AURA_DB_PATH", str(tmp_path / "aura.db"))
+    with TestClient(create_app()) as c:
+        assert c.get("/negocios/don-pepe").json()["nombre"] == "Abarrotes Don Pepe"
+    html = pagina_pagar()
+    assert 'fetch("/negocios/" + encodeURIComponent(' in html
+    assert '" · " + d.comercio' not in html
