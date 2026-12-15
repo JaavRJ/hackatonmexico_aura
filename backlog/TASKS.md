@@ -462,3 +462,15 @@ Append-only; added to .uak/TASKS.md from main. Why: adding tasks never waits for
 - **Acceptance:** Instalar Playwright para Python en el venv del servidor (dependencia de pruebas: pedir OK humano antes, read: `uak decision`)., Playwright (movimiento reducido) contra el servidor real con datos de demo: `pagar`, `tienda`, `panel`, `caja`, `negocio` en Normal, Letra grande, Alto contraste y Sencilla, en claro y oscuro, a 390 px y 1280 px; estados de la caja (cobrar con QR, esperando, pagado, vencido). Las capturas van a `.uak-shots/PAY-049/`., Comprobado en las capturas: QR ≥ 280 px y sin recorte; ningún texto bajo 20 px; ningún emoji; nada de scroll horizontal (`scrollWidth == innerWidth`)., `design-critic` contra `web/DESIGN.md` devuelve `VERDICT: SHIP`; lo que pida se arregla aquí o queda como `followup`., `web/DESIGN.md` §Sin verificar queda al día con lo que sí se probó.
 - **Verify:** `cd server && python -m pytest -q tests/e2e/test_rediseno_capturas.py`
 - **Next step:** script de Playwright que recorre las pantallas con `?nivel=` y simula los estados con datos de demo.
+
+## PAY-050 · aura.css: etiqueta de monto sin mayusculas espaciadas, color-scheme en oscuro, QR de negocio visible a 1280x720 (follow-up of PAY-048)
+
+- **Type:** follow-up
+- **Priority:** P1
+- **Depends on:** PAY-048
+- **Follow-up of:** PAY-048
+- **Paths:** server/app/static/aura/fonts/, server/app/static/aura/aura.css, server/app/static/negocio/sw.js, server/tests/test_static_fonts.py, web/DESIGN.md
+- **Freeze-Allowed:** no
+- **Acceptance:**
+  - aura.css: etiqueta de monto sin mayusculas espaciadas, color-scheme en oscuro, QR de negocio visible a 1280x720
+- **Verify:** `cd server && python -m pytest -q tests/test_static_fonts.py tests/test_caja.py tests/test_negocio_web.py`

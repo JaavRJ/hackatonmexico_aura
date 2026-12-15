@@ -37,3 +37,4 @@ Why: a reversible option after 15 min keeps work moving.
 - 1797350920 | plan | JaavRJ/JaavRJ | tasks added: PAY-045 PAY-046 PAY-047 PAY-048 PAY-049 | Why: backlog without PR (Plan-Channel: claims)
 - 1797364353 | allow | JaavRJ | test change: PAY-046 | Why: emojis a drawables
 - 1797364385 | deadline decision/PAY-048-1797362760/1797363660 | BLOCKED_OTHER_TASK | Option: descargar Fraunces (500,600,500 italica) y Atkinson Hyperlegible (400,700) .woff2 latino + licencia OFL, de fuente oficial, a server/app/static/aura/fonts/; Why: PAY-048 pide fuentes locales sin Google Fonts; descargar archivos requiere OK humano; no money, accounts, publishing or scope expansion.
+- 1797371616 | PAY-050 | follow-up of PAY-048 by jaavrj-1: aura.css: etiqueta de monto sin mayusculas espaciadas, color-scheme en oscuro, QR de negocio visible a 1280x720 | Why: same Paths, no scope change
