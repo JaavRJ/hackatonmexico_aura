@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AURA: alguien de confianza paga por ti, sin que abras tu banco</title>
+<meta name="description" content="AURA es para quien no usa su banco: pides el pago, alguien de confianza lo aprueba desde el suyo y los dos ven ¡Pagado!">
+<meta property="og:title" content="AURA · México ya paga en digital, pero no todos">
+<meta property="og:description" content="Un toque. AURA hace el resto.">
+<meta name="theme-color" content="#F4EEE3">
+<link rel="icon" href="/static/pagar/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/static/aura/fonts/fraunces-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/aura/fonts/atkinson-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="landing.css">
+</head>
+<body>
+<a class="salto" href="#contenido">Ir al contenido</a>
+
+<header class="ancho barra">
+  <a class="marca" href="#contenido">
+    <svg viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="26" fill="#0A4752"/><g fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M16 36a16 16 0 0 1 24-20"/><path d="M22 40a16 16 0 0 0 20-16"/><circle cx="28" cy="28" r="3.5"/></g></svg>
+    <span>AURA</span>
+  </a>
+  <nav aria-label="Secciones">
+    <a href="#como">Cómo funciona</a>
+    <a href="#negocios">Para tiendas</a>
+    <a href="#tecnico">Lo técnico</a>
+  </nav>
+</header>
+
+<main id="contenido">
+
+<section class="portada ancho" aria-labelledby="t-portada">
+  <div class="portada-texto">
+    <p class="para">Para adultos mayores y adolescentes que no usan su banco</p>
+    <h1 id="t-portada">México ya paga en digital, <em>pero no&nbsp;todos.</em></h1>
+    <p class="frase">Cualquier wallet te deja pagar. AURA deja que <strong>alguien de confianza pague por ti</strong>, con sus reglas, sin que tú abras un banco.</p>
+    <div class="acciones">
+      <a class="boton principal" data-video href="#como">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>
+        <span>Ver cómo funciona</span>
+      </a>
+      <a class="boton" data-apk href="https://github.com/JaavRJ/hackatonmexico_aura/releases/latest">Descargar APK · Android</a>
+      <a class="boton" href="/static/caja/?comercio=don-pepe">Probar la caja</a>
+    </div>
+    <p class="lema">Un toque. AURA hace el resto.</p>
+  </div>
+  <figure class="telefono portada-foto">
+    <svg class="halo" viewBox="0 0 400 400" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round"><path d="M60 290A168 168 0 0 1 300 60" stroke-width="26"/><path d="M120 358A180 180 0 0 0 380 160" stroke-width="14"/></g><circle cx="352" cy="78" r="14" fill="none" stroke="currentColor" stroke-width="10"/></svg>
+    <img src="img/pagado.webp" width="390" height="780" alt="Pantalla de AURA Pay: ¡Laura ya pagó! 85 pesos en Abarrotes Don Pepe. Te quedan 330 pesos hoy.">
+    <figcaption>Pantalla real, datos de demostración</figcaption>
+  </figure>
+</section>
+
+<section class="brecha" aria-labelledby="t-brecha">
+  <div class="ancho">
+    <h2 id="t-brecha">Quién se queda fuera</h2>
+    <div class="cifra">
+      <p class="numero">15–21<span>&nbsp;%</span></p>
+      <p>de las personas de 60 años o más paga en digital.<br>
+        <a href="https://www.gob.mx/cms/uploads/attachment/file/813493/Boletin_IF_16_2023.pdf">Fuente: ENIF, boletín oficial (PDF)</a></p>
+    </div>
+    <div class="cifra">
+      <p class="numero">3<span> de </span>10</p>
+      <p>quejas por fraude bancario son de adultos mayores.<br>
+        <a href="https://www.elimparcial.com/dinero/2026/04/13/adultos-mayores-concentran-3-de-cada-10-denuncias-bancarias-por-fraude-condusef-alerta-que-los-principales-agresores-suelen-estar-en-casa/">Fuente: Condusef, en El Imparcial</a></p>
+    </div>
+  </div>
+</section>
+
+<section id="como" class="como ancho" aria-labelledby="t-como">
+  <h2 id="t-como">Tres pasos, sin abrir tu banco</h2>
+  <p class="bajada">Tu <strong>respaldo</strong> es alguien de confianza: tu hija, tu mamá, tu nieto.</p>
+  <ol class="pasos">
+    <li>
+      <div class="paso-texto">
+        <p class="num" aria-hidden="true">1</p>
+        <h3>Tú pides el pago</h3>
+        <p>Con la voz o con un toque. Ves cuánto te queda hoy según las reglas de tu respaldo.</p>
+      </div>
+      <div class="telefono"><img src="img/pide.webp" width="390" height="990" loading="lazy" alt="Pantalla de inicio: te quedan hoy 415 de 500 pesos, Laura te respalda, botón grande Pagar y botón Escribir el código."></div>
+    </li>
+    <li>
+      <div class="paso-texto">
+        <p class="num" aria-hidden="true">2</p>
+        <h3>Tu respaldo lo aprueba</h3>
+        <p>Le llega una notificación CoDi real y la acepta desde la app de su propio banco.</p>
+      </div>
+      <div class="telefono"><img src="img/espera.webp" width="390" height="640" loading="lazy" alt="Pantalla: Esperando a Laura. No cierres esta página."></div>
+    </li>
+    <li>
+      <div class="paso-texto">
+        <p class="num" aria-hidden="true">3</p>
+        <h3>Los dos ven «¡Pagado!»</h3>
+        <p>Tú y la tienda se enteran. No hay que enseñar capturas ni preguntar si ya cayó.</p>
+      </div>
+      <div class="telefono"><img src="img/caja-pagado.webp" width="390" height="680" loading="lazy" alt="Pantalla de la caja de la tienda: ¡Pagado! 85 pesos, pagó Laura."></div>
+    </li>
+  </ol>
+  <p class="nota">Capturas reales de la app en el navegador, con datos de demostración.</p>
+</section>
+
+<section class="casos" aria-labelledby="t-casos">
+  <div class="ancho">
+    <h2 id="t-casos">En la tiendita de Don Pepe</h2>
+    <article class="ticket">
+      <h3>Sofi, 13 años</h3>
+      <p class="cita">Escanea el QR de la caja.</p>
+      <p>Su mamá, Laura, aprueba desde donde esté. Sofi no necesita cuenta de banco.</p>
+    </article>
+    <article class="ticket">
+      <h3>Roberto, 72 años</h3>
+      <p class="cita">«Pide mis tortillas».</p>
+      <p>Un asistente arma el pedido. No puede pagarlo ni cambiar el precio: Roberto dice que sí y Laura aprueba.</p>
+    </article>
+  </div>
+</section>
+
+<section id="pay" class="producto pay" aria-labelledby="t-pay">
+  <div class="ancho">
+    <div>
+      <p class="para">Para quien paga</p>
+      <h2 id="t-pay">AURA Pay</h2>
+      <p>App para Android, con un modo Simple de alto contraste: menos cosas en pantalla y letras más grandes.</p>
+      <a class="boton" data-apk href="https://github.com/JaavRJ/hackatonmexico_aura/releases/latest">Descargar APK · Android</a>
+      <div class="aviso">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.5v.01"/></g></svg>
+        <p><strong>Solo Android.</strong> Al instalarlo, tu teléfono te pedirá permitir apps de orígenes desconocidos.</p>
+      </div>
+    </div>
+    <figure class="telefono">
+      <img src="img/contraste.webp" width="390" height="990" loading="lazy" alt="Pantalla de AURA Pay en alto contraste: fondo blanco, texto negro y botón negro Pagar.">
+      <figcaption>Versión web en alto contraste</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="negocios" class="producto negocios" aria-labelledby="t-neg">
+  <div class="ancho">
+    <div>
+      <p class="para">Para quien cobra</p>
+      <h2 id="t-neg">AURA Negocios</h2>
+      <p>Cobra con QR CoDi desde el navegador, sin terminal. También funciona en iPhone.</p>
+      <a class="boton" href="/static/caja/?comercio=don-pepe">Probar la caja</a>
+      <p class="nota">Si tarda en abrir, espera hasta un minuto: el servidor de prueba es gratuito y se duerme cuando nadie lo usa.</p>
+    </div>
+    <figure class="telefono">
+      <img src="img/cobrar-qr.webp" width="390" height="915" loading="lazy" alt="Pantalla de AURA Negocios: cobro de 85 pesos con código QR y aviso de que vence en 5 minutos 59 segundos.">
+      <figcaption>Cobro con QR, datos de demostración</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="cierre ancho" aria-labelledby="t-cierre">
+  <h2 id="t-cierre">Un toque.<br><em>AURA hace el resto.</em></h2>
+  <div class="acciones">
+    <a class="boton principal" data-video href="#como">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>
+      <span>Ver cómo funciona</span>
+    </a>
+    <a class="boton" href="https://github.com/JaavRJ/hackatonmexico_aura">Código en GitHub</a>
+  </div>
+</section>
+
+<section id="tecnico" class="tecnico" aria-labelledby="t-tec">
+  <div class="ancho">
+    <h2 id="t-tec">Para jueces técnicos</h2>
+
+    <h3>El cobro, con la API de pey</h3>
+    <dl>
+      <dt><code>POST /codi/pn</code></dt><dd>Cobro por notificación push CoDi: lo que aprueba el respaldo.</dd>
+      <dt><code>POST /codi/qr</code></dt><dd>Cobro con QR CoDi: la caja del comercio.</dd>
+      <dt><code>POST /payment-link/create</code></dt><dd>Ligas de pago.</dd>
+      <dt><code>GET /transaction/{id}</code></dt><dd>Consulta de una transacción.</dd>
+      <dt>Webhooks</dt><dd>Firmados según Standard Webhooks. pey avisa y ambas pantallas muestran «¡Pagado!».</dd>
+    </dl>
+
+    <h3>Pedidos con un asistente, por MCP</h3>
+    <dl>
+      <dt><code>listar_negocios</code></dt><dd>Las tiendas donde se puede pedir.</dd>
+      <dt><code>buscar_productos</code></dt><dd>Productos del catálogo.</dd>
+      <dt><code>crear_pedido</code></dt><dd>Crea el cobro. No acepta precios: el total sale del catálogo del servidor.</dd>
+      <dt><code>estado_pedido</code></dt><dd>Cómo va el cobro.</dd>
+    </dl>
+    <p class="regla"><strong>No existe herramienta para pagar y la IA nunca decide montos.</strong></p>
+    <p><a href="https://github.com/JaavRJ/hackatonmexico_aura">Revisar el código en GitHub</a></p>
+  </div>
+</section>
+</main>
+
+<footer class="ancho">
+  <p>AURA · Hackatón México 2026</p>
+  <p><a href="#contenido">Volver arriba</a></p>
+</footer>
+
+<script>
+  // Pegar aquí las URL finales. Mientras VIDEO esté vacío, el botón principal lleva a los 3 pasos.
+  var VIDEO = "";
+  var APK = "";
+  if (VIDEO) document.querySelectorAll("[data-video]").forEach(function (a) {
+    a.href = VIDEO;
+    a.querySelector("span").textContent = "Ver video de 3 min";
+  });
+  if (APK) document.querySelectorAll("[data-apk]").forEach(function (a) { a.href = APK; });
+</script>
+</body>
+</html>
