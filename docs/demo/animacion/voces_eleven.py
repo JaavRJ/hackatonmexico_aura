@@ -35,6 +35,11 @@ LINEAS = [
     ("11_reglas", "narra", "Laura pone las reglas. Lo que se pasa, le pide permiso.", 0.3),
     ("11b_negocios", "narra", "Cualquier negocio cobra desde el navegador, sin terminal.", 0.3),
     ("12_cierre", "roberto", "Un toque... ¡y AURA hace el resto!", 0.7),
+    # v2 (intro de ~45 s y cierre de ~15 s): narradora por encima de la historia
+    ("20_casa", "narra", "Roberto cuenta sus monedas. Hoy le toca ir por tortillas a la tiendita de Don Pepe.", 0.3),
+    ("23_datos", "narra", "Solo del 15 al 21 por ciento de las personas de 60 años o más paga en digital, según la ENIF.", 0.3),
+    ("24_oficina", "narra", "Roberto y Sofi piden el pago en AURA. Laura aprueba con un toque. Don Pepe cobra. Con reglas: cien pesos al día.", 0.3),
+    ("30_cierre", "narra", "Roberto sigue con sus tortillas. Sofi, con su torta. Y Laura, de confianza, les guiña el ojo.", 0.4),
 ]
 
 
@@ -47,6 +52,8 @@ def clave():
     # el worktree vive en <padre>/hackatonmexico_aura-wt/<id>; el repo principal en <padre>/hackatonmexico_aura
     principal = os.path.join(os.path.dirname(os.path.dirname(raiz)), "hackatonmexico_aura")
     candidatos += [os.path.join(principal, ".env"), os.path.join(principal, "server", ".env")]
+    # worktree de PAY-030: el .env vive en el repo principal (ruta absoluta del usuario)
+    candidatos.append("C:/Users/javis/Desktop/hackatonmexico_aura/.env")
     for p in candidatos:
         if os.path.exists(p):
             for linea in open(p, encoding="utf-8-sig"):
@@ -107,7 +114,11 @@ def generar(solo_muestras=False):
                 continue
             vistos.add(quien)
             archivo = "muestra_" + quien
-        tts(voces[quien], texto, estilo, os.path.join(OUT, archivo + ".mp3"))
+        destino = os.path.join(OUT, archivo + ".mp3")
+        if os.path.exists(destino):  # ya generada: no gastar créditos otra vez
+            print("ya existe", os.path.basename(destino))
+            continue
+        tts(voces[quien], texto, estilo, destino)
 
 
 if __name__ == "__main__":

@@ -1,7 +1,13 @@
 """Pega las voces a los clips animados con el editor de video de Blender (sin ffmpeg aparte).
 
-Uso: blender -b -P mezcla.py -- --dir render
-Lee DIR/<escena>.mp4 y DIR/voces/*.wav; escribe DIR/<escena>_voz.mp4.
+Uso: blender -b -P mezcla.py -- --dir render/v2_clips [--out render/v2]
+Lee DIR/<clip>.mp4 (salida de escenas.py) y render/voces11/*.mp3 (ElevenLabs, junto a DIR).
+Escribe OUT/intro_voz.mp4 y OUT/cierre_voz.mp4 (1080x1920, 30 fps, con audio AAC).
+
+Cada secuencia pega los clips uno tras otro (cuadro de inicio de cada uno) y pone cada
+voz en el cuadro donde empieza. Los cuadros coinciden con los de escenas.py:
+  intro = casa 0 + tienda 150 + coope 480 + diagrama 830  (1430 cuadros, ~48 s)
+  cierre = cierre 0                                         (450 cuadros, 15 s)
 """
 import os
 import sys
@@ -9,33 +15,64 @@ import sys
 import bpy
 
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-DIR = os.path.abspath(ARGS[ARGS.index("--dir") + 1] if "--dir" in ARGS else "render")
 
-# escena -> [(wav, cuadro donde empieza)]; los cuadros coinciden con habla() en escenas.py
-PISTAS = {
-    "tienda": [("01_pepe", 18), ("02_roberto", 212)],
-    "coope": [("03_sofi", 52)],
-    "laura": [("04_pitch", 40)],
-    "cierre": [("12_cierre", 102)],
+
+def arg(name, default):
+    return ARGS[ARGS.index(name) + 1] if name in ARGS else default
+
+
+DIR = os.path.abspath(arg("--dir", "render/v2_clips"))
+OUT = os.path.abspath(arg("--out", DIR))
+VOCES = os.path.join(os.path.dirname(DIR), "voces11")
+FPS = 30
+
+# nombre de salida -> clips (clip, cuadro de inicio) y voces (archivo sin .mp3, cuadro de inicio)
+SECUENCIAS = {
+    "intro_voz": {
+        "clips": [("casa", 0), ("tienda", 150), ("coope", 480), ("diagrama", 830)],
+        "voces": [
+            ("20_casa", 15),        # narradora: Roberto cuenta sus monedas
+            ("01_pepe", 210),       # Don Pepe: pura transferencia
+            ("02_roberto", 320),    # Roberto: ¿Transfe... qué?
+            ("23_datos", 480),      # narradora: 15 a 21 % de 60+ paga en digital
+            ("03_sofi", 750),       # Sofi: ¿Y yo? ¡Ni cuenta tengo!
+            ("24_oficina", 840),    # narradora: cómo funciona AURA
+            ("04_pitch", 1130),     # narradora: pitch de AURA
+        ],
+    },
+    "cierre_voz": {
+        "clips": [("cierre", 0)],
+        "voces": [
+            ("30_cierre", 0),       # narradora: cierre
+            ("12_cierre", 240),     # Roberto: Un toque... ¡y AURA hace el resto!
+        ],
+    },
 }
 
 
-def mezclar(nombre, pistas):
-    video = os.path.join(DIR, nombre + ".mp4")
-    if not os.path.exists(video):
-        print("FALTA", video)
-        return
+def secuencia(nombre, clips, voces):
     sc = bpy.data.scenes.new(nombre)
-    sc.render.fps = 30
+    sc.render.fps = FPS
     sc.render.resolution_x, sc.render.resolution_y, sc.render.resolution_percentage = 1080, 1920, 100
     ed = sc.sequence_editor_create()
     tiras = ed.strips if hasattr(ed, "strips") else ed.sequences
-    mov = tiras.new_movie("v", video, channel=1, frame_start=1)
-    sc.frame_start, sc.frame_end = 1, mov.frame_final_end - 1
-    for i, (wav, f) in enumerate(pistas):
-        eleven = os.path.join(DIR, "voces11", wav + ".mp3")  # ElevenLabs si existe; si no, las de Windows
-        ruta = eleven if os.path.exists(eleven) else os.path.join(DIR, "voces", wav + ".wav")
-        tiras.new_sound(wav, ruta, channel=2 + i, frame_start=f)
+
+    fin = 0
+    for clip, f in clips:
+        ruta = os.path.join(DIR, clip + ".mp4")
+        if not os.path.exists(ruta):
+            sys.exit(f"FALTA {ruta}")
+        m = tiras.new_movie("v_" + clip, ruta, channel=1, frame_start=f + 1)
+        fin = max(fin, m.frame_final_end)
+
+    for i, (voz, f) in enumerate(voces):
+        ruta = os.path.join(VOCES, voz + ".mp3")
+        if not os.path.exists(ruta):
+            sys.exit(f"FALTA {ruta}")
+        s = tiras.new_sound(voz, ruta, channel=2 + i, frame_start=f + 1)
+        print(f"voz {voz}: empieza {f / FPS:.1f}s, dura {s.frame_final_duration / FPS:.1f}s", flush=True)
+
+    sc.frame_start, sc.frame_end = 1, fin - 1
     im = sc.render.image_settings
     if hasattr(im, "media_type"):
         im.media_type = "VIDEO"
@@ -44,10 +81,12 @@ def mezclar(nombre, pistas):
     ff.format, ff.codec, ff.constant_rate_factor = "MPEG4", "H264", "HIGH"
     ff.audio_codec, ff.audio_bitrate = "AAC", 192
     sc.render.use_sequencer = True
-    sc.render.filepath = os.path.join(DIR, nombre + "_voz.mp4")
+    os.makedirs(OUT, exist_ok=True)
+    sc.render.filepath = os.path.join(OUT, nombre + ".mp4")
+    bpy.context.window.scene = sc
     bpy.ops.render.render(animation=True, scene=sc.name)
-    print("OK", sc.render.filepath, flush=True)
+    print("OK", sc.render.filepath, f"({fin - 1} cuadros)", flush=True)
 
 
-for n, p in PISTAS.items():
-    mezclar(n, p)
+for n, cfg in SECUENCIAS.items():
+    secuencia(n, cfg["clips"], cfg["voces"])
