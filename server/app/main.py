@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import APIRouter, FastAPI
+from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from app import routers
@@ -35,6 +36,7 @@ async def lifespan(app: FastAPI):
 def create_app(static_dir: Path = STATIC_DIR) -> FastAPI:
     app = FastAPI(title="AURA Respaldo", lifespan=lifespan)
     include_routers(app)
+    app.add_api_route("/", lambda: RedirectResponse("/static/landing/"), include_in_schema=False)
     mcp = AuraMCP()
     app.state.mcp = mcp
     app.mount(MCP_MOUNT_PATH, mcp.asgi)
