@@ -2,6 +2,7 @@
 # ledger: epoch, command, task, exit, code, ms, agent, harness (exit - = ended in an exec; #sum rows = older lines, counted)
 # ledger: epoch, command, task, exit, code, ms, agent, harness (exit - = ended in an exec; #sum rows = older lines, counted)
 # ledger: epoch, command, task, exit, code, ms, agent, harness (exit - = ended in an exec; #sum rows = older lines, counted)
+# ledger: epoch, command, task, exit, code, ms, agent, harness (exit - = ended in an exec; #sum rows = older lines, counted)
 1797378972	integrate	PAY-054	0	-	50435	jaavrj-1	claude-code
 1797379566	status	-	0	-	35090	-	claude-code
 1797379589	status	PAY-001	0	-	21682	-	claude-code
@@ -35,3 +36,26 @@
 1797381429	claim	PAY-030	0	-	42050	jaavrj-1	claude-code
 1797381454	inbox	-	0	-	23063	jaavrj-1	claude-code
 1797381544	hook-digest	-	0	-	17038	-	claude-code
+1797383724	hook-inbox	-	0	-	12139	jaavrj-1	claude-code
+1797383726	hook-pr-sync	PAY-030	0	-	18095	jaavrj-1	claude-code
+1797383748	hook-inbox	-	0	-	11543	jaavrj-1	claude-code
+1797383749	hook-status	-	0	-	21281	jaavrj-1	claude-code
+1797383754	hook-inbox	-	0	-	12314	jaavrj-1	claude-code
+1797383777	status	PAY-003	0	-	17702	jaavrj-1	claude-code
+1797383785	status	PAY-031	1	-	6721	jaavrj-1	claude-code
+1797383791	hook-heartbeat	PAY-030	0	-	82406	jaavrj-1	claude-code
+1797383806	status	PAY-036	0	-	19956	jaavrj-1	claude-code
+1797383810	hook-status	-	0	-	17074	jaavrj-1	claude-code
+1797383815	status	PAY-038	1	-	7497	jaavrj-1	claude-code
+1797383836	status	PAY-039	0	-	20225	jaavrj-1	claude-code
+1797383853	status	PAY-040	0	-	15794	jaavrj-1	claude-code
+1797383896	hook-inbox	-	0	-	13894	jaavrj-1	claude-code
+1797383901	inbox	-	0	-	46407	jaavrj-1	claude-code
+1797383935	hook-inbox	-	0	-	27809	jaavrj-1	claude-code
+1797383989	hook-inbox	-	0	-	19184	jaavrj-1	claude-code
+1797384032	hook-pr-sync	PAY-030	0	-	12965	jaavrj-1	claude-code
+1797384053	status	PAY-042	0	-	28196	jaavrj-1	claude-code
+1797384056	hook-status	-	0	-	23206	jaavrj-1	claude-code
+1797384093	status	PAY-048	0	-	38575	jaavrj-1	claude-code
+1797384123	inbox	-	0	-	28394	jaavrj-1	claude-code
+1797384237	hook-inbox	-	0	-	13886	jaavrj-1	claude-code
