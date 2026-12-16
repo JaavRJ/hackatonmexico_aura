@@ -46,3 +46,4 @@ Why: a reversible option after 15 min keeps work moving.
 - 1797373345 | PAY-051 | nombre via GET /negocios/{id} existente; limite.py y api.md sin cambios | Why: menos codigo
 - 1797376568 | PAY-054 | follow-up of PAY-024 by jaavrj-pii: GET /negocios/{id} publico sin celular ni CLABE | Why: same Paths, no scope change
 - 1797376939 | allow | JaavRJ | test change: PAY-054 | Why: el test exigia la fuga
+- 1797387204 | deadline lease/PAY-030/1797386440 | REQUIRES_RECOVERY | Claim kept; read the summary and use release --expired --read-summary. No work is deleted.
