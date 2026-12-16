@@ -65,8 +65,8 @@ def test_buscar_crear_y_consultar_estado(fake):
     negocios, hits, pedido, estado = _en_cliente(fn)
     assert negocios["negocios"] == [{"id": "don-pepe", "nombre": "Tiendita de Don Pepe"}]
     assert [p["id"] for p in hits["productos"]] == ["tortillas"]
-    assert pedido["total"] == 48.0 and pedido["qrString"]
-    assert estado == {"saleId": pedido["saleId"], "estado": "ABIERTO", "monto": 48.0}
+    assert pedido["total"] == 0.02 and pedido["qrString"]
+    assert estado == {"saleId": pedido["saleId"], "estado": "ABIERTO", "monto": 0.02}
 
 
 @pytest.mark.parametrize("args", [

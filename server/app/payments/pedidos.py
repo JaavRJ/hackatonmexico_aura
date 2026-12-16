@@ -14,7 +14,7 @@ NEGOCIOS: dict[str, dict] = {
     "don-pepe": {
         "nombre": "Tiendita de Don Pepe",
         "productos": [
-            {"id": "tortillas", "nombre": "Tortillas (1 kg)", "precio": 24.0},
+            {"id": "tortillas", "nombre": "Tortillas (1 kg)", "precio": 0.01},  # demo: cobro real de 1 centavo
             {"id": "frijol", "nombre": "Frijol negro (1 kg)", "precio": 38.0},
             {"id": "arroz", "nombre": "Arroz (1 kg)", "precio": 29.5},
             {"id": "leche", "nombre": "Leche entera (1 L)", "precio": 27.0},

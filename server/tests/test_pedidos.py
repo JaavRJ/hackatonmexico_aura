@@ -37,11 +37,11 @@ def test_buscar_por_texto_con_y_sin_negocio():
 def test_crear_calcula_total_con_catalogo_y_crea_cobro(fake):
     d = pedidos.crear("don-pepe", [{"id": "tortillas", "cantidad": 2}, {"id": "leche", "cantidad": 1}])
     assert set(d) == {"saleId", "idc", "qrString", "total", "items", "expira"}
-    assert d["total"] == 75.0
+    assert d["total"] == 27.02
     assert [i["id"] for i in d["items"]] == ["tortillas", "leche"]
     assert idc_from_qr_string(d["qrString"]) == d["idc"]
     cobro = caja.find_by_idc(d["idc"])
-    assert cobro is not None and cobro.comercio == "don-pepe" and cobro.monto == 75.0
+    assert cobro is not None and cobro.comercio == "don-pepe" and cobro.monto == 27.02
 
 
 def test_crear_producto_desconocido_422(fake):

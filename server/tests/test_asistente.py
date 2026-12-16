@@ -41,10 +41,10 @@ def _cliente_llm(respuestas, vistas):
 
 
 @pytest.mark.parametrize("texto,total,lineas", [
-    ("pide un kilo de tortillas a Don Pepe", 24.0, {"tortillas": 1}),
+    ("pide un kilo de tortillas a Don Pepe", 0.01, {"tortillas": 1}),
     ("Quiero dos leches y un pan dulce en la tiendita de don pepe", 89.0, {"leche": 2, "pan": 1}),
     ("compra 3 kilos de frijoles, huevo a Don Pepe", 166.0, {"frijol": 3, "huevo": 1}),
-    ("pide mis tortillas", 24.0, {"tortillas": 1}),
+    ("pide mis tortillas", 0.01, {"tortillas": 1}),
 ])
 def test_frase_determinista_crea_el_pedido(fake, texto, total, lineas):
     r = _pedir(texto)
@@ -86,7 +86,7 @@ def test_con_clave_el_llm_elige_y_el_total_sale_del_catalogo(fake, monkeypatch):
 def test_si_el_llm_falla_usa_el_camino_determinista(fake, monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "clave-de-prueba")
     r = _pedir("pide un kilo de tortillas a Don Pepe", _cliente_llm([], []))
-    assert r["pedido"]["total"] == 24.0
+    assert r["pedido"]["total"] == 0.01
 
 
 def test_el_llm_hace_cuatro_pasos_como_maximo(fake, monkeypatch):
@@ -101,5 +101,5 @@ def test_el_llm_hace_cuatro_pasos_como_maximo(fake, monkeypatch):
 def test_endpoint(fake, client):
     r = client.post("/api/asistente/pedido", json={"usuario": "sofi", "texto": "pide tortillas a Don Pepe"})
     assert r.status_code == 200
-    assert r.json()["pedido"]["total"] == 24.0
+    assert r.json()["pedido"]["total"] == 0.01
     assert r.json()["pedido"]["qrString"]
