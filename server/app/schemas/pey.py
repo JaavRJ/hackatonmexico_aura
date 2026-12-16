@@ -151,4 +151,8 @@ def idc_from_qr_string(qr_string: str) -> Optional[str]:
     if not isinstance(data, dict):
         return None
     idc = data.get("IDC") or data.get("idc")
+    if not idc:
+        # El QR real de pey anida el IDC: {"TYP":20,"ic":{"IDC":"..."},...}
+        ic = data.get("ic")
+        idc = ic.get("IDC") if isinstance(ic, dict) else None
     return idc if isinstance(idc, str) and idc else None
