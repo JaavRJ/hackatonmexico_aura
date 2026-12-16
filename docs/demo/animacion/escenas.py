@@ -6,8 +6,9 @@ Uso (desde cualquier carpeta):
 --stills  renderiza PNG de cuadros clave (para revisar rápido) en vez de los videos.
 --preview mitad de resolución y menos muestras.
 Cada escena sale como DIR/<shot>.mp4 (1080x1920, 30 fps, sin audio; las voces las pega mezcla.py).
-Intro = casa (150) + tienda (330) + coope (350) + diagrama (600) = 1430 cuadros (~48 s).
+Intro = casa (150) + tienda (360) + coope (360) + diagrama (480) = 1350 cuadros (45 s).
 Cierre = cierre (450 cuadros, 15 s).
+Los cuadros de cada diálogo (habla) coinciden con los de mezcla.py: la boca se mueve mientras suena la voz.
 """
 import math
 import os
@@ -153,7 +154,7 @@ def globo(name, body, loc, f_in, f_out, ancho=2.2, alto=0.7, size=0.26):
 
 
 def habla(p, f0, f1):
-    """Boca abre y cierra entre f0 y f1."""
+    """Boca abre y cierra entre f0 y f1 (f0..f1 = los cuadros que dura la voz)."""
     b = p["boca"]
     s0 = tuple(b.scale)
     for f in range(f0, f1, 4):
@@ -324,7 +325,7 @@ def escenario(pared, piso, letrero=None):
     w.node_tree.nodes["Background"].inputs[0].default_value = (0.9, 0.85, 0.8, 1)
     w.node_tree.nodes["Background"].inputs[1].default_value = 0.3
     sol = bpy.data.objects.new("sol", bpy.data.lights.new("sol", "SUN"))
-    sol.data.energy, sol.rotation_euler = 1.8, (math.radians(50), math.radians(-25), math.radians(20))
+    sol.data.energy, sol.rotation_euler = 2.4, (math.radians(50), math.radians(-25), math.radians(20))
     bpy.context.collection.objects.link(sol)
     area = bpy.data.objects.new("relleno", bpy.data.lights.new("relleno", "AREA"))
     area.data.energy, area.data.size, area.location = 250, 6, (-2, -6, 5)
@@ -366,7 +367,7 @@ def motor(sc, frames):
 
 def casa():
     """0:00-0:05 · Roberto cuenta sus monedas: hoy le toca ir por tortillas."""
-    escenario((0.95, 0.86, 0.70), (0.52, 0.36, 0.24))
+    escenario((0.98, 0.88, 0.62), (0.55, 0.38, 0.25))
     caja("mesa", (0.9, 0.3, 0.5), (1.3, 0.8, 1.0), mat((0.55, 0.32, 0.16), 0.7))
     r = roberto(-0.2)
     cam, _ = camara(loc=(0.0, -7.0, 1.6), mira=(0.3, 0, 1.6), lente=40)
@@ -386,7 +387,7 @@ def casa():
 
 
 def tienda():
-    """0:05-0:16 · Roberto llega; Don Pepe pide transferencia; el banco lo marea."""
+    """0:05-0:17 · Roberto llega; Don Pepe pide transferencia; el banco lo marea."""
     escenario((0.98, 0.88, 0.62), (0.55, 0.38, 0.25), "Solo transferencia")
     caja("mostrador", (0.75, 0.6, 0.55), (1.6, 0.8, 1.1), mat((0.55, 0.30, 0.15), 0.7))
     for i in range(6):
@@ -397,35 +398,37 @@ def tienda():
     celular(r, "d")
     cam, _ = camara(loc=(-1.4, -8.0, 1.6), mira=(-0.2, 0, 1.6), lente=40)
     key(cam, "location", 1, (-1.4, -8.0, 1.6))
-    key(cam, "location", 330, (-0.4, -7.4, 1.6))
+    key(cam, "location", 360, (-0.6, -7.4, 1.6))
     camina(r, 1, 60, 2.5)                       # Roberto entra a la tiendita
     gesto(r, "d", 95, -150)                     # saca el celular frente a la cara
-    respira(pp, 1, 330)
+    respira(pp, 1, 360)
     parpadea(pp, [40, 180])
-    globo("g_pepe", "Pura transferencia,\njefe", (0.2, -0.8, 2.95), 55, 125, ancho=2.0, alto=0.8, size=0.2)
-    habla(pp, 60, 120)
-    # pantallas del banco, una tras otra, sobre la cabeza de Roberto
-    globo("e1", "Token inválido", (-0.9, -0.9, 3.0), 100, 135, ancho=2.6, alto=0.7, size=0.2)
-    globo("e2", "Sesión expirada", (-0.9, -0.9, 3.0), 135, 170, ancho=2.6, alto=0.7, size=0.2)
-    globo("e3", "Ingresa tu CLABE", (-0.9, -0.9, 3.0), 170, 200, ancho=2.6, alto=0.7, size=0.2)
-    globo("g_rob", "¿Transfe... qué?\nYo nomás quiero\nmis tortillas", (-1.8, -0.8, 2.95), 165, 300,
-          ancho=2.6, alto=1.05, size=0.19)
-    habla(r, 170, 240)
+    # Don Pepe: 60-113 (voz de 1.8 s)
+    globo("g_pepe", "Pura transferencia,\njefe", (0.2, -0.8, 2.95), 55, 118, ancho=2.0, alto=0.8, size=0.2)
+    habla(pp, 60, 113)
+    # narradora: "Y el celular le escupe puros errores" (125-205) -> pantallas del banco
+    globo("e1", "Token inválido", (-0.9, -0.9, 3.0), 115, 145, ancho=2.6, alto=0.7, size=0.2)
+    globo("e2", "Sesión expirada", (-0.9, -0.9, 3.0), 145, 175, ancho=2.6, alto=0.7, size=0.2)
+    globo("e3", "Ingresa tu CLABE", (-0.9, -0.9, 3.0), 175, 210, ancho=2.6, alto=0.7, size=0.2)
+    # Roberto: 220-324 (voz de 3.5 s)
+    globo("g_rob", "¿Transfe... qué?\nYo nomás quiero\nmis tortillas", (-0.6, -0.8, 2.95), 215, 330,
+          ancho=2.4, alto=1.05, size=0.19)
+    habla(r, 220, 324)
     # se marea: palabras que giran alrededor de la cabeza
     cab = vacio("remolino", (-0.9, -0.6, 1.9))
     for i, w in enumerate(["TOKEN", "CLABE", "NIP", "?", "SPEI", "??", "Contraseña"]):
         t = texto(f"w{i}", w, (0, 0, 0), 0.2, mat((0.9, 0.1, 0.1) if "?" in w else (0.1, 0.2, 0.6), 0.5), cab)
-        for f in range(200, 331, 6):
-            a = i / 7 * 2 * math.pi + (f - 200) * 0.045
+        for f in range(205, 361, 6):
+            a = i / 7 * 2 * math.pi + (f - 205) * 0.045
             key(t, "location", f, (math.cos(a) * 0.6, -0.1 * math.sin(a), math.sin(a) * 0.45 + 0.55))
-        aparece(t, 205 + i * 5)
-    for f in range(200, 331, 8):  # Roberto tiembla
+        aparece(t, 210 + i * 5)
+    for f in range(205, 361, 8):  # Roberto tiembla
         key(r["cabeza"], "rotation_euler", f, (0, math.radians(6 if (f // 8) % 2 else -6), 0))
-    return 330
+    return 360
 
 
 def coope():
-    """0:16-0:27 · Cooperativa: los demás pagan con el celular; Sofi no tiene cuenta."""
+    """0:17-0:29 · Cooperativa: los demás pagan con el celular; Sofi no tiene cuenta."""
     escenario((0.70, 0.86, 0.98), (0.60, 0.60, 0.62), "Cooperativa escolar")
     caja("mesa", (0.75, 0.6, 0.5), (1.4, 0.8, 1.0), mat((0.75, 0.50, 0.30), 0.6))
     caja("torta", (0.75, 0.5, 1.1), (0.45, 0.3, 0.18), mat((0.85, 0.60, 0.30)))
@@ -437,26 +440,27 @@ def coope():
         gesto(c, "d", 10 + i * 12, -150)
         t = texto(f"pagado{i}", "PAGADO", (x, -0.6, 2.5), 0.22, mat((0.1, 0.6, 0.25), 0.4, 1.0))
         aparece(t, 40 + i * 12, 5)
-    respira(s, 1, 350)
+    respira(s, 1, 360)
     parpadea(s, [30, 200])
     for f in (60, 75):  # Sofi encoge los hombros
         brazo(s, "d", f, 40 if f == 60 else 0)
         brazo(s, "i", f, 40 if f == 60 else 0)
+    key(s["cabeza"], "rotation_euler", 115, (0, 0, 0))
+    key(s["cabeza"], "rotation_euler", 135, (0, math.radians(12), 0))
     key(s["cabeza"], "rotation_euler", 170, (0, 0, 0))
-    key(s["cabeza"], "rotation_euler", 190, (0, math.radians(12), 0))
-    key(s["cabeza"], "rotation_euler", 215, (0, 0, 0))
-    globo("g_sofi", "¿Y yo?\n¡Ni cuenta tengo!", (-0.9, -0.8, 2.6), 185, 300, ancho=2.0, alto=0.85, size=0.2)
-    habla(s, 190, 260)
-    return 350
+    # Sofi: 120-169 (voz de 1.6 s); la narradora habla antes (15-111) y después (190-353)
+    globo("g_sofi", "¿Y yo?\n¡Ni cuenta tengo!", (0.0, -0.8, 2.6), 115, 175, ancho=2.0, alto=0.85, size=0.2)
+    habla(s, 120, 169)
+    return 360
 
 
 def diagrama():
-    """0:27-0:47 · Cómo funciona: Roberto/Sofi -> AURA -> Laura aprueba -> Don Pepe cobra."""
-    escenario((0.93, 0.94, 0.97), (0.62, 0.62, 0.66))
-    caja("pizarron", (0, 2.85, 2.2), (7.4, 0.05, 3.6), mat((0.98, 0.98, 0.96), 0.8))
+    """0:29-0:45 · Cómo funciona: Roberto/Sofi -> AURA -> Laura aprueba -> Don Pepe cobra."""
+    escenario((0.98, 0.88, 0.62), (0.55, 0.38, 0.25))
+    caja("pizarron", (0, 2.85, 2.2), (8.0, 0.05, 3.6), mat((0.98, 0.98, 0.96), 0.8))
     dark = mat((0.05, 0.05, 0.08))
 
-    def nodo(nombre, body, x, z, w, h, col, size=0.2):
+    def nodo(nombre, body, x, z, w, h, col, size=0.3):
         b = caja(nombre + "_b", (x, 2.8, z), (w, 0.04, h), mat(col, 0.5))
         t = texto(nombre + "_t", body, (x, 2.76, z), size, dark, extr=0.005)
         return b, t
@@ -465,34 +469,34 @@ def diagrama():
         (x0, z0), (x1, z1) = p0, p1
         L = math.hypot(x1 - x0, z1 - z0)
         th = math.atan2(x1 - x0, z1 - z0)  # gira el cilindro (eje Z) hacia (dx, dz)
-        o = cilindro(nombre, ((x0 + x1) / 2, 2.75, (z0 + z1) / 2), 0.035, L, mat((0.15, 0.2, 0.35), 0.4), rot=(0, th, 0))
+        o = cilindro(nombre, ((x0 + x1) / 2, 2.75, (z0 + z1) / 2), 0.04, L, mat((0.15, 0.2, 0.35), 0.4), rot=(0, th, 0))
         aparece(o, f, 4)
 
     def moneda(nombre, a, b, f0, f1):
-        o = esfera(nombre, a, (0.12, 0.12, 0.12), mat((1.0, 0.8, 0.2), 0.2, 1.5))
+        o = esfera(nombre, a, (0.14, 0.14, 0.14), mat((1.0, 0.8, 0.2), 0.2, 1.5))
         key(o, "scale", f0 - 1, (0.001,) * 3)
-        key(o, "scale", f0, (0.12,) * 3)
+        key(o, "scale", f0, (0.14,) * 3)
         key(o, "location", f0, a)
         key(o, "location", f1, b)
-        key(o, "scale", f1, (0.12,) * 3)
+        key(o, "scale", f1, (0.14,) * 3)
         key(o, "scale", f1 + 1, (0.001,) * 3)
 
-    nA = nodo("a", "Roberto y\nSofi", -2.2, 2.2, 1.9, 0.95, (0.98, 0.80, 0.55))
-    nB = nodo("b", "AURA", 0, 2.2, 1.7, 1.0, (1.0, 0.80, 0.2), size=0.42)
-    nC = nodo("c", "Laura\naprueba", 2.2, 3.1, 1.9, 0.95, (0.70, 0.85, 1.0))
-    nD = nodo("d", "Don Pepe\ncobra", 2.2, 1.3, 1.9, 0.95, (1.0, 0.70, 0.45))
+    nA = nodo("a", "Roberto y\nSofi", -2.4, 2.2, 2.2, 1.2, (0.98, 0.80, 0.55))
+    nB = nodo("b", "AURA", 0, 2.2, 1.5, 1.2, (1.0, 0.80, 0.2), size=0.5)
+    nC = nodo("c", "Laura\naprueba", 2.4, 3.1, 2.2, 1.1, (0.70, 0.85, 1.0))
+    nD = nodo("d", "Don Pepe\ncobra", 2.4, 1.3, 2.2, 1.1, (1.0, 0.70, 0.45))
     for (b, t), f in ((nA, 10), (nB, 50), (nC, 80), (nD, 110)):
         aparece(b, f, 6)
         aparece(t, f, 6)
-    flecha("f_ab", (-1.25, 2.2), (-0.85, 2.2), 40)
-    flecha("f_bc", (0.6, 2.6), (1.25, 3.0), 120)
-    flecha("f_bd", (0.6, 1.8), (1.25, 1.4), 180)
-    moneda("m1", (-2.2, 2.7, 2.2), (0, 2.7, 2.2), 60, 100)     # pide el pago
-    moneda("m2", (0, 2.7, 2.2), (2.2, 2.7, 3.1), 130, 170)     # llega a Laura
-    moneda("m3", (0, 2.7, 2.2), (2.2, 2.7, 1.3), 190, 230)     # Don Pepe cobra
-    ok_c = texto("ok_c", "APROBADO", (2.2, 2.76, 3.8), 0.2, mat((0.1, 0.6, 0.25), 0.4, 1.0))
+    flecha("f_ab", (-1.3, 2.2), (-0.75, 2.2), 40)
+    flecha("f_bc", (0.75, 2.5), (1.3, 3.0), 120)
+    flecha("f_bd", (0.75, 1.9), (1.3, 1.4), 180)
+    moneda("m1", (-2.4, 2.7, 2.2), (0, 2.7, 2.2), 60, 100)     # pide el pago
+    moneda("m2", (0, 2.7, 2.2), (2.4, 2.7, 3.1), 130, 170)     # llega a Laura
+    moneda("m3", (0, 2.7, 2.2), (2.4, 2.7, 1.3), 190, 230)     # Don Pepe cobra
+    ok_c = texto("ok_c", "APROBADO", (2.4, 2.76, 3.95), 0.25, mat((0.1, 0.6, 0.25), 0.4, 1.0))
     aparece(ok_c, 175, 5)
-    ok_d = texto("ok_d", "COBRA $100", (2.2, 2.76, 0.6), 0.2, mat((0.85, 0.35, 0.05), 0.4, 1.0))
+    ok_d = texto("ok_d", "COBRA $100", (2.4, 2.76, 0.6), 0.25, mat((0.85, 0.35, 0.05), 0.4, 1.0))
     aparece(ok_d, 235, 5)
     # Laura en primer plano: saca el celular y aprueba
     l = laura(-1.3, esc=0.8)
@@ -500,13 +504,12 @@ def diagrama():
     celular(l, "d", (1.0, 0.85, 0.3))
     gesto(l, "d", 140, -150)
     parpadea(l, [200, 330])
-    globo("regla", "Regla: $100 al día", (-0.3, -1.2, 1.3), 300, 580, ancho=2.8, alto=0.7, size=0.22)
-    slogan = texto("slogan", "Alguien de confianza paga por ti", (0, 2.76, 3.85), 0.2, dark)
-    aparece(slogan, 480, 6)
-    cam, _ = camara(loc=(0, -10.5, 2.2), mira=(0, 2.9, 2.2), lente=38)
-    key(cam, "location", 1, (0, -10.5, 2.2))
-    key(cam, "location", 600, (0.6, -9.5, 2.2))
-    return 600
+    globo("regla", "Regla: $100 al día", (-0.3, -1.2, 1.1), 300, 470, ancho=3.0, alto=0.7, size=0.22)
+    # narración explicativa 15-199 y pitch 215-471 (voz de 8.5 s); la marca aparece con el pitch
+    slogan = texto("slogan", "Alguien de confianza paga por ti", (0, 2.76, 3.95), 0.22, dark)
+    aparece(slogan, 215, 6)
+    camara(loc=(0, -10.5, 2.2), mira=(0, 2.9, 2.2), lente=32)
+    return 480
 
 
 def cierre():
@@ -533,9 +536,10 @@ def cierre():
     guino(l, 330)
     parpadea(r, [110, 220])
     parpadea(s, [130, 240])
-    globo("g_fin", "Un toque...\n¡y AURA hace el resto!", (-0.2, -0.8, 2.95), 230, 400, ancho=2.6, alto=0.95, size=0.2)
-    habla(r, 240, 330)
-    logo = texto("aura2", "AURA", (0.4, -0.8, 3.85), 0.8, mat((1.0, 0.78, 0.15), 0.3, 1.5), extr=0.06)
+    # Roberto: 240-318 (voz de 2.6 s)
+    globo("g_fin", "Un toque...\n¡y AURA hace el resto!", (-0.2, -0.8, 2.7), 230, 400, ancho=2.6, alto=0.95, size=0.2)
+    habla(r, 240, 318)
+    logo = texto("aura2", "AURA", (0.4, -0.8, 3.85), 1.2, mat((1.0, 0.70, 0.05), 0.35, 0.6), extr=0.08)
     aparece(logo, 380, 8)
     fin = texto("fin", "Hackatón México 2026 - CoDi con pey", (0.4, -0.8, 0.45), 0.2, mat((1, 1, 1), 0.5, 0.6))
     aparece(fin, 400, 6)

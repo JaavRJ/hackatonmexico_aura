@@ -35,11 +35,14 @@ LINEAS = [
     ("11_reglas", "narra", "Laura pone las reglas. Lo que se pasa, le pide permiso.", 0.3),
     ("11b_negocios", "narra", "Cualquier negocio cobra desde el navegador, sin terminal.", 0.3),
     ("12_cierre", "roberto", "Un toque... ¡y AURA hace el resto!", 0.7),
-    # v2 (intro de ~45 s y cierre de ~15 s): narradora por encima de la historia
-    ("20_casa", "narra", "Roberto cuenta sus monedas. Hoy le toca ir por tortillas a la tiendita de Don Pepe.", 0.3),
-    ("23_datos", "narra", "Solo del 15 al 21 por ciento de las personas de 60 años o más paga en digital, según la ENIF.", 0.3),
-    ("24_oficina", "narra", "Roberto y Sofi piden el pago en AURA. Laura aprueba con un toque. Don Pepe cobra. Con reglas: cien pesos al día.", 0.3),
-    ("30_cierre", "narra", "Roberto sigue con sus tortillas. Sofi, con su torta. Y Laura, de confianza, les guiña el ojo.", 0.4),
+    # v3 (guion de una sola historia, tono casual; los nombres nuevos evitan reusar audios viejos)
+    ("20b_casa", "narra", "Roberto cuenta sus monedas. Hoy le toca ir por tortillas.", 0.3),
+    ("02b_roberto", "roberto", "¿Transfe... qué? Yo nomás quiero mis tortillas.", 0.7),
+    ("21_errores", "narra", "Y el celular le escupe puros errores.", 0.3),
+    ("22_coope", "narra", "Y en la cooperativa, todos pagan con el celular.", 0.3),
+    ("23b_datos", "narra", "Solo 15 a 21 por ciento de los de 60 o más paga en digital, según la ENIF.", 0.3),
+    ("24b_oficina", "narra", "Roberto y Sofi piden. Laura aprueba con un toque. Don Pepe cobra.", 0.3),
+    ("30b_cierre", "narra", "Roberto con sus tortillas, Sofi con su torta, y Laura guiñando el ojo.", 0.4),
 ]
 
 

@@ -6,7 +6,7 @@ Escribe OUT/intro_voz.mp4 y OUT/cierre_voz.mp4 (1080x1920, 30 fps, con audio AAC
 
 Cada secuencia pega los clips uno tras otro (cuadro de inicio de cada uno) y pone cada
 voz en el cuadro donde empieza. Los cuadros coinciden con los de escenas.py:
-  intro = casa 0 + tienda 150 + coope 480 + diagrama 830  (1430 cuadros, ~48 s)
+  intro = casa 0 + tienda 150 + coope 510 + diagrama 870  (1350 cuadros, 45 s)
   cierre = cierre 0                                         (450 cuadros, 15 s)
 """
 import os
@@ -29,21 +29,23 @@ FPS = 30
 # nombre de salida -> clips (clip, cuadro de inicio) y voces (archivo sin .mp3, cuadro de inicio)
 SECUENCIAS = {
     "intro_voz": {
-        "clips": [("casa", 0), ("tienda", 150), ("coope", 480), ("diagrama", 830)],
+        "clips": [("casa", 0), ("tienda", 150), ("coope", 510), ("diagrama", 870)],
         "voces": [
-            ("20_casa", 15),        # narradora: Roberto cuenta sus monedas
+            ("20b_casa", 15),       # narradora: Roberto cuenta sus monedas
             ("01_pepe", 210),       # Don Pepe: pura transferencia
-            ("02_roberto", 320),    # Roberto: ¿Transfe... qué?
-            ("23_datos", 480),      # narradora: 15 a 21 % de 60+ paga en digital
-            ("03_sofi", 750),       # Sofi: ¿Y yo? ¡Ni cuenta tengo!
-            ("24_oficina", 840),    # narradora: cómo funciona AURA
-            ("04_pitch", 1130),     # narradora: pitch de AURA
+            ("21_errores", 275),    # narradora: el celular escupe errores
+            ("02b_roberto", 370),   # Roberto: ¿Transfe... qué?
+            ("22_coope", 525),      # narradora: en la cooperativa todos pagan con celular
+            ("03_sofi", 630),       # Sofi: ¿Y yo? ¡Ni cuenta tengo!
+            ("23b_datos", 700),     # narradora: 15 a 21 % de 60+ paga en digital (ENIF)
+            ("24b_oficina", 885),   # narradora: Roberto y Sofi piden, Laura aprueba, Don Pepe cobra
+            ("04_pitch", 1085),     # narradora: pitch de AURA
         ],
     },
     "cierre_voz": {
         "clips": [("cierre", 0)],
         "voces": [
-            ("30_cierre", 0),       # narradora: cierre
+            ("30b_cierre", 15),     # narradora: cierre
             ("12_cierre", 240),     # Roberto: Un toque... ¡y AURA hace el resto!
         ],
     },
