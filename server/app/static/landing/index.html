@@ -36,11 +36,11 @@
     <h1 id="t-portada">México ya paga en digital, <em>pero no&nbsp;todos.</em></h1>
     <p class="frase">Cualquier wallet te deja pagar. AURA deja que <strong>alguien de confianza pague por ti</strong>, con sus reglas, sin que tú abras un banco.</p>
     <div class="acciones">
-      <a class="boton principal" data-video href="#como">
+      <a class="boton principal" href="https://www.youtube.com/shorts/uqjARROIVMM">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>
-        <span>Ver cómo funciona</span>
+        <span>Ver video de 3 min</span>
       </a>
-      <a class="boton" data-apk href="https://github.com/JaavRJ/hackatonmexico_aura/releases/latest">Descargar APK · Android</a>
+      <a class="boton" href="https://github.com/JaavRJ/aura-pay-releases/releases/download/v1.0-hackaton/AURA-Pay-1.0.apk">Descargar APK · Android</a>
       <a class="boton" href="/static/caja/?comercio=don-pepe">Probar la caja</a>
     </div>
     <p class="lema">Un toque. AURA hace el resto.</p>
@@ -122,7 +122,7 @@
       <p class="para">Para quien paga</p>
       <h2 id="t-pay">AURA Pay</h2>
       <p>App para Android, con un modo Simple de alto contraste: menos cosas en pantalla y letras más grandes.</p>
-      <a class="boton" data-apk href="https://github.com/JaavRJ/hackatonmexico_aura/releases/latest">Descargar APK · Android</a>
+      <a class="boton" href="https://github.com/JaavRJ/aura-pay-releases/releases/download/v1.0-hackaton/AURA-Pay-1.0.apk">Descargar APK · Android</a>
       <div class="aviso">
         <svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.5v.01"/></g></svg>
         <p><strong>Solo Android.</strong> Al instalarlo, tu teléfono te pedirá permitir apps de orígenes desconocidos.</p>
@@ -154,9 +154,9 @@
 <section class="cierre ancho" aria-labelledby="t-cierre">
   <h2 id="t-cierre">Un toque.<br><em>AURA hace el resto.</em></h2>
   <div class="acciones">
-    <a class="boton principal" data-video href="#como">
+    <a class="boton principal" href="https://www.youtube.com/shorts/uqjARROIVMM">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>
-      <span>Ver cómo funciona</span>
+      <span>Ver video de 3 min</span>
     </a>
     <a class="boton" href="https://github.com/JaavRJ/hackatonmexico_aura">Código en GitHub</a>
   </div>
@@ -200,16 +200,5 @@
   <p><a href="#contenido">Volver arriba</a></p>
 </footer>
 
-<script>
-  // Pegar aquí las URL finales. Mientras VIDEO esté vacío, el botón principal lleva a los 3 pasos.
-  var VIDEO = "";
-  var APK = "";
-  if (VIDEO) document.querySelectorAll("[data-video]").forEach(function (a) {
-    a.href = VIDEO;
-    a.classList.add("con-video");
-    a.querySelector("span").textContent = "Ver video de 3 min";
-  });
-  if (APK) document.querySelectorAll("[data-apk]").forEach(function (a) { a.href = APK; });
-</script>
 </body>
 </html>
