@@ -1,5 +1,6 @@
 # ledger: epoch, command, task, exit, code, ms, agent, harness (exit - = ended in an exec; #sum rows = older lines, counted)
 # ledger: epoch, command, task, exit, code, ms, agent, harness (exit - = ended in an exec; #sum rows = older lines, counted)
+# ledger: epoch, command, task, exit, code, ms, agent, harness (exit - = ended in an exec; #sum rows = older lines, counted)
 1797378972	integrate	PAY-054	0	-	50435	jaavrj-1	claude-code
 1797379566	status	-	0	-	35090	-	claude-code
 1797379589	status	PAY-001	0	-	21682	-	claude-code
@@ -23,3 +24,9 @@
 1797379885	status	PAY-044	0	-	6062	-	claude-code
 1797379921	status	PAY-052	0	-	34692	-	claude-code
 1797379934	status	PAY-053	0	-	12688	-	claude-code
+1797380238	hook-digest	-	0	-	20804	-	claude-code
+1797380247	status	PAY-030	0	-	15956	-	claude-code
+1797380253	status	PAY-003	1	-	5633	-	claude-code
+1797380277	status	PAY-043	0	-	22243	-	claude-code
+1797380293	status	PAY-024	0	-	15340	-	claude-code
+1797380300	status	PAY-025	1	-	5585	-	claude-code
