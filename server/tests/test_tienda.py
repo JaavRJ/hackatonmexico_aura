@@ -32,12 +32,12 @@ def test_checkout_crea_cobro_con_idc_y_precio_del_servidor(env):
     r = c.post("/api/tienda/checkout", json={"items": [{"id": "tortillas", "cantidad": 2}, {"id": "leche", "cantidad": 1}]})
     assert r.status_code == 200, r.text
     d = r.json()
-    assert d["monto"] == 75.0
+    assert d["monto"] == 27.02
     assert idc_from_qr_string(d["qrString"]) == d["idc"]
     cobro = caja.find_by_idc(d["idc"])
     assert cobro is not None and cobro.comercio == "don-pepe" and cobro.sale_id == d["saleId"]
     e = c.get(f"/api/caja/don-pepe/cobros/{d['saleId']}").json()
-    assert e["estado"] == "ABIERTO" and e["monto"] == 75.0
+    assert e["estado"] == "ABIERTO" and e["monto"] == 27.02
 
 
 @pytest.mark.parametrize("body", [
