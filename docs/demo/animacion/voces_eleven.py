@@ -44,13 +44,17 @@ def clave():
         return k.strip()
     raiz = os.path.abspath(os.path.join(AQUI, "..", "..", ".."))
     candidatos = [os.path.join(raiz, ".env"), os.path.join(raiz, "server", ".env")]
-    principal = os.path.join(os.path.dirname(raiz), "hackatonmexico_aura")  # el worktree vive junto al repo
+    # el worktree vive en <padre>/hackatonmexico_aura-wt/<id>; el repo principal en <padre>/hackatonmexico_aura
+    principal = os.path.join(os.path.dirname(os.path.dirname(raiz)), "hackatonmexico_aura")
     candidatos += [os.path.join(principal, ".env"), os.path.join(principal, "server", ".env")]
     for p in candidatos:
         if os.path.exists(p):
-            for linea in open(p, encoding="utf-8"):
-                if linea.startswith("ELEVENLABS_API_KEY="):
-                    return linea.split("=", 1)[1].strip().strip('"')
+            for linea in open(p, encoding="utf-8-sig"):
+                linea = linea.strip().removeprefix("export ").strip()
+                if linea.startswith("ELEVENLABS_API_KEY"):
+                    k = linea.split("=", 1)[1].strip().strip('"').strip("'") if "=" in linea else ""
+                    if k:
+                        return k
     sys.exit("Falta ELEVENLABS_API_KEY (en .env o en el entorno).")
 
 
