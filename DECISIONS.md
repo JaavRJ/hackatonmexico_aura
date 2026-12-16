@@ -50,3 +50,4 @@ Why: a reversible option after 15 min keeps work moving.
 - 1797388100 | PAY-030 | voces de fabrica ElevenLabs; v2 de animacion en rama claude/wizardly-mahavira-564e77 (6adef9a) | Why: plan gratis no permite voces de biblioteca por API
 - 1797392228 | deadline freeze/event/1797388200 | FREEZE_DEMO_FIXES_ONLY | New claims only with Freeze-Allowed: yes; respect authorization.
 - 1797392228 | deadline lease/PAY-030/1797390800 | REQUIRES_RECOVERY | Claim kept; read the summary and use release --expired --read-summary. No work is deleted.
+- 1797397694 | deadline lease/PAY-030/1797395827 | REQUIRES_RECOVERY | Claim kept; read the summary and use release --expired --read-summary. No work is deleted.
