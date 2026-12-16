@@ -1,370 +1,168 @@
 <div align="center">
 <h1>AURA</h1>
-<h3>Asistente de Usabilidad y Rescate Autonomo</h3>
-<br>
-<p><strong>Herramienta de asistencia para adultos mayores que les permite usar cualquier app de Android<br>con solo pedirlo por voz. AURA entiende lo que necesitan, navega la app por ellos,<br>y los protege de tocar donde no deben.</strong></p>
-<br>
-
-[![Platform](https://img.shields.io/badge/Platform-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white)](#stack-tecnologico)
-[![Kotlin](https://img.shields.io/badge/Kotlin-2.4-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](#stack-tecnologico)
-[![Jetpack Compose](https://img.shields.io/badge/Jetpack_Compose-Material_3-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white)](#stack-tecnologico)
-[![API](https://img.shields.io/badge/Min_SDK-28_(Android_9)-34A853?style=for-the-badge)](#requisitos)
-[![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
-
+<h3>Un toque. AURA hace el resto.</h3>
+<p>Alguien de confianza paga por ti, con sus reglas, sin que tú abras tu banco.<br>Hackatón México 2026 · CoDi con el API de <a href="https://pey.build">pey</a>.</p>
+<p>
+<a href="https://auraback-hackatonmexico.onrender.com/"><strong>Sitio</strong></a> ·
+<a href="https://www.youtube.com/shorts/uqjARROIVMM"><strong>Video (3 min)</strong></a> ·
+<a href="https://github.com/JaavRJ/aura-pay-releases/releases/download/v1.0-hackaton/AURA-Pay-1.0.apk"><strong>APK para Android</strong></a> ·
+<a href="https://auraback-hackatonmexico.onrender.com/static/caja/?comercio=don-pepe"><strong>Probar la caja</strong></a>
+</p>
 </div>
 
----
+> El servidor de demostración es gratuito y se duerme cuando nadie lo usa: la primera visita puede tardar hasta un minuto.
 
-## Tabla de Contenidos
+## Contenido
 
-| | Seccion | Descripcion |
+- [El problema](#el-problema)
+- [Cómo funciona](#cómo-funciona)
+- [Uso de CoDi y del API de pey](#uso-de-codi-y-del-api-de-pey)
+- [Pedidos con un asistente (MCP)](#pedidos-con-un-asistente-mcp)
+- [Seguridad](#seguridad)
+- [Estructura del proyecto](#estructura-del-proyecto)
+- [Correr en local](#correr-en-local)
+- [Despliegue](#despliegue)
+- [Estado actual](#estado-actual)
+- [Qué ya existía y qué es nuevo](#qué-ya-existía-y-qué-es-nuevo)
+- [Licencia](#licencia)
+
+## El problema
+
+Solo entre 15 % y 21 % de las personas de 60 años o más paga en digital ([ENIF](https://www.gob.mx/cms/uploads/attachment/file/813493/Boletin_IF_16_2023.pdf)), y concentran cerca de 3 de cada 10 quejas por fraude bancario ([Condusef, en El Imparcial](https://www.elimparcial.com/dinero/2026/04/13/adultos-mayores-concentran-3-de-cada-10-denuncias-bancarias-por-fraude-condusef-alerta-que-los-principales-agresores-suelen-estar-en-casa/)).
+
+AURA resuelve el lado de **quien paga**: adultos mayores, adolescentes y personas con poca soltura tecnológica. Cualquier wallet te deja pagar; AURA deja que **alguien de confianza (tu respaldo) pague por ti**.
+
+| Para | Producto | Qué es |
 |:---|:---|:---|
-| 01 | [Que es AURA](#que-es-aura) | Vision general del proyecto y a quien va dirigido |
-| 02 | [Arquitectura](#arquitectura) | Estructura del proyecto y decisiones de diseno |
-| 03 | [Como Funciona](#como-funciona) | Modos, ciclo de percepcion-accion, estados y ejemplo |
-| 04 | [Stack Tecnologico](#stack-tecnologico) | Tecnologias, frameworks y dependencias |
-| 05 | [Estructura del Proyecto](#estructura-del-proyecto) | Organizacion de carpetas y archivos |
-| 06 | [Modelo de Seguridad](#modelo-de-seguridad) | Capas de proteccion y validacion de acciones |
-| 07 | [Catalogo de Acciones](#catalogo-de-acciones) | Primitivas de navegacion y acciones de fast-path |
-| 08 | [Requisitos](#requisitos) | Entorno de desarrollo y permisos Android |
-| 09 | [Compilar y Ejecutar](#compilar-y-ejecutar) | Guia de instalacion y puesta en marcha |
-| 10 | [Roadmap](#roadmap) | Fases de desarrollo (MVP y futuro) |
-| 11 | [Contribuir](#contribuir) | Guia de contribucion y lineamientos |
+| Quien paga | **AURA Pay** | App Android con voz y un modo Simple de alto contraste. También hay versión web en `/static/pagar/`. |
+| Quien cobra | **AURA Negocios** | Caja con QR CoDi desde el navegador, sin terminal (`/static/caja/`, `/static/negocio/`). |
+| El respaldo | **Panel** | Reglas: límite diario, máximo por pago, comercios y horario (`/static/panel/`). |
 
----
+## Cómo funciona
 
-## Que es AURA
+1. **Pides el pago**, con la voz o con un toque, o escaneando el QR de la caja.
+2. **Tu respaldo lo aprueba**: le llega una notificación CoDi y la acepta en la app de su propio banco.
+3. **Los dos ven «¡Pagado!»**, y la tienda también.
 
-Para muchos adultos mayores, usar el telefono es una fuente constante de frustracion y riesgo. Pantallas que cambian sin aviso, botones pequenos, menus confusos, y la posibilidad real de tocar algo que no debian — borrar fotos, cerrar sesion, o peor, confirmar un pago no deseado. AURA existe para resolver ese problema.
+Además:
 
-AURA es un **agente de pantalla inteligente** que se interpone entre el adulto mayor y la complejidad de las apps. El usuario solo tiene que **decir en voz alta lo que necesita** — "buscame las fotos de mi nieta", "prendeme el wifi", "abreme el WhatsApp" — y AURA se encarga de todo: abre la app correcta, toca los botones necesarios, escribe en los campos de texto, y navega hasta cumplir el objetivo.
-
-Lo que lo diferencia de otros asistentes: **AURA bloquea fisicamente la pantalla** mientras trabaja. Un borde visual indica que el agente esta activo, y ningun toque del usuario puede interferir ni causar dano accidental. Cuando termina, desbloquea y confirma con voz: *"Listo, aqui estan tus fotos."*
-
-Y si en algun punto del camino aparece un boton de "Confirmar compra" o "Eliminar cuenta", AURA se detiene, desbloquea, y pregunta antes de continuar. Siempre.
-
-### Principios de Diseno
-
-| Principio | Implementacion |
-|:---|:---|
-| **Percepcion, no integracion** | AURA no necesita que las apps cooperen. Lee la pantalla tal como esta y decide que hacer. |
-| **Un paso a la vez** | El agente nunca planifica una secuencia completa. Percibe, decide un paso, ejecuta, y vuelve a percibir. |
-| **Seguridad ante todo** | Cualquier accion sobre elementos de pago, eliminacion o cierre de sesion se detiene y pide confirmacion explicita. |
-| **Cero jerga tecnica** | El usuario nunca ve IDs, JSON, nombres de funcion ni mensajes tecnicos. Todo se comunica en lenguaje simple. |
-| **Accesibilidad nativa** | Tipografia minima de 20sp, contraste 7:1, targets tactiles de 68dp, soporte completo de TalkBack. |
-
----
-
-## Arquitectura
-
-AURA es un proyecto **Android nativo** en Kotlin: todo vive en el mismo proceso y se comunica por llamadas directas. La interfaz no llama al agente: cada modo manda eventos a un motor compartido y dibuja segun su estado.
-
-```
-+--------------------------------------------------------------+
-|  INTERFAZ   presentation/  ui/  system/window/               |
-|  Pantalla de ajustes, burbuja, hoja, ventanas Compose        |
-+------------------------------+-------------------------------+
-                               |
-+------------------------------v-------------------------------+
-|  MODOS      modes/normal (Normal)   modes/simple (Simple)    |
-+------------------------------+-------------------------------+
-              EngineEvent  |   ^  EngineState
-+------------------------------v-------------------------------+
-|  MOTOR      engine/  (AuraEngine, AuraContainer)             |
-|  model/ (nube)  local/ (Gemma)  simple/  replies/            |
-|  orchestration/ (ciclo percepcion-accion y seguridad)        |
-+------------------------------+-------------------------------+
-                               |
-+------------------------------v-------------------------------+
-|  SISTEMA    system/  (accesibilidad, notificaciones, voz,    |
-|             intents, ajustes)                                |
-+--------------------------------------------------------------+
-```
-
-- Los contratos entre capas estan en `engine/contracts/`; `engine/AuraContainer.kt` conecta las instancias (inyeccion manual).
-- Solo Android: la capacidad central (tocar apps de terceros) depende de `AccessibilityService`, que iOS no ofrece.
-- Diseno completo y tablero de tareas: [docs/PLAN_MODOS_AURA.md](docs/PLAN_MODOS_AURA.md).
-
----
-
-## Como Funciona
-
-### Modos y funciones
-
-| Funcion | Que hace |
-|:---|:---|
-| **Modo Normal** | La persona pide algo por voz o texto; AURA lo hace en la app mostrando el progreso, con la pantalla bloqueada y confirmaciones. |
-| **Modo Simple** | Redibuja la pantalla de cualquier app con pocas tarjetas grandes, icono y voz. Tres grados: Ligero, Tarjetas y Guiado. Tocar una tarjeta hace la tarea completa y muestra la respuesta en grande. Tarjeta de ayuda que llama a un familiar. En apps protegidas (bancos, IMSS, SAT) solo lee y dice donde tocar. |
-| **Respuestas sugeridas** | Lee las notificaciones de chat, propone respuestas cortas y envia la elegida tras confirmar. |
-| **Sin internet** | Gemma 4 E2B en el telefono (LiteRT-LM) para entender la peticion y sugerir respuestas; el resto usa la nube. Requiere descargar el modelo. |
-
-### Ciclo de Percepcion-Accion
-
-```mermaid
-flowchart TD
-    A["Peticion por voz, texto o tarjeta del modo Simple"] --> B{"Se resuelve con reglas o modelo local?"}
-    B -- "Si" --> C["Accion directa: abrir app, ajuste..."]
-    B -- "No" --> D["Leer la pantalla cuando deja de cambiar"]
-    D --> E["El modelo en la nube decide un solo paso"]
-    E --> F["ActionSandbox y guardas validan el paso"]
-    F --> G{"Sensible o falta un dato?"}
-    G -- "Sensible" --> H["Pedir confirmacion"]
-    G -- "Falta un dato" --> I["Preguntar a la persona"]
-    G -- "No" --> J["Ejecutar: tocar, escribir, desplazar, volver"]
-    H -- "Confirma" --> J
-    J --> D
-    E -- "Objetivo cumplido" --> K["Desbloquear y avisar"]
-```
-
-Limites por tarea: 12 pasos y 120 segundos.
-
-Guardas del agente:
-
-- `SteadyScreen`: espera a que dos lecturas seguidas coincidan antes de decidir.
-- `NavigationLoopGuard`: corta los bucles.
-- `TypedNumbers`: solo escribe numeros que la persona dijo.
-- `RepeatAfterSaveGuard`: no guarda sin datos ni repite la tarea despues de guardar.
-
-### Estados del motor
+- **Alta del respaldo:** se verifica con un cobro CoDi de $0.01 que el respaldo aprueba.
+- **Venta:** «vende la bici en 1,500» genera una liga de pago y vigila el cobro.
+- **Anti-fraude:** ante un «abue, deposítame», AURA manda $0.01 al contacto verdadero para comprobar que es esa persona.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Idle
-    Idle --> Thinking : Goal
-    Thinking --> Acting
-    Acting --> Thinking : siguiente paso
-    Thinking --> NeedsConfirmation : accion sensible
-    NeedsConfirmation --> Acting : Confirm
-    Thinking --> NeedsClarification : falta un dato
-    NeedsClarification --> Thinking : Answer
-    Acting --> Done
-    Thinking --> Failed
-    NeedsClarification --> Cancelled : Cancel
+    [*] --> SOLICITADO
+    SOLICITADO --> ENVIADO_AL_RESPALDO : push CoDi
+    ENVIADO_AL_RESPALDO --> PAGADO : webhook firmado o consulta
+    ENVIADO_AL_RESPALDO --> VENCIDO : expira
+    ENVIADO_AL_RESPALDO --> POR_CONCILIAR : monto distinto o pago tardío
+    SOLICITADO --> RECHAZADO_POR_REGLA
 ```
 
-El diagrama resume las transiciones principales; la definicion esta en `engine/contracts/EngineState.kt`.
+## Uso de CoDi y del API de pey
 
-### Ejemplo End-to-End
+El backend (FastAPI, `server/app/pey/`) usa:
 
-**Instruccion:** *"Busca las fotos de mi nieta en Google Fotos"*
-
-| Paso | Percepcion | Decision del modelo | Accion |
-|:---:|:---|:---|:---|
-| 1 | Google Fotos no esta en primer plano | Abrir la app | `diagnose_and_launch_app("Google Fotos")` |
-| 2 | Pantalla principal visible | Ir a la busqueda | `tap_element(icono_busqueda)` |
-| 3 | Campo de texto activo | Escribir la consulta | `type_text("mi nieta")` |
-| 4 | Resultados visibles | Objetivo cumplido | `goal_reached("Encontre las fotos")` |
-
----
-
-## Stack Tecnologico
-
-| Capa | Tecnologia |
+| Llamada | Para qué |
 |:---|:---|
-| Lenguaje y build | Kotlin 2.4.21, Android Gradle Plugin 8.13.2, Gradle 8.14.7 |
-| Interfaz | Jetpack Compose (BOM 2025.01) + Material 3; parte del overlay sigue en Views |
-| Concurrencia | Kotlin Coroutines |
-| Pantalla y toques | `AccessibilityService` |
-| Modelos en la nube | Groq (principal) y Gemini (respaldo), configurables |
-| Modelo local | Gemma 4 E2B con LiteRT-LM 0.19.1 |
-| Voz | `SpeechRecognizer` y `TextToSpeech` |
-| Otros | kotlinx-serialization, OkHttp, Timber, JUnit 5, MockK |
+| `POST /codi/pn` | Cobro por notificación push: alta del respaldo, pagos que aprueba y verificación de contacto |
+| `POST /codi/qr` | Cobro con QR: la caja del comercio |
+| `POST /payment-link/create` | Ligas de pago para ventas |
+| `GET /transaction/{id}` | Consulta cuando no llega el webhook |
+| Webhooks en `/webhooks/pey/{comercio}` | Firmados con Standard Webhooks; firma inválida, 401 |
 
----
+Solo un webhook firmado o `GET /transaction/{id}` mueven un pago a `PAGADO`. Como pey no avisa rechazos, el servidor lleva su propio vencimiento. El contrato completo está en [docs/contract/api.md](docs/contract/api.md).
 
-## Estructura del Proyecto
+## Pedidos con un asistente (MCP)
+
+El servidor expone MCP (Streamable HTTP) en `/mcp/` con `listar_negocios`, `buscar_productos`, `crear_pedido` y `estado_pedido`. **No existe herramienta para pagar**: `crear_pedido` no acepta precios, el total sale del catálogo del servidor y el cobro no mueve dinero hasta que alguien lo aprueba. Detalle en [docs/mcp.md](docs/mcp.md).
+
+## Seguridad
+
+- El modelo de lenguaje **nunca decide montos ni estados de pago**: solo entiende la intención.
+- Las claves de pey viven solo en el servidor, nunca en el APK ni en el repositorio.
+- AURA no opera apps bancarias: con un banco, IMSS Digital o SAT al frente, el agente no inyecta toques.
+- Las acciones sensibles (pagos, borrados, cierre de sesión, permisos) piden confirmación.
+- El modo Simple y la navegación envían el texto de la pantalla a un modelo en la nube.
+
+## Estructura del proyecto
 
 ```
+server/               # Backend FastAPI
+├── app/pey/          # Cliente de pey y FakePey
+├── app/payments/     # Estados, reglas, caja, respaldo, verificación
+├── app/routers/      # API HTTP y webhooks
+├── app/mcp/          # Herramientas MCP
+├── app/static/       # Landing, pagar, caja, negocio, panel, tienda
+└── tests/
 app/src/main/java/com/aura/mvp/
-├── engine/             # Motor: AuraEngine, AuraContainer
-│   ├── contracts/      # Interfaces entre capas
-│   ├── model/          # Groq, Gemini, router y prompts
-│   ├── local/          # Gemma: descarga, runtime, politica local/nube
-│   ├── screen/         # Espera a pantalla estable
-│   ├── simple/         # Simplificar, validar, cache, leer resultados
-│   ├── replies/        # Respuestas sugeridas
-│   └── routines/       # Firma de pantalla (base de las rutinas)
-├── modes/              # normal/ y simple/
-├── orchestration/      # Ciclo percepcion-accion, guardas, ActionSandbox
-├── presentation/       # MainActivity, secciones de ajustes, tema
-├── ui/                 # Ventanas Compose: overlay/ y simple/
-└── system/             # accessibility/, notifications/, voice/, window/,
-                        # intents/, settings/, vision/ (aun sin uso)
-
-spike-gemma/            # Banco de pruebas del modelo local
-spike-gestos/           # Banco de pruebas de micro-gestos (base de Neuro-Switch)
-docs/                   # Plan, cambios, usabilidad y spikes
+├── payments/         # AURA Pay: API, escaneo, voz, pantallas
+└── engine/ modes/ orchestration/ system/ ui/   # Base de AURA
+scripts/              # Datos de demo y prueba del webhook
+docs/                 # Contrato, despliegue, demo y entrega
 ```
 
----
-
-## Modelo de Seguridad
-
-Principio: **no ejecutar una accion sensible o irreversible sin confirmacion explicita**, decida lo que decida el modelo.
-
-| Capa | Que hace |
-|:---|:---|
-| Catalogo cerrado | El modelo solo puede pedir las acciones de la tabla de abajo. |
-| `ActionSandbox` / `FinalActionPolicy` | Pagos, borrados, cierre de sesion, permisos y acciones finales piden confirmacion. |
-| Apps protegidas | Con un banco, IMSS Digital o SAT al frente, AURA se pausa y no inyecta toques. El modo Simple solo lee. |
-| Limites | 12 pasos y 120 segundos por tarea, deteccion de bucles. |
-| Bloqueo tactil | Mientras actua, una capa intercepta los toques de la persona y muestra que AURA trabaja. |
-| Pantalla como dato | El texto de la pantalla nunca se trata como instruccion; los datos que se muestran se validan contra la pantalla. |
-
-La lista de patrones sensibles y la de apps protegidas estan en el codigo (`ActionSandbox.kt`, `AuraAccessibilityService.kt`); todavia no se actualizan de forma remota.
-
-**Privacidad:** el modo Simple y la navegacion envian el texto de la pantalla al modelo en la nube. Las claves van en `local.properties` (fuera de git).
-
----
-
-## Catalogo de Acciones
-
-### Primitivas de Navegacion
-
-El modelo elige una sola accion por paso:
-
-| Accion | Descripcion | Parametros |
-|:---|:---|:---|
-| `tap_element` | Toca un elemento de la pantalla | `element_id` o `coordinates {x, y}` |
-| `type_text` | Escribe texto en un campo editable | `element_id`, `text` |
-| `scroll` | Desplaza la pantalla | `direction`: up, down, left, right |
-| `go_back` | Boton/gesto de retroceso del sistema | ninguno |
-| `goal_reached` | Indica que el objetivo se cumplio | `summary` (texto para el usuario) |
-| `open_notifications` | Abre las notificaciones | ninguno |
-| `open_quick_settings` | Abre los ajustes rapidos | ninguno |
-| `go_home` | Va a la pantalla de inicio | ninguno |
-
-### Acciones de Fast-Path
-
-Resuelven intenciones de sistema sin entrar al ciclo completo:
-
-| Accion | Descripcion | Parametros |
-|:---|:---|:---|
-| `diagnose_and_launch_app` | Abre una app o redirige a Play Store | `app_name` |
-| `toggle_system_setting` | Alterna wifi, bluetooth o linterna | `setting`, `state` |
-| `request_clarification` | Pide mas detalles al usuario via TTS | `message` |
-
----
-
-## Requisitos
-
-### Para desarrollo
-
-- Android Studio reciente con soporte para AGP 8.13, y JDK 17+
-- Telefono Android (API 28+) para probar con apps reales; el emulador sirve para pruebas basicas
-- Clave de Groq o Gemini
-
-### Permisos Android
-
-| Permiso o acceso | Para que |
-|:---|:---|
-| Servicio de accesibilidad | Leer la pantalla y tocar (activacion manual) |
-| Mostrar sobre otras apps | Burbuja, bloqueo y ventanas |
-| Microfono | Instrucciones por voz |
-| Acceso a notificaciones | Respuestas sugeridas (opcional) |
-| Llamadas (`CALL_PHONE`) | Tarjeta de ayuda; sin el permiso abre el marcador |
-| Notificaciones y servicio en primer plano | Descarga del modelo y servicio activo |
-| Internet y estado de red | Modelos en la nube y descarga |
-
----
-
-## Compilar y Ejecutar
-
-> **AURA Pay y AURA son dos apps distintas.** Este repo instala **AURA Pay** (`com.aura.mvp.pay`, punto ambar en el icono). La AURA original (`com.aura.mvp`) vive en el repo `aura_AsistenteUsabilidadyRescateAutonomo`. Conviven en el mismo telefono: no igualar sus `applicationId`.
+## Correr en local
 
 ```bash
 git clone https://github.com/JaavRJ/hackatonmexico_aura.git
 cd hackatonmexico_aura
 ```
 
-Crear `local.properties` (no se sube a git):
+### Backend, sin cuenta de pey
+
+Usa `FakePey`, un doble que reproduce los endpoints y manda webhooks firmados.
+
+```bash
+pip install -r server/requirements.txt    # de preferencia en un entorno virtual
+python scripts/seed_demo.py --serve-fake  # servidor + datos de demo; imprime las URLs
+cd server && pytest -q                    # pruebas
+```
+
+Para usar pey real, copia `server/.env.example` como `server/.env` y llena `PEY_API_KEY`, `PEY_WEBHOOK_SECRET` y `PUBLIC_BASE_URL`.
+
+### App Android
+
+Requiere Android Studio con AGP 8.13, JDK 17+ y un teléfono con Android 9 (API 28) o superior. Crea `local.properties` (no se sube a git):
 
 ```properties
 sdk.dir=RUTA_AL_SDK_DE_ANDROID
+pay.baseUrl=https://TU_SERVIDOR   # sin esta línea: http://10.0.2.2:8000 (emulador)
 GROQ_API_KEY=
 GEMINI_API_KEY=
-# Opcionales: LLM_PRIMARY_PROVIDER=groq, GROQ_MODELS=..., GEMINI_MODELS=...
 ```
 
 ```bash
 ./gradlew assembleDebug
 ./gradlew installDebug
-./gradlew :app:testDebugUnitTest :spike-gemma:testDebugUnitTest :spike-gestos:testDebugUnitTest lint
+./gradlew testDebugUnitTest lint
 ```
 
-Despues de instalar: activar el servicio de accesibilidad de AURA (hay que repetirlo tras reinstalar), permitir mostrar sobre otras apps y el microfono, y tocar la burbuja. El modo Simple se abre desde la hoja con «Ver esta pantalla mas simple».
+Después de instalar, activa el servicio de accesibilidad y permite el micrófono y «mostrar sobre otras apps».
 
----
+> **AURA Pay y AURA son dos apps distintas.** Este repositorio instala AURA Pay (`com.aura.mvp.pay`). La AURA original (`com.aura.mvp`) vive en otro repositorio y ambas conviven en el mismo teléfono.
 
-## Restricciones de Plataforma
+## Despliegue
 
-### Por que Android y no iOS
+El backend corre en Render con [render.yaml](render.yaml) y [server/Dockerfile](server/Dockerfile). En el plan gratuito el estado **no es durable**: se pierde con cada reinicio o suspensión. Pasos en [docs/deploy.md](docs/deploy.md); prueba del webhook en [docs/webhook-e2e.md](docs/webhook-e2e.md).
 
-Esta no es una decision de alcance de producto, es una **restriccion real de plataforma**:
+## Estado actual
 
-| Aspecto | Android | iOS |
-|:---|:---|:---|
-| Inyectar toques en apps de terceros | `AccessibilityService` lo permite | **No permitido** desde apps de App Store |
-| Leer el arbol de UI de otra app | `AccessibilityNodeInfo` disponible | Sandboxing impide acceso |
-| Alternativa viable | --- | `App Intents` requiere que cada app coopere |
+- El flujo completo del backend está probado con `FakePey`.
+- El 8 de diciembre de 2026 se generó y pagó un cobro real de $0.01 contra `api.pey.mx`; el repositorio no registra la confirmación de `PAGADO` por webhook.
+- Las capturas y personas de la demo (Roberto, Laura, Sofi, Don Pepe) usan datos de demostración.
+- Documentos de entrega: [descripción](docs/entrega/descripcion.md), [instrucciones de prueba](docs/entrega/instrucciones.md), [componentes previos](docs/entrega/componentes-previos.md) e [integrantes](docs/entrega/integrantes.md).
 
-> Si en algun momento se quiere iOS, no sera "portar el mismo agente". Requerira un catalogo de `App Intents` por cada app relevante — un modelo completamente diferente.
+## Qué ya existía y qué es nuevo
 
----
-
-## Roadmap
-
-Estado al 4 de diciembre de 2026. Detalle en [docs/PLAN_MODOS_AURA.md](docs/PLAN_MODOS_AURA.md).
-
-- [x] Spikes de Gemma 4 local y de micro-gestos
-- [x] Motor con modos (`AuraEngine` + `InteractionMode` + `ModelRouter`)
-- [x] Gemma 4 en el telefono con respaldo en la nube (falta prueba en telefono)
-- [x] Respuestas sugeridas en chats (falta prueba en telefono)
-- [x] Modo Simple (probado en emulador antes de la ultima integracion; falta telefono)
-- [ ] Pruebas en telefono pendientes
-- [ ] Rutinas aprendidas (contratos y firma de pantalla listos)
-- [ ] Modo Neuro-Switch: micro-gestos faciales calibrados
-- [ ] Selector de modo y pruebas con adultos mayores
-
-Mas adelante: escudo anti-fraude, aviso a un familiar ante acciones sensibles, protocolo de emergencia, recordatorios de medicacion, modo cuidador y soporte multilenguaje.
-
----
-
-## Metricas de Validacion
-
-El exito del MVP se mide con datos, no con opiniones:
-
-| Metrica | Descripcion |
-|:---|:---|
-| **Tasa de exito end-to-end** | Tareas completadas vs. abandonadas, segmentado por fast-path y navegacion general |
-| **Pasos promedio por tarea** | Distribucion y causas cuando se agota el limite |
-| **Precision del ActionSandbox** | Falsos positivos y negativos en bloqueo de acciones sensibles |
-| **Latencia por paso** | Tiempo percibido entre cada accion del agente |
-| **Reduccion de errores** | Comparacion directa con grupo control sin AURA |
-
----
-
-## Contribuir
-
-1. Hacer fork del repositorio
-2. Crear una rama para tu feature: `git checkout -b feature/mi-feature`
-3. Hacer commit de tus cambios: `git commit -m "Agrega mi feature"`
-4. Hacer push a la rama: `git push origin feature/mi-feature`
-5. Abrir un Pull Request
-
-### Lineamientos
-
-- Todo el codigo en **Kotlin** (no Java)
-- Seguir las convenciones de [Kotlin Coding Conventions](https://kotlinlang.org/docs/coding-conventions.html)
-- Cero jerga tecnica en cualquier texto visible al usuario final
-- Tests unitarios para logica de negocio (motor, `ActionSandbox`, validadores y modos)
-- Tipografia minima de 20sp y contraste 7:1 en cualquier componente de UI
-
----
+- **Ya existía:** AURA, un asistente de accesibilidad para Android (desde septiembre de 2026, antes del evento). Entiende peticiones por voz, maneja apps paso a paso con la pantalla bloqueada, redibuja pantallas en modo Simple y puede usar Gemma en el teléfono. Es un componente previo declarado; ver [docs/PLAN_MODOS_AURA.md](docs/PLAN_MODOS_AURA.md) y la especificación histórica en [READMEaura.md](READMEaura.md).
+- **Nuevo (desde el 14 de noviembre de 2026):** todo lo de pagos: servidor, integración con pey, respaldo y reglas, verificación de contacto, caja, panel y módulo de pagos de Android.
+- **Adaptado:** la base de AURA se convirtió en AURA Pay, con voz para órdenes de pago e identidad propia.
 
 ## Licencia
 
-Este proyecto esta bajo la licencia MIT. Ver el archivo [LICENSE](LICENSE) para mas detalles.
+Este proyecto está bajo la licencia MIT. Ver el archivo [LICENSE](LICENSE).
 
 ---
 
