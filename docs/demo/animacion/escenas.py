@@ -456,6 +456,8 @@ def render(shot):
             sc.render.filepath = os.path.join(OUT, f"{shot}_{f:04d}.png")
             bpy.ops.render.render(write_still=True)
         return
+    if hasattr(sc.render.image_settings, "media_type"):  # Blender 5+
+        sc.render.image_settings.media_type = "VIDEO"
     sc.render.image_settings.file_format = "FFMPEG"
     sc.render.ffmpeg.format = "MPEG4"
     sc.render.ffmpeg.codec = "H264"
