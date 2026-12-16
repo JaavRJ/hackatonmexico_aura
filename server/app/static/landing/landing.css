@@ -40,6 +40,8 @@ nav a{display:inline-block;padding-block:.65rem;align-items:center;min-height:48
   border:2px solid var(--ink);border-radius:999px;color:var(--ink);font-weight:700;font-size:1.2rem;line-height:1.2;text-align:center;text-decoration:none}
 .boton:hover{background:var(--card)}
 .boton svg{width:26px;height:26px;flex:none}
+/* El triángulo solo aparece cuando ya hay video que reproducir */
+[data-video]:not(.con-video) svg{display:none}
 .boton.principal{background:var(--accent);border-color:var(--accent);color:#fff;min-height:68px;font-size:1.35rem;box-shadow:inset 0 -5px 0 rgba(0,0,0,.28)}
 .boton.principal:hover{background:#06343C;border-color:#06343C}
 .acciones{display:flex;flex-wrap:wrap;gap:.75rem}

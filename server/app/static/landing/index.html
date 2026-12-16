@@ -199,6 +199,7 @@
   var APK = "";
   if (VIDEO) document.querySelectorAll("[data-video]").forEach(function (a) {
     a.href = VIDEO;
+    a.classList.add("con-video");
     a.querySelector("span").textContent = "Ver video de 3 min";
   });
   if (APK) document.querySelectorAll("[data-apk]").forEach(function (a) { a.href = APK; });
