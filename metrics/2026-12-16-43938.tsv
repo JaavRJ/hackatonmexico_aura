@@ -4,6 +4,7 @@
 # ledger: epoch, command, task, exit, code, ms, agent, harness (exit - = ended in an exec; #sum rows = older lines, counted)
 # ledger: epoch, command, task, exit, code, ms, agent, harness (exit - = ended in an exec; #sum rows = older lines, counted)
 # ledger: epoch, command, task, exit, code, ms, agent, harness (exit - = ended in an exec; #sum rows = older lines, counted)
+# ledger: epoch, command, task, exit, code, ms, agent, harness (exit - = ended in an exec; #sum rows = older lines, counted)
 1797378972	integrate	PAY-054	0	-	50435	jaavrj-1	claude-code
 1797379566	status	-	0	-	35090	-	claude-code
 1797379589	status	PAY-001	0	-	21682	-	claude-code
@@ -61,3 +62,14 @@
 1797384123	inbox	-	0	-	28394	jaavrj-1	claude-code
 1797384237	hook-inbox	-	0	-	13886	jaavrj-1	claude-code
 1797384596	hook-digest	-	0	-	19170	-	claude-code
+1797387221	hook-inbox	-	0	-	14884	jaavrj-1	claude-code
+1797387229	hook-heartbeat	PAY-030	0	-	25249	jaavrj-1	claude-code
+1797387230	hook-pr-sync	PAY-030	0	-	26665	jaavrj-1	claude-code
+1797387243	hook-inbox	-	0	-	11318	jaavrj-1	claude-code
+1797387252	hook-status	-	0	-	21617	jaavrj-1	claude-code
+1797387253	hook-status	-	0	-	21383	jaavrj-1	claude-code
+1797387276	hook-inbox	-	0	-	39471	jaavrj-1	claude-code
+1797387561	hook-pr-sync	PAY-030	0	-	43028	jaavrj-1	claude-code
+1797387572	hook-inbox	-	0	-	17837	jaavrj-1	claude-code
+1797387581	hook-status	-	0	-	18895	jaavrj-1	claude-code
+1797387730	hook-digest	-	0	-	22793	-	claude-code
