@@ -47,3 +47,4 @@ Why: a reversible option after 15 min keeps work moving.
 - 1797376568 | PAY-054 | follow-up of PAY-024 by jaavrj-pii: GET /negocios/{id} publico sin celular ni CLABE | Why: same Paths, no scope change
 - 1797376939 | allow | JaavRJ | test change: PAY-054 | Why: el test exigia la fuga
 - 1797387204 | deadline lease/PAY-030/1797386440 | REQUIRES_RECOVERY | Claim kept; read the summary and use release --expired --read-summary. No work is deleted.
+- 1797388100 | PAY-030 | voces de fabrica ElevenLabs; v2 de animacion en rama claude/wizardly-mahavira-564e77 (6adef9a) | Why: plan gratis no permite voces de biblioteca por API
