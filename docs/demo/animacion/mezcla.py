@@ -33,7 +33,9 @@ def mezclar(nombre, pistas):
     mov = tiras.new_movie("v", video, channel=1, frame_start=1)
     sc.frame_start, sc.frame_end = 1, mov.frame_final_end - 1
     for i, (wav, f) in enumerate(pistas):
-        tiras.new_sound(wav, os.path.join(DIR, "voces", wav + ".wav"), channel=2 + i, frame_start=f)
+        eleven = os.path.join(DIR, "voces11", wav + ".mp3")  # ElevenLabs si existe; si no, las de Windows
+        ruta = eleven if os.path.exists(eleven) else os.path.join(DIR, "voces", wav + ".wav")
+        tiras.new_sound(wav, ruta, channel=2 + i, frame_start=f)
     im = sc.render.image_settings
     if hasattr(im, "media_type"):
         im.media_type = "VIDEO"
